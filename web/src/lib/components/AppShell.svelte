@@ -1,0 +1,573 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { errorMessage } from '$lib/api/client';
+	import { SOURCE_URL } from '$lib/app';
+	import { boards } from '$lib/stores/boards.svelte';
+	import { session } from '$lib/stores/session.svelte';
+	import { theme, type Theme } from '$lib/stores/theme.svelte';
+	import { toasts } from '$lib/stores/toast.svelte';
+	import { tick } from 'svelte';
+	import type { Snippet } from 'svelte';
+
+	import Avatar from './Avatar.svelte';
+	import Icon from './Icon.svelte';
+
+	let { children }: { children: Snippet } = $props();
+
+	let sidebarOpen = $state(false);
+	let creating = $state(false);
+	let newName = $state('');
+	let newInput: HTMLInputElement | undefined = $state();
+
+	const activeBoard = $derived(boards.items.find((board) => board.id === page.params.boardId));
+	const displayName = $derived(session.user?.display_name ?? 'Account');
+
+	async function startCreate(): Promise<void> {
+		creating = true;
+		await tick();
+		newInput?.focus();
+	}
+
+	async function createBoard(event: SubmitEvent): Promise<void> {
+		event.preventDefault();
+		const name = newName.trim();
+		if (!name) return;
+		try {
+			const board = await boards.create(name);
+			newName = '';
+			creating = false;
+			sidebarOpen = false;
+			await goto(`/b/${board.id}`);
+		} catch (err) {
+			toasts.push(errorMessage(err), 'error');
+		}
+	}
+
+	async function signOut(): Promise<void> {
+		await session.logout();
+		await goto('/login');
+	}
+
+	function changeTheme(event: Event): void {
+		theme.set((event.currentTarget as HTMLSelectElement).value as Theme);
+	}
+</script>
+
+<div class="shell">
+	<header class="topbar">
+		<button
+			type="button"
+			class="icon-button menu-button"
+			aria-label="Toggle navigation"
+			onclick={() => (sidebarOpen = !sidebarOpen)}
+		>
+			<Icon name="menu" />
+		</button>
+
+		<a class="brand" href="/boards">
+			<span class="brand-mark" aria-hidden="true">L</span>
+			<span>LaCard</span>
+		</a>
+
+		{#if activeBoard}
+			<span class="crumb">/ {activeBoard.name}</span>
+		{/if}
+
+		<div class="spacer"></div>
+
+		<a class="top-link" href="/my">
+			<Icon name="calendar" size={16} />
+			<span>My cards</span>
+		</a>
+
+		<details class="user-menu">
+			<summary>
+				<Avatar name={displayName} size={30} title={session.user?.email ?? ''} />
+				<span class="user-name">{displayName}</span>
+				<Icon name="chevron" size={14} />
+			</summary>
+			<div class="user-panel">
+				<div class="user-email">{session.user?.email}</div>
+				<label class="theme-field">
+					<span>Theme</span>
+					<select value={theme.value} onchange={changeTheme}>
+						{#each theme.options as option (option)}
+							<option value={option}>{option}</option>
+						{/each}
+					</select>
+				</label>
+				<a class="panel-link" href="/settings">Settings</a>
+				<a class="panel-link" href={SOURCE_URL} rel="external noreferrer">Source code</a>
+				<button type="button" class="panel-link danger" onclick={signOut}>Sign out</button>
+			</div>
+		</details>
+	</header>
+
+	<div class="body">
+		<aside class="sidebar" class:open={sidebarOpen}>
+			<div class="sidebar-top">
+				<span class="label">Boards</span>
+				<button
+					type="button"
+					class="icon-button small"
+					aria-label="New board"
+					onclick={startCreate}
+				>
+					<Icon name="plus" size={16} />
+				</button>
+			</div>
+
+			{#if creating}
+				<form class="new-board" onsubmit={createBoard}>
+					<input
+						bind:this={newInput}
+						bind:value={newName}
+						placeholder="Board name"
+						maxlength="100"
+					/>
+					<div class="new-actions">
+						<button type="submit" class="primary">Create</button>
+						<button
+							type="button"
+							onclick={() => {
+								creating = false;
+								newName = '';
+							}}
+						>
+							Cancel
+						</button>
+					</div>
+				</form>
+			{/if}
+
+			<nav class="boards" aria-label="Boards">
+				{#each boards.items as board (board.id)}
+					<a
+						class="board-link"
+						class:active={board.id === page.params.boardId}
+						href={`/b/${board.id}`}
+						onclick={() => (sidebarOpen = false)}
+					>
+						<span class="board-mark" aria-hidden="true"></span>
+						<span class="board-name">{board.name}</span>
+						{#if board.role === 'owner'}<span class="owner" title="Owner">owner</span>{/if}
+					</a>
+				{/each}
+				{#if boards.items.length === 0 && !boards.loading}
+					<p class="muted">No boards yet. Create one to start.</p>
+				{/if}
+			</nav>
+
+			<div class="sidebar-foot">
+				<a
+					class="nav-link"
+					class:active={page.url.pathname === '/my'}
+					href="/my"
+					onclick={() => (sidebarOpen = false)}
+				>
+					<Icon name="calendar" size={16} /> My cards
+				</a>
+				<a
+					class="nav-link"
+					class:active={page.url.pathname === '/settings'}
+					href="/settings"
+					onclick={() => (sidebarOpen = false)}
+				>
+					<Icon name="settings" size={16} /> Settings
+				</a>
+			</div>
+		</aside>
+
+		{#if sidebarOpen}
+			<button
+				type="button"
+				class="scrim"
+				aria-label="Close navigation"
+				onclick={() => (sidebarOpen = false)}
+			></button>
+		{/if}
+
+		<main class="main">{@render children()}</main>
+	</div>
+</div>
+
+<style>
+	.shell {
+		display: grid;
+		grid-template-rows: var(--lacard-topbar) 1fr;
+		height: 100dvh;
+		overflow: hidden;
+	}
+
+	.topbar {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 0 16px;
+		border-bottom: 1px solid var(--lacard-border);
+		background: color-mix(in srgb, var(--container-section-color) 72%, transparent);
+		backdrop-filter: blur(8px);
+		z-index: 20;
+	}
+
+	.brand {
+		display: inline-flex;
+		align-items: center;
+		gap: 9px;
+		font-weight: 600;
+		letter-spacing: -0.02em;
+		text-decoration: none;
+		white-space: nowrap;
+	}
+
+	.brand-mark {
+		display: inline-grid;
+		place-items: center;
+		width: 27px;
+		height: 27px;
+		border-radius: 8px;
+		background: var(--element-active-color);
+		color: var(--container-backdrop-color);
+		font-size: 0.85rem;
+		font-weight: 700;
+	}
+
+	.crumb {
+		max-width: 30vw;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 0.85rem;
+		opacity: 0.55;
+	}
+
+	.spacer {
+		flex: 1;
+	}
+
+	.icon-button {
+		display: inline-grid;
+		place-items: center;
+		width: 36px;
+		height: 36px;
+		border: 1px solid transparent;
+		border-radius: 8px;
+		background: transparent;
+		color: inherit;
+	}
+
+	.icon-button:hover {
+		background: var(--lacard-hover);
+		border-color: var(--lacard-border);
+	}
+
+	.icon-button.small {
+		width: 28px;
+		height: 28px;
+	}
+
+	.menu-button {
+		display: none;
+	}
+
+	.top-link {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 7px 10px;
+		border-radius: 8px;
+		font-size: 0.82rem;
+		text-decoration: none;
+		opacity: 0.8;
+	}
+
+	.top-link:hover {
+		background: var(--lacard-hover);
+		opacity: 1;
+	}
+
+	.user-menu {
+		position: relative;
+	}
+
+	.user-menu summary {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 4px 6px;
+		border-radius: 8px;
+		cursor: pointer;
+		list-style: none;
+	}
+
+	.user-menu summary::-webkit-details-marker {
+		display: none;
+	}
+
+	.user-menu summary:hover {
+		background: var(--lacard-hover);
+	}
+
+	.user-name {
+		font-size: 0.82rem;
+		max-width: 120px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.user-panel {
+		position: absolute;
+		top: calc(100% + 8px);
+		right: 0;
+		z-index: 40;
+		width: 250px;
+		padding: 12px;
+		border: 1px solid var(--lacard-border-strong);
+		border-radius: 12px;
+		background: var(--container-section-color);
+		box-shadow: 0 18px 48px rgb(0 0 0 / 32%);
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+
+	.user-email {
+		padding: 4px 6px 10px;
+		font-size: 0.78rem;
+		opacity: 0.55;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.theme-field {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		padding: 6px;
+		font-size: 0.8rem;
+	}
+
+	.theme-field select {
+		padding: 5px 8px;
+		text-transform: capitalize;
+	}
+
+	.panel-link {
+		display: block;
+		width: 100%;
+		padding: 8px;
+		border: 0;
+		border-radius: 7px;
+		background: transparent;
+		color: inherit;
+		font-size: 0.82rem;
+		text-align: left;
+		text-decoration: none;
+	}
+
+	.panel-link:hover {
+		background: var(--lacard-hover);
+	}
+
+	.panel-link.danger {
+		color: var(--alert-error-color, #ff5630);
+	}
+
+	.body {
+		display: grid;
+		grid-template-columns: var(--lacard-sidebar) minmax(0, 1fr);
+		min-height: 0;
+	}
+
+	.sidebar {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		min-height: 0;
+		padding: 16px 12px;
+		border-right: 1px solid var(--lacard-border);
+		background: color-mix(in srgb, var(--container-section-color) 45%, transparent);
+	}
+
+	.sidebar-top {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 0 6px;
+	}
+
+	.label {
+		font-size: 0.68rem;
+		font-weight: 600;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		opacity: 0.5;
+	}
+
+	.new-board {
+		display: flex;
+		flex-direction: column;
+		gap: 7px;
+		padding: 8px;
+		border: 1px solid var(--lacard-border);
+		border-radius: 10px;
+	}
+
+	.new-board input {
+		width: 100%;
+	}
+
+	.new-actions {
+		display: flex;
+		gap: 6px;
+	}
+
+	.new-actions button {
+		flex: 1;
+		min-height: 30px;
+		padding: 4px 8px;
+		border: 1px solid var(--lacard-border);
+		border-radius: 7px;
+		background: transparent;
+		color: inherit;
+		font-size: 0.75rem;
+	}
+
+	.new-actions .primary {
+		background: var(--element-active-color);
+		color: var(--container-backdrop-color);
+		border-color: transparent;
+	}
+
+	.boards {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		overflow-y: auto;
+		min-height: 0;
+	}
+
+	.board-link,
+	.nav-link {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		padding: 8px 9px;
+		border-radius: 8px;
+		color: inherit;
+		font-size: 0.84rem;
+		text-decoration: none;
+	}
+
+	.board-link:hover,
+	.nav-link:hover {
+		background: var(--lacard-hover);
+	}
+
+	.board-link.active,
+	.nav-link.active {
+		background: color-mix(in srgb, var(--element-active-color) 12%, transparent);
+		font-weight: 600;
+	}
+
+	.board-mark {
+		width: 8px;
+		height: 8px;
+		border-radius: 2px;
+		background: currentColor;
+		opacity: 0.45;
+		flex: none;
+	}
+
+	.board-link.active .board-mark {
+		opacity: 1;
+	}
+
+	.board-name {
+		flex: 1;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.owner {
+		font-size: 0.62rem;
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		opacity: 0.45;
+	}
+
+	.muted {
+		padding: 8px;
+		font-size: 0.78rem;
+		opacity: 0.5;
+	}
+
+	.sidebar-foot {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		margin-top: auto;
+		padding-top: 10px;
+		border-top: 1px solid var(--lacard-border);
+	}
+
+	.main {
+		min-width: 0;
+		min-height: 0;
+		overflow: auto;
+	}
+
+	.scrim {
+		display: none;
+	}
+
+	@media (max-width: 820px) {
+		.menu-button {
+			display: inline-grid;
+		}
+
+		.user-name,
+		.crumb {
+			display: none;
+		}
+
+		.body {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.sidebar {
+			position: fixed;
+			z-index: 30;
+			top: var(--lacard-topbar);
+			bottom: 0;
+			left: 0;
+			width: min(300px, 84vw);
+			transform: translateX(-104%);
+			transition: transform 180ms ease;
+			box-shadow: 18px 0 48px rgb(0 0 0 / 30%);
+		}
+
+		.sidebar.open {
+			transform: translateX(0);
+		}
+
+		.scrim {
+			display: block;
+			position: fixed;
+			z-index: 25;
+			inset: var(--lacard-topbar) 0 0;
+			border: 0;
+			background: rgb(0 0 0 / 45%);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.sidebar {
+			transition: none;
+		}
+	}
+</style>

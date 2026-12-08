@@ -1,0 +1,333 @@
+import { api, ApiError, errorMessage, unwrap } from '$lib/api/client';
+import type {
+	Card,
+	Column,
+	ColumnView,
+	CreateCardBody,
+	Member,
+	MoveCardBody,
+	MoveColumnBody,
+	Snapshot,
+	Tag,
+	UpdateCardBody,
+	UpdateChecklistBody,
+	UpdateTagBody,
+	BoardEvent,
+	OnlineUser
+} from '$lib/api/types';
+import { findCardInColumns, noFilters, type BoardFilters } from '$lib/utils/tree';
+
+import { toasts } from './toast.svelte';
+import { nextSyncAction } from '$lib/realtime/version';
+
+export class BoardStore {
+	boardId: string;
+	snapshot = $state<Snapshot | null>(null);
+	loading = $state(true);
+	refreshing = $state(false);
+	error = $state<string | null>(null);
+	filters = $state<BoardFilters>({ ...noFilters });
+	saving = $state(false);
+	presence = $state<OnlineUser[]>([]);
+
+	private request = 0;
+	private syncTimer: ReturnType<typeof setTimeout> | null = null;
+	/** Highest event version seen, even while a snapshot is still loading. */
+	private highestEventVersion = 0;
+
+	constructor(boardId: string) {
+		this.boardId = boardId;
+	}
+
+	get board() {
+		return this.snapshot?.board ?? null;
+	}
+
+	get columns(): ColumnView[] {
+		return this.snapshot?.columns ?? [];
+	}
+
+	get members(): Member[] {
+		return this.snapshot?.members ?? [];
+	}
+
+	get tags(): Tag[] {
+		return this.snapshot?.tags ?? [];
+	}
+
+	async open(boardId: string): Promise<void> {
+		if (this.boardId === boardId && this.snapshot) return;
+		if (this.boardId !== boardId) {
+			this.filters = { ...noFilters };
+			this.presence = [];
+			this.highestEventVersion = 0;
+		}
+		this.boardId = boardId;
+		this.snapshot = null;
+		this.error = null;
+		await this.load();
+	}
+
+	async load(): Promise<void> {
+		const request = ++this.request;
+		const hasSnapshot = this.snapshot !== null;
+		this.loading = !hasSnapshot;
+		this.refreshing = hasSnapshot;
+		this.error = null;
+		try {
+			const data = await unwrap<Snapshot>(
+				await api.GET('/v1/boards/{boardID}/snapshot', {
+					params: { path: { boardID: this.boardId } }
+				})
+			);
+			if (request !== this.request) return;
+			this.snapshot = data;
+			// An event may have arrived while the first snapshot was in flight.
+			if (this.highestEventVersion > data.board.version) this.scheduleSync(true);
+		} catch (err) {
+			if (request !== this.request) return;
+			if (err instanceof ApiError && (err.status === 403 || err.status === 404)) {
+				this.snapshot = null;
+			}
+			this.error = errorMessage(err);
+		} finally {
+			if (request === this.request) {
+				this.loading = false;
+				this.refreshing = false;
+			}
+		}
+	}
+
+	findCard(cardId: string): Card | null {
+		return findCardInColumns(this.columns, cardId);
+	}
+
+	applyEvent(event: BoardEvent): void {
+		if (event.board_id !== this.boardId) return;
+		if (event.type === 'board.deleted') {
+			this.snapshot = null;
+			this.error = 'This board was deleted.';
+			return;
+		}
+		if (event.board_version > this.highestEventVersion) {
+			this.highestEventVersion = event.board_version;
+		}
+		const snapshot = this.snapshot;
+		if (!snapshot) return;
+		const action = nextSyncAction(snapshot.board.version, this.highestEventVersion);
+		if (action === 'ignore') return;
+		this.scheduleSync(action === 'sync-now');
+	}
+
+	scheduleSync(immediate = false): void {
+		if (this.syncTimer !== null) clearTimeout(this.syncTimer);
+		this.syncTimer = setTimeout(
+			() => {
+				this.syncTimer = null;
+				void this.load();
+			},
+			immediate ? 0 : 120
+		);
+	}
+
+	setPresence(users: OnlineUser[]): void {
+		this.presence = users;
+	}
+
+	dispose(): void {
+		if (this.syncTimer !== null) {
+			clearTimeout(this.syncTimer);
+			this.syncTimer = null;
+		}
+		this.presence = [];
+		this.highestEventVersion = 0;
+	}
+
+	member(userId?: string | null): Member | undefined {
+		if (!userId) return undefined;
+		return this.members.find((member) => member.user_id === userId);
+	}
+
+	async createColumn(title: string): Promise<Column> {
+		return this.mutate(async () =>
+			unwrap<Column>(
+				await api.POST('/v1/boards/{boardID}/columns', {
+					params: { path: { boardID: this.boardId } },
+					body: { title }
+				})
+			)
+		);
+	}
+
+	async renameColumn(columnId: string, title: string): Promise<void> {
+		await this.mutate(async () => {
+			await unwrap(
+				await api.PATCH('/v1/columns/{columnID}', {
+					params: { path: { columnID: columnId } },
+					body: { title }
+				})
+			);
+		});
+	}
+
+	async deleteColumn(columnId: string): Promise<void> {
+		await this.mutate(async () => {
+			await unwrap(
+				await api.DELETE('/v1/columns/{columnID}', {
+					params: { path: { columnID: columnId } }
+				})
+			);
+		});
+	}
+
+	async moveColumn(columnId: string, body: MoveColumnBody): Promise<void> {
+		await this.mutate(async () => {
+			await unwrap(
+				await api.POST('/v1/columns/{columnID}/move', {
+					params: { path: { columnID: columnId } },
+					body
+				})
+			);
+		});
+	}
+
+	async createCard(columnId: string, title: string): Promise<Card> {
+		const body: CreateCardBody = { column_id: columnId, title };
+		return this.mutate(async () =>
+			unwrap<Card>(
+				await api.POST('/v1/boards/{boardID}/cards', {
+					params: { path: { boardID: this.boardId } },
+					body
+				})
+			)
+		);
+	}
+
+	async createSubCard(parentId: string, title: string): Promise<Card> {
+		const body: CreateCardBody = { parent_id: parentId, title };
+		return this.mutate(async () =>
+			unwrap<Card>(
+				await api.POST('/v1/boards/{boardID}/cards', {
+					params: { path: { boardID: this.boardId } },
+					body
+				})
+			)
+		);
+	}
+
+	async updateCard(cardId: string, body: UpdateCardBody): Promise<Card> {
+		return this.mutate(async () =>
+			unwrap<Card>(
+				await api.PATCH('/v1/cards/{cardID}', {
+					params: { path: { cardID: cardId } },
+					body
+				})
+			)
+		);
+	}
+
+	async moveCard(cardId: string, body: MoveCardBody): Promise<Card> {
+		return this.mutate(async () =>
+			unwrap<Card>(
+				await api.POST('/v1/cards/{cardID}/move', {
+					params: { path: { cardID: cardId } },
+					body
+				})
+			)
+		);
+	}
+
+	async deleteCard(cardId: string): Promise<void> {
+		await this.mutate(async () => {
+			await unwrap(
+				await api.DELETE('/v1/cards/{cardID}', { params: { path: { cardID: cardId } } })
+			);
+		});
+	}
+
+	async setCardTags(cardId: string, tagIds: string[]): Promise<void> {
+		await this.mutate(async () => {
+			await unwrap(
+				await api.PUT('/v1/cards/{cardID}/tags', {
+					params: { path: { cardID: cardId } },
+					body: { tag_ids: tagIds }
+				})
+			);
+		});
+	}
+
+	async addChecklistItem(cardId: string, text: string): Promise<void> {
+		await this.mutate(async () => {
+			await unwrap(
+				await api.POST('/v1/cards/{cardID}/checklist', {
+					params: { path: { cardID: cardId } },
+					body: { text }
+				})
+			);
+		});
+	}
+
+	async updateChecklistItem(itemId: string, body: UpdateChecklistBody): Promise<void> {
+		await this.mutate(async () => {
+			await unwrap(
+				await api.PATCH('/v1/checklist/{itemID}', {
+					params: { path: { itemID: itemId } },
+					body
+				})
+			);
+		});
+	}
+
+	async deleteChecklistItem(itemId: string): Promise<void> {
+		await this.mutate(async () => {
+			await unwrap(
+				await api.DELETE('/v1/checklist/{itemID}', {
+					params: { path: { itemID: itemId } }
+				})
+			);
+		});
+	}
+
+	async createTag(name: string, color: string): Promise<Tag> {
+		return this.mutate(async () =>
+			unwrap<Tag>(
+				await api.POST('/v1/boards/{boardID}/tags', {
+					params: { path: { boardID: this.boardId } },
+					body: { name, color }
+				})
+			)
+		);
+	}
+
+	async updateTag(tagId: string, body: UpdateTagBody): Promise<Tag> {
+		return this.mutate(async () =>
+			unwrap<Tag>(
+				await api.PATCH('/v1/tags/{tagID}', {
+					params: { path: { tagID: tagId } },
+					body
+				})
+			)
+		);
+	}
+
+	async deleteTag(tagId: string): Promise<void> {
+		await this.mutate(async () => {
+			await unwrap(await api.DELETE('/v1/tags/{tagID}', { params: { path: { tagID: tagId } } }));
+		});
+	}
+
+	private async mutate<T>(action: () => Promise<T>): Promise<T> {
+		this.saving = true;
+		try {
+			const result = await action();
+			await this.load();
+			return result;
+		} catch (err) {
+			toasts.push(errorMessage(err), 'error');
+			await this.load();
+			throw err;
+		} finally {
+			this.saving = false;
+		}
+	}
+}

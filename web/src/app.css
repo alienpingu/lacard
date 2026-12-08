@@ -1,0 +1,107 @@
+:root {
+	font-family:
+		'Noto Sans',
+		system-ui,
+		-apple-system,
+		sans-serif;
+	color-scheme: dark light;
+}
+
+html,
+body {
+	margin: 0;
+	min-height: 100%;
+}
+
+body {
+	background: var(--container-backdrop-color);
+	color: var(--element-active-color);
+	-webkit-font-smoothing: antialiased;
+	text-rendering: optimizeLegibility;
+}
+
+* {
+	box-sizing: border-box;
+}
+
+a {
+	color: inherit;
+}
+
+button,
+input,
+textarea,
+select {
+	font: inherit;
+}
+
+::selection {
+	background: color-mix(in srgb, currentColor 25%, transparent);
+}
+
+:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 3px;
+}
+
+:root {
+	--lacard-radius: 12px;
+	--lacard-sidebar: 248px;
+	--lacard-topbar: 56px;
+	--lacard-border: color-mix(in srgb, currentColor 14%, transparent);
+	--lacard-border-strong: color-mix(in srgb, currentColor 26%, transparent);
+	--lacard-surface: color-mix(in srgb, var(--container-section-color) 72%, transparent);
+	--lacard-muted: color-mix(in srgb, currentColor 60%, transparent);
+	--lacard-hover: color-mix(in srgb, currentColor 7%, transparent);
+}
+
+html[data-obc-theme='dusk'],
+html[data-obc-theme='night'] {
+	color-scheme: dark;
+}
+
+html[data-obc-theme='bright'],
+html[data-obc-theme='day'] {
+	color-scheme: light;
+}
+
+button {
+	cursor: pointer;
+}
+
+input,
+textarea,
+select {
+	color: inherit;
+	background: color-mix(in srgb, var(--container-background-color) 82%, transparent);
+	border: 1px solid var(--lacard-border);
+	border-radius: 8px;
+	padding: 8px 10px;
+	outline: none;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+	border-color: var(--border-focus-color);
+	box-shadow: 0 0 0 2px color-mix(in srgb, var(--border-focus-color) 25%, transparent);
+}
+
+button:focus-visible,
+a:focus-visible {
+	outline: 2px solid var(--border-focus-color);
+	outline-offset: 2px;
+}
+
+::placeholder {
+	color: inherit;
+	opacity: 0.38;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		scroll-behavior: auto !important;
+	}
+}

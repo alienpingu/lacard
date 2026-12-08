@@ -1,0 +1,567 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { onMount } from 'svelte';
+
+	import { api, errorMessage, unwrap } from '$lib/api/client';
+	import type { Token, TokenCreateResponse, TokenListResponse } from '$lib/api/types';
+	import Icon from '$lib/components/Icon.svelte';
+	import Spinner from '$lib/components/Spinner.svelte';
+	import { session } from '$lib/stores/session.svelte';
+	import { theme, type Theme } from '$lib/stores/theme.svelte';
+	import { toasts } from '$lib/stores/toast.svelte';
+
+	let tokens = $state<Token[]>([]);
+	let loading = $state(true);
+	let tokenError = $state<string | null>(null);
+
+	let name = $state('cli');
+	let scopeRead = $state(true);
+	let scopeWrite = $state(true);
+	let expires = $state('90');
+	let creating = $state(false);
+	let created = $state<string | null>(null);
+
+	const dateFormat = new Intl.DateTimeFormat(undefined, {
+		month: 'short',
+		day: 'numeric',
+		year: 'numeric'
+	});
+
+	onMount(() => {
+		void loadTokens();
+	});
+
+	async function loadTokens(): Promise<void> {
+		loading = true;
+		tokenError = null;
+		try {
+			const data = await unwrap<TokenListResponse>(await api.GET('/v1/auth/tokens'));
+			tokens = data.items ?? [];
+		} catch (err) {
+			tokenError = errorMessage(err);
+		} finally {
+			loading = false;
+		}
+	}
+
+	async function createToken(event: SubmitEvent): Promise<void> {
+		event.preventDefault();
+		creating = true;
+		created = null;
+		const scopes = [scopeRead ? 'read' : '', scopeWrite ? 'write' : ''].filter(Boolean);
+		try {
+			const data = await unwrap<TokenCreateResponse>(
+				await api.POST('/v1/auth/tokens', {
+					body: {
+						name: name.trim() || 'token',
+						scopes,
+						expires_in_days: Number(expires)
+					}
+				})
+			);
+			created = data.token;
+			await loadTokens();
+		} catch (err) {
+			toasts.push(errorMessage(err), 'error');
+		} finally {
+			creating = false;
+		}
+	}
+
+	async function revokeToken(token: Token): Promise<void> {
+		if (!confirm(`Revoke the token “${token.name}”?`)) return;
+		try {
+			await unwrap(
+				await api.DELETE('/v1/auth/tokens/{tokenID}', {
+					params: { path: { tokenID: token.id } }
+				})
+			);
+			await loadTokens();
+			toasts.push('Token revoked', 'success');
+		} catch (err) {
+			toasts.push(errorMessage(err), 'error');
+		}
+	}
+
+	async function copyToken(): Promise<void> {
+		if (!created) return;
+		try {
+			await navigator.clipboard.writeText(created);
+			toasts.push('Token copied', 'success');
+		} catch {
+			toasts.push('Could not copy automatically; select the token text.', 'error');
+		}
+	}
+
+	function changeTheme(event: Event): void {
+		theme.set((event.currentTarget as HTMLSelectElement).value as Theme);
+	}
+
+	async function signOut(): Promise<void> {
+		await session.logout();
+		await goto('/login');
+	}
+
+	function scopeLabel(token: Token): string {
+		return (token.scopes ?? []).join(', ') || 'none';
+	}
+
+	function expiryLabel(token: Token): string {
+		return token.expires_at ? dateFormat.format(new Date(token.expires_at)) : 'Never';
+	}
+</script>
+
+<svelte:head>
+	<title>Settings · LaCard</title>
+</svelte:head>
+
+<div class="page">
+	<header class="page-head">
+		<div>
+			<p class="eyebrow">Account</p>
+			<h1>Settings</h1>
+			<p class="sub">Appearance, personal access tokens, and session.</p>
+		</div>
+	</header>
+
+	<section class="card">
+		<h2>Profile</h2>
+		<div class="profile">
+			<div>
+				<strong>{session.user?.display_name}</strong>
+				<p>{session.user?.email}</p>
+			</div>
+			<button type="button" class="danger-outline" onclick={signOut}>
+				<Icon name="logout" size={15} /> Sign out
+			</button>
+		</div>
+	</section>
+
+	<section class="card">
+		<h2>Appearance</h2>
+		<label class="field">
+			<span>Theme</span>
+			<select value={theme.value} onchange={changeTheme}>
+				{#each theme.options as option (option)}
+					<option value={option}>{option}</option>
+				{/each}
+			</select>
+		</label>
+		<p class="help">OpenBridge palettes: bright and day for light, dusk and night for dark.</p>
+	</section>
+
+	<section class="card">
+		<div class="card-head">
+			<div>
+				<h2>Personal access tokens</h2>
+				<p class="help">Use a token for the CLI or MCP server. Tokens are shown once.</p>
+			</div>
+		</div>
+
+		{#if created}
+			<div class="created">
+				<strong>Copy this token now.</strong>
+				<p>It will not be shown again.</p>
+				<div class="token-value">
+					<code>{created}</code>
+					<button type="button" class="small" onclick={copyToken}>
+						<Icon name="copy" size={14} /> Copy
+					</button>
+				</div>
+				<button type="button" class="link" onclick={() => (created = null)}>Done</button>
+			</div>
+		{/if}
+
+		<form class="token-form" onsubmit={createToken}>
+			<label class="field">
+				<span>Name</span>
+				<input bind:value={name} maxlength="80" placeholder="laptop" />
+			</label>
+			<fieldset>
+				<legend>Scopes</legend>
+				<label class="check"><input type="checkbox" bind:checked={scopeRead} /> read</label>
+				<label class="check"><input type="checkbox" bind:checked={scopeWrite} /> write</label>
+			</fieldset>
+			<label class="field">
+				<span>Expiry</span>
+				<select bind:value={expires}>
+					<option value="30">30 days</option>
+					<option value="90">90 days</option>
+					<option value="365">1 year</option>
+					<option value="0">Never</option>
+				</select>
+			</label>
+			<button type="submit" class="primary" disabled={creating}>
+				{creating ? 'Creating…' : 'Create token'}
+			</button>
+		</form>
+
+		<div class="tokens">
+			{#if loading}
+				<div class="state"><Spinner /><span>Loading tokens…</span></div>
+			{:else if tokenError}
+				<div class="error">{tokenError}</div>
+			{:else if tokens.length === 0}
+				<p class="empty">No tokens yet.</p>
+			{:else}
+				<ul>
+					{#each tokens as token (token.id)}
+						<li>
+							<div class="token-main">
+								<div>
+									<strong>{token.name}</strong>
+									<span class="prefix">{token.prefix}…</span>
+								</div>
+								<p>
+									{scopeLabel(token)} · created {dateFormat.format(new Date(token.created_at))} · expires
+									{expiryLabel(token)}
+								</p>
+							</div>
+							<button
+								type="button"
+								class="icon-button"
+								aria-label={`Revoke ${token.name}`}
+								onclick={() => revokeToken(token)}
+							>
+								<Icon name="trash" size={15} />
+							</button>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</div>
+	</section>
+</div>
+
+<style>
+	.page {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+		max-width: 820px;
+		margin: 0 auto;
+		padding: 28px 24px 48px;
+	}
+
+	.eyebrow {
+		margin: 0 0 4px;
+		font-size: 0.66rem;
+		font-weight: 600;
+		letter-spacing: 0.16em;
+		text-transform: uppercase;
+		opacity: 0.45;
+	}
+
+	h1 {
+		margin: 0;
+		font-size: clamp(1.7rem, 4vw, 2.4rem);
+		letter-spacing: -0.04em;
+		line-height: 1.05;
+	}
+
+	.sub {
+		margin: 6px 0 0;
+		font-size: 0.8rem;
+		opacity: 0.55;
+	}
+
+	.card {
+		padding: 20px;
+		border: 1px solid var(--lacard-border);
+		border-radius: 12px;
+		background: var(--lacard-surface);
+	}
+
+	.card h2 {
+		margin: 0 0 12px;
+		font-size: 0.95rem;
+		letter-spacing: -0.015em;
+	}
+
+	.profile {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 14px;
+	}
+
+	.profile strong {
+		font-size: 0.9rem;
+	}
+
+	.profile p {
+		margin: 3px 0 0;
+		font-size: 0.78rem;
+		opacity: 0.55;
+	}
+
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		font-size: 0.76rem;
+	}
+
+	.field > span {
+		opacity: 0.6;
+	}
+
+	.field select,
+	.field input {
+		min-height: 38px;
+	}
+
+	.help {
+		margin: 8px 0 0;
+		font-size: 0.74rem;
+		line-height: 1.5;
+		opacity: 0.5;
+	}
+
+	.card-head {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 12px;
+	}
+
+	.card-head .help {
+		margin-top: 2px;
+	}
+
+	.primary {
+		min-height: 38px;
+		padding: 7px 14px;
+		border: 0;
+		border-radius: 8px;
+		background: var(--element-active-color);
+		color: var(--container-backdrop-color);
+		font-size: 0.8rem;
+		font-weight: 600;
+	}
+
+	.primary:disabled {
+		opacity: 0.55;
+	}
+
+	.danger-outline {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 6px 10px;
+		border: 1px solid var(--lacard-border);
+		border-radius: 7px;
+		background: transparent;
+		color: inherit;
+		font-size: 0.76rem;
+	}
+
+	.danger-outline:hover {
+		border-color: color-mix(in srgb, var(--alert-error-color, #ff5630) 45%, transparent);
+		color: var(--alert-error-color, #ff5630);
+	}
+
+	.created {
+		margin-bottom: 16px;
+		padding: 12px;
+		border: 1px solid color-mix(in srgb, var(--alert-success-color, #36b37e) 45%, transparent);
+		border-radius: 9px;
+		background: color-mix(in srgb, var(--alert-success-color, #36b37e) 8%, transparent);
+	}
+
+	.created strong {
+		font-size: 0.82rem;
+	}
+
+	.created p {
+		margin: 3px 0 9px;
+		font-size: 0.76rem;
+		opacity: 0.65;
+	}
+
+	.token-value {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.token-value code {
+		flex: 1;
+		min-width: 0;
+		padding: 8px 9px;
+		border: 1px solid var(--lacard-border);
+		border-radius: 7px;
+		background: var(--container-backdrop-color);
+		font-size: 0.74rem;
+		overflow-x: auto;
+		white-space: nowrap;
+	}
+
+	.small {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		min-height: 32px;
+		padding: 5px 9px;
+		border: 1px solid var(--lacard-border);
+		border-radius: 7px;
+		background: transparent;
+		color: inherit;
+		font-size: 0.74rem;
+		white-space: nowrap;
+	}
+
+	.link {
+		margin-top: 9px;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: inherit;
+		font-size: 0.74rem;
+		text-decoration: underline;
+		opacity: 0.7;
+	}
+
+	.token-form {
+		display: grid;
+		grid-template-columns: 1.2fr auto 0.8fr auto;
+		align-items: end;
+		gap: 12px;
+		padding: 14px 0 18px;
+		border-bottom: 1px solid var(--lacard-border);
+	}
+
+	fieldset {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin: 0;
+		padding: 0 0 6px;
+		border: 0;
+	}
+
+	legend {
+		display: none;
+	}
+
+	.check {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		font-size: 0.76rem;
+		white-space: nowrap;
+	}
+
+	.check input {
+		width: 15px;
+		height: 15px;
+		accent-color: var(--alert-success-color, #36b37e);
+	}
+
+	.tokens {
+		padding-top: 14px;
+	}
+
+	.tokens ul {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.tokens li {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 8px;
+		border-radius: 8px;
+	}
+
+	.tokens li:hover {
+		background: var(--lacard-hover);
+	}
+
+	.token-main {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.token-main div {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+	}
+
+	.token-main strong {
+		font-size: 0.82rem;
+	}
+
+	.prefix {
+		font-size: 0.7rem;
+		opacity: 0.45;
+	}
+
+	.token-main p {
+		margin: 3px 0 0;
+		font-size: 0.72rem;
+		opacity: 0.5;
+	}
+
+	.icon-button {
+		display: grid;
+		place-items: center;
+		width: 30px;
+		height: 30px;
+		border: 1px solid transparent;
+		border-radius: 7px;
+		background: transparent;
+		color: inherit;
+		opacity: 0.55;
+	}
+
+	.icon-button:hover {
+		opacity: 1;
+		border-color: var(--lacard-border);
+		color: var(--alert-error-color, #ff5630);
+	}
+
+	.state {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 16px;
+		font-size: 0.8rem;
+		opacity: 0.65;
+	}
+
+	.empty {
+		margin: 8px 0;
+		font-size: 0.8rem;
+		opacity: 0.5;
+	}
+
+	.error {
+		padding: 10px;
+		border: 1px solid color-mix(in srgb, var(--alert-error-color, #ff5630) 45%, transparent);
+		border-radius: 8px;
+		background: color-mix(in srgb, var(--alert-error-color, #ff5630) 9%, transparent);
+		font-size: 0.78rem;
+	}
+
+	@media (max-width: 720px) {
+		.token-form {
+			grid-template-columns: 1fr 1fr;
+		}
+
+		.token-form button {
+			grid-column: 1 / -1;
+		}
+
+		.profile {
+			align-items: flex-start;
+			flex-direction: column;
+		}
+	}
+</style>

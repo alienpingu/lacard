@@ -1,0 +1,597 @@
+<script lang="ts">
+	import { getContext, tick } from 'svelte';
+
+	import { session } from '$lib/stores/session.svelte';
+	import type { BoardStore } from '$lib/stores/board.svelte';
+	import {
+		countCards,
+		filterColumns,
+		hasActiveFilters,
+		noFilters,
+		type DueFilter
+	} from '$lib/utils/tree';
+
+	import Avatar from './Avatar.svelte';
+	import BoardColumn from './BoardColumn.svelte';
+	import Icon from './Icon.svelte';
+
+	const store = getContext<BoardStore>('board');
+
+	let addingColumn = $state(false);
+	let columnTitle = $state('');
+	let columnInput: HTMLInputElement | undefined = $state();
+
+	const dueFilters: { value: DueFilter; label: string }[] = [
+		{ value: 'all', label: 'All' },
+		{ value: 'overdue', label: 'Overdue' },
+		{ value: 'today', label: 'Today' },
+		{ value: 'week', label: 'This week' }
+	];
+
+	const filters = $derived(store.filters);
+	const mine = $derived(filters.assignee !== '' && filters.assignee === session.user?.id);
+	const visibleColumns = $derived(filterColumns(store.columns, filters));
+	const filtering = $derived(hasActiveFilters(filters));
+	const totalCards = $derived(countCards(store.columns));
+
+	async function startAddColumn(): Promise<void> {
+		addingColumn = true;
+		await tick();
+		columnInput?.focus();
+	}
+
+	async function addColumn(event: SubmitEvent): Promise<void> {
+		event.preventDefault();
+		const title = columnTitle.trim();
+		if (!title) return;
+		try {
+			await store.createColumn(title);
+			columnTitle = '';
+			addingColumn = false;
+		} catch {
+			// The store reports the error.
+		}
+	}
+
+	async function handleMove(
+		cardId: string,
+		columnId: string,
+		position: { before_id?: string; after_id?: string }
+	): Promise<void> {
+		try {
+			await store.moveCard(cardId, { column_id: columnId, ...position });
+		} catch {
+			// The store reports the error and reloads.
+		}
+	}
+
+	function clearFilters(): void {
+		store.filters = { ...noFilters };
+	}
+</script>
+
+<div class="board-view">
+	<header class="board-head">
+		<div class="title-block">
+			<p class="eyebrow">Board</p>
+			<h1>{store.board?.name}</h1>
+			<p class="meta">
+				{totalCards}
+				{totalCards === 1 ? 'card' : 'cards'} · {store.members.length}
+				{store.members.length === 1 ? 'member' : 'members'}
+				{#if store.refreshing}<span class="sync">syncing…</span>{/if}
+			</p>
+		</div>
+		<div class="people">
+			<div class="members" aria-label="Board members">
+				{#each store.members.slice(0, 6) as member (member.user_id)}
+					<Avatar
+						name={member.display_name}
+						size={30}
+						title={`${member.display_name} · ${member.email}`}
+					/>
+				{/each}
+				{#if store.members.length > 6}
+					<span class="more-members">+{store.members.length - 6}</span>
+				{/if}
+			</div>
+			{#if store.presence.length > 0}
+				<div class="online" title="Online now">
+					{#each store.presence.slice(0, 5) as user (user.id)}
+						<span class="online-person">
+							<Avatar name={user.name} size={26} title={`${user.name} · online`} />
+							<span class="online-dot" aria-hidden="true"></span>
+						</span>
+					{/each}
+					<span class="online-label">{store.presence.length} online</span>
+				</div>
+			{/if}
+		</div>
+	</header>
+
+	{#if store.error}
+		<div class="banner" role="status">
+			<Icon name="alert" size={16} />
+			<span>{store.error}</span>
+			<button type="button" onclick={() => store.load()}>Retry</button>
+		</div>
+	{/if}
+
+	<div class="toolbar">
+		<label class="search">
+			<Icon name="search" size={16} />
+			<input
+				value={filters.query}
+				placeholder="Search cards"
+				aria-label="Search cards"
+				oninput={(event) => (store.filters.query = event.currentTarget.value)}
+			/>
+		</label>
+
+		<button
+			type="button"
+			class="chip"
+			class:active={mine}
+			onclick={() => (store.filters.assignee = mine ? '' : (session.user?.id ?? ''))}
+		>
+			<Icon name="user" size={15} /> My cards
+		</button>
+
+		<div class="chip-group" role="group" aria-label="Due date filter">
+			{#each dueFilters as option (option.value)}
+				<button
+					type="button"
+					class="chip"
+					class:active={filters.due === option.value}
+					onclick={() => (store.filters.due = option.value)}
+				>
+					{option.label}
+				</button>
+			{/each}
+		</div>
+
+		{#if store.tags.length > 0}
+			<select
+				value={filters.tag}
+				aria-label="Filter by tag"
+				class="tag-filter"
+				onchange={(event) => (store.filters.tag = event.currentTarget.value)}
+			>
+				<option value="">All tags</option>
+				{#each store.tags as boardTag (boardTag.id)}
+					<option value={boardTag.id}>{boardTag.name}</option>
+				{/each}
+			</select>
+		{/if}
+
+		{#if filtering}
+			<button type="button" class="clear" onclick={clearFilters}>Clear filters</button>
+		{/if}
+	</div>
+
+	{#if filtering}
+		<p class="filter-hint">
+			<Icon name="alert" size={14} /> Filters are active. Clear them to drag cards.
+		</p>
+	{/if}
+
+	{#if store.columns.length === 0}
+		<div class="empty-board">
+			<h2>Start with a column</h2>
+			<p>Columns hold cards. Add “Todo”, “Doing”, and “Done” to begin.</p>
+			{#if addingColumn}
+				<form class="column-form" onsubmit={addColumn}>
+					<input
+						bind:this={columnInput}
+						bind:value={columnTitle}
+						placeholder="Column title"
+						maxlength="100"
+						aria-label="New column title"
+					/>
+					<div class="add-actions">
+						<button type="submit" class="primary">Add</button>
+						<button
+							type="button"
+							onclick={() => {
+								addingColumn = false;
+								columnTitle = '';
+							}}
+						>
+							Cancel
+						</button>
+					</div>
+				</form>
+			{:else}
+				<button type="button" class="primary" onclick={startAddColumn}>
+					<Icon name="plus" size={16} /> Add column
+				</button>
+			{/if}
+		</div>
+	{:else}
+		<div class="board">
+			{#each visibleColumns as column (column.id)}
+				<BoardColumn {column} dragEnabled={!filtering} onMoveCard={handleMove} />
+			{/each}
+
+			<div class="add-column">
+				{#if addingColumn}
+					<form class="column-form" onsubmit={addColumn}>
+						<input
+							bind:this={columnInput}
+							bind:value={columnTitle}
+							placeholder="Column title"
+							maxlength="100"
+							aria-label="New column title"
+						/>
+						<div class="add-actions">
+							<button type="submit" class="primary">Add</button>
+							<button
+								type="button"
+								onclick={() => {
+									addingColumn = false;
+									columnTitle = '';
+								}}
+							>
+								Cancel
+							</button>
+						</div>
+					</form>
+				{:else}
+					<button type="button" class="add-column-trigger" onclick={startAddColumn}>
+						<Icon name="plus" size={16} /> Add column
+					</button>
+				{/if}
+			</div>
+		</div>
+	{/if}
+</div>
+
+<style>
+	.board-view {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		min-height: 100%;
+		padding: 22px 22px 26px;
+	}
+
+	.board-head {
+		display: flex;
+		align-items: flex-end;
+		justify-content: space-between;
+		gap: 18px;
+		flex-wrap: wrap;
+	}
+
+	.title-block {
+		min-width: 0;
+	}
+
+	.eyebrow {
+		margin: 0 0 3px;
+		font-size: 0.66rem;
+		font-weight: 600;
+		letter-spacing: 0.16em;
+		text-transform: uppercase;
+		opacity: 0.45;
+	}
+
+	h1 {
+		margin: 0;
+		font-size: clamp(1.5rem, 3vw, 2.1rem);
+		letter-spacing: -0.035em;
+		line-height: 1.05;
+	}
+
+	.meta {
+		margin: 6px 0 0;
+		font-size: 0.78rem;
+		opacity: 0.55;
+	}
+
+	.sync {
+		margin-left: 8px;
+		font-style: italic;
+	}
+
+	.people {
+		display: flex;
+		align-items: center;
+		gap: 16px;
+		flex-wrap: wrap;
+	}
+
+	.members {
+		display: flex;
+		align-items: center;
+		gap: 0;
+	}
+
+	.online {
+		display: flex;
+		align-items: center;
+		gap: 0;
+	}
+
+	.online-person {
+		position: relative;
+		display: inline-flex;
+		margin-left: -6px;
+	}
+
+	.online-person:first-child {
+		margin-left: 0;
+	}
+
+	.online :global(.avatar) {
+		border: 2px solid var(--container-backdrop-color);
+	}
+
+	.online-dot {
+		position: absolute;
+		right: 0;
+		bottom: 0;
+		width: 8px;
+		height: 8px;
+		border: 2px solid var(--container-backdrop-color);
+		border-radius: 50%;
+		background: var(--alert-success-color, #36b37e);
+	}
+
+	.online-label {
+		margin-left: 8px;
+		font-size: 0.7rem;
+		opacity: 0.5;
+		white-space: nowrap;
+	}
+
+	.members :global(.avatar) {
+		margin-left: -5px;
+		border: 2px solid var(--container-backdrop-color);
+	}
+
+	.more-members {
+		display: inline-grid;
+		place-items: center;
+		width: 30px;
+		height: 30px;
+		margin-left: -5px;
+		border-radius: 50%;
+		background: var(--lacard-hover);
+		border: 2px solid var(--container-backdrop-color);
+		font-size: 0.68rem;
+	}
+
+	.banner {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		padding: 9px 12px;
+		border: 1px solid color-mix(in srgb, var(--alert-error-color, #ff5630) 40%, transparent);
+		border-radius: 9px;
+		background: color-mix(in srgb, var(--alert-error-color, #ff5630) 8%, transparent);
+		font-size: 0.8rem;
+	}
+
+	.banner span {
+		flex: 1;
+	}
+
+	.banner button {
+		border: 0;
+		background: transparent;
+		color: inherit;
+		font-size: 0.78rem;
+		text-decoration: underline;
+	}
+
+	.toolbar {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+
+	.search {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		min-width: 210px;
+		padding: 7px 10px;
+		border: 1px solid var(--lacard-border);
+		border-radius: 8px;
+		background: var(--lacard-surface);
+		opacity: 0.85;
+	}
+
+	.search:focus-within {
+		border-color: var(--border-focus-color);
+		opacity: 1;
+	}
+
+	.search input {
+		width: 100%;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		font-size: 0.8rem;
+	}
+
+	.chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		min-height: 32px;
+		padding: 5px 10px;
+		border: 1px solid var(--lacard-border);
+		border-radius: 8px;
+		background: transparent;
+		color: inherit;
+		font-size: 0.76rem;
+	}
+
+	.chip:hover {
+		background: var(--lacard-hover);
+	}
+
+	.chip.active {
+		background: color-mix(in srgb, var(--element-active-color) 13%, transparent);
+		border-color: color-mix(in srgb, var(--element-active-color) 35%, transparent);
+		font-weight: 600;
+	}
+
+	.chip-group {
+		display: inline-flex;
+		gap: 4px;
+	}
+
+	.tag-filter {
+		min-height: 32px;
+		padding: 4px 9px;
+		font-size: 0.76rem;
+	}
+
+	.clear {
+		border: 0;
+		background: transparent;
+		color: inherit;
+		font-size: 0.76rem;
+		text-decoration: underline;
+		opacity: 0.65;
+	}
+
+	.filter-hint {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin: -4px 0 0;
+		font-size: 0.75rem;
+		opacity: 0.55;
+	}
+
+	.board {
+		display: flex;
+		align-items: flex-start;
+		gap: 12px;
+		overflow-x: auto;
+		padding-bottom: 8px;
+	}
+
+	.add-column {
+		width: 260px;
+		flex: none;
+	}
+
+	.add-column form {
+		display: flex;
+		flex-direction: column;
+		gap: 7px;
+		padding: 10px;
+		border: 1px solid var(--lacard-border);
+		border-radius: 12px;
+		background: color-mix(in srgb, var(--container-section-color) 52%, transparent);
+	}
+
+	.add-column input {
+		width: 100%;
+	}
+
+	.add-actions {
+		display: flex;
+		gap: 6px;
+	}
+
+	.add-actions button {
+		min-height: 30px;
+		padding: 4px 9px;
+		border: 1px solid var(--lacard-border);
+		border-radius: 7px;
+		background: transparent;
+		color: inherit;
+		font-size: 0.75rem;
+	}
+
+	.add-actions .primary {
+		background: var(--element-active-color);
+		border-color: transparent;
+		color: var(--container-backdrop-color);
+	}
+
+	.add-column-trigger {
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		width: 100%;
+		min-height: 46px;
+		padding: 10px;
+		border: 1px dashed var(--lacard-border-strong);
+		border-radius: 12px;
+		background: transparent;
+		color: inherit;
+		font-size: 0.8rem;
+		opacity: 0.55;
+	}
+
+	.add-column-trigger:hover {
+		background: var(--lacard-hover);
+		opacity: 1;
+	}
+
+	.empty-board {
+		max-width: 460px;
+		margin: 8vh auto;
+		padding: 28px;
+		border: 1px solid var(--lacard-border);
+		border-radius: 14px;
+		background: var(--lacard-surface);
+		text-align: center;
+	}
+
+	.empty-board h2 {
+		margin: 0 0 8px;
+		font-size: 1.2rem;
+		letter-spacing: -0.02em;
+	}
+
+	.empty-board p {
+		margin: 0 0 18px;
+		font-size: 0.84rem;
+		line-height: 1.55;
+		opacity: 0.6;
+	}
+
+	.column-form {
+		display: flex;
+		flex-direction: column;
+		gap: 7px;
+		width: 100%;
+		max-width: 320px;
+		margin: 4px auto 0;
+		text-align: left;
+	}
+
+	.primary {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 7px;
+		min-height: 38px;
+		padding: 7px 14px;
+		border: 0;
+		border-radius: 8px;
+		background: var(--element-active-color);
+		color: var(--container-backdrop-color);
+		font-size: 0.8rem;
+		font-weight: 600;
+	}
+
+	@media (max-width: 820px) {
+		.board-view {
+			padding: 16px 14px 20px;
+		}
+
+		.members {
+			display: none;
+		}
+	}
+</style>

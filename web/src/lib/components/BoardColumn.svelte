@@ -1,0 +1,400 @@
+<script lang="ts">
+	import { getContext, tick } from 'svelte';
+	import { dndzone, TRIGGERS, type DndEvent } from 'svelte-dnd-action';
+
+	import type { Card, ColumnView } from '$lib/api/types';
+	import type { BoardStore } from '$lib/stores/board.svelte';
+
+	import CardTile from './CardTile.svelte';
+	import Icon from './Icon.svelte';
+
+	let {
+		column,
+		dragEnabled = true,
+		onMoveCard
+	}: {
+		column: ColumnView;
+		dragEnabled?: boolean;
+		onMoveCard: (
+			cardId: string,
+			columnId: string,
+			position: { before_id?: string; after_id?: string }
+		) => void;
+	} = $props();
+
+	const store = getContext<BoardStore>('board');
+
+	let items = $state<Card[]>([]);
+	let adding = $state(false);
+	let newTitle = $state('');
+	let newInput: HTMLTextAreaElement | undefined = $state();
+	let editing = $state(false);
+	let draftTitle = $state('');
+	let menuOpen = $state(false);
+
+	$effect(() => {
+		items = column.cards ?? [];
+	});
+
+	async function startAdd(): Promise<void> {
+		adding = true;
+		await tick();
+		newInput?.focus();
+	}
+
+	async function addCard(event?: Event): Promise<void> {
+		event?.preventDefault();
+		const title = newTitle.trim();
+		if (!title) return;
+		try {
+			await store.createCard(column.id, title);
+			newTitle = '';
+			await tick();
+			newInput?.focus();
+		} catch {
+			// The store reports the error.
+		}
+	}
+
+	async function startEdit(): Promise<void> {
+		menuOpen = false;
+		draftTitle = column.title;
+		editing = true;
+		await tick();
+	}
+
+	async function saveTitle(): Promise<void> {
+		if (!editing) return;
+		editing = false;
+		const title = draftTitle.trim();
+		if (!title || title === column.title) {
+			draftTitle = column.title;
+			return;
+		}
+		try {
+			await store.renameColumn(column.id, title);
+		} catch {
+			draftTitle = column.title;
+		}
+	}
+
+	async function removeColumn(): Promise<void> {
+		menuOpen = false;
+		if (!confirm(`Delete the column “${column.title}”? It must be empty.`)) return;
+		try {
+			await store.deleteColumn(column.id);
+		} catch {
+			// The store reports the error (for example, a non-empty column).
+		}
+	}
+
+	function handleConsider(event: CustomEvent<DndEvent<Card>>): void {
+		items = event.detail.items;
+	}
+
+	function handleFinalize(event: CustomEvent<DndEvent<Card>>): void {
+		items = event.detail.items;
+		const trigger = event.detail.info.trigger;
+		if (trigger !== TRIGGERS.DROPPED_INTO_ZONE && trigger !== TRIGGERS.DROPPED_INTO_ANOTHER) {
+			return;
+		}
+
+		const movedId = event.detail.info.id;
+		if (!event.detail.items.some((card) => card.id === movedId)) {
+			// This is the source zone for a cross-column move.
+			return;
+		}
+
+		const index = event.detail.items.findIndex((card) => card.id === movedId);
+		const before = event.detail.items[index + 1];
+		const after = event.detail.items[index - 1];
+
+		onMoveCard(
+			movedId,
+			column.id,
+			before ? { before_id: before.id } : after ? { after_id: after.id } : {}
+		);
+	}
+</script>
+
+{#snippet cardList()}
+	{#each items as card (card.id)}
+		<CardTile {card} />
+	{/each}
+{/snippet}
+
+<section class="column" aria-label={column.title}>
+	<header class="column-head">
+		{#if editing}
+			<form
+				class="rename"
+				onsubmit={(event) => {
+					event.preventDefault();
+					void saveTitle();
+				}}
+			>
+				<input
+					bind:value={draftTitle}
+					maxlength="100"
+					aria-label="Column title"
+					onblur={() => void saveTitle()}
+					onkeydown={(event) => {
+						if (event.key === 'Escape') {
+							editing = false;
+							draftTitle = column.title;
+						}
+					}}
+				/>
+			</form>
+		{:else}
+			<button type="button" class="column-title" title="Rename column" onclick={startEdit}>
+				{column.title}
+			</button>
+		{/if}
+
+		<span class="count">{column.cards?.length ?? 0}</span>
+
+		<details class="menu" bind:open={menuOpen}>
+			<summary aria-label="Column actions"><Icon name="more" size={16} /></summary>
+			<div class="menu-panel">
+				<button type="button" onclick={startEdit}>Rename</button>
+				<button type="button" class="danger" onclick={removeColumn}>Delete</button>
+			</div>
+		</details>
+	</header>
+
+	{#if dragEnabled}
+		<section
+			class="cards"
+			use:dndzone={{ items, type: 'card', flipDurationMs: 140, dropTargetStyle: {} }}
+			onconsider={handleConsider}
+			onfinalize={handleFinalize}
+		>
+			{@render cardList()}
+		</section>
+	{:else}
+		<section class="cards">{@render cardList()}</section>
+	{/if}
+
+	{#if adding}
+		<form class="add-card" onsubmit={addCard}>
+			<textarea
+				bind:this={newInput}
+				bind:value={newTitle}
+				placeholder="Card title"
+				rows="2"
+				maxlength="200"
+				onkeydown={(event) => {
+					if (event.key === 'Enter' && !event.shiftKey) {
+						event.preventDefault();
+						void addCard(event);
+					}
+				}}></textarea>
+			<div class="add-actions">
+				<button type="submit" class="primary">Add card</button>
+				<button
+					type="button"
+					onclick={() => {
+						adding = false;
+						newTitle = '';
+					}}
+				>
+					Cancel
+				</button>
+			</div>
+		</form>
+	{:else}
+		<button type="button" class="add-trigger" onclick={startAdd}>
+			<Icon name="plus" size={16} /> Add card
+		</button>
+	{/if}
+</section>
+
+<style>
+	.column {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		width: 288px;
+		max-height: calc(100dvh - var(--lacard-topbar) - 170px);
+		padding: 10px;
+		border: 1px solid var(--lacard-border);
+		border-radius: 12px;
+		background: color-mix(in srgb, var(--container-section-color) 52%, transparent);
+		flex: none;
+	}
+
+	.column-head {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 2px 2px 4px;
+	}
+
+	.column-title {
+		flex: 1;
+		min-width: 0;
+		padding: 4px 5px;
+		border: 1px solid transparent;
+		border-radius: 6px;
+		background: transparent;
+		color: inherit;
+		font-size: 0.83rem;
+		font-weight: 600;
+		letter-spacing: 0.01em;
+		text-align: left;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.column-title:hover {
+		background: var(--lacard-hover);
+	}
+
+	.rename {
+		flex: 1;
+	}
+
+	.rename input {
+		width: 100%;
+		padding: 4px 7px;
+		font-size: 0.83rem;
+		font-weight: 600;
+	}
+
+	.count {
+		min-width: 20px;
+		padding: 2px 6px;
+		border-radius: 999px;
+		background: var(--lacard-hover);
+		font-size: 0.68rem;
+		text-align: center;
+		opacity: 0.65;
+	}
+
+	.menu {
+		position: relative;
+	}
+
+	.menu summary {
+		display: grid;
+		place-items: center;
+		width: 26px;
+		height: 26px;
+		border-radius: 6px;
+		list-style: none;
+		cursor: pointer;
+		opacity: 0.55;
+	}
+
+	.menu summary::-webkit-details-marker {
+		display: none;
+	}
+
+	.menu summary:hover {
+		background: var(--lacard-hover);
+		opacity: 1;
+	}
+
+	.menu-panel {
+		position: absolute;
+		top: calc(100% + 4px);
+		right: 0;
+		z-index: 15;
+		min-width: 140px;
+		padding: 4px;
+		border: 1px solid var(--lacard-border-strong);
+		border-radius: 9px;
+		background: var(--container-section-color);
+		box-shadow: 0 12px 28px rgb(0 0 0 / 28%);
+	}
+
+	.menu-panel button {
+		display: block;
+		width: 100%;
+		padding: 7px 9px;
+		border: 0;
+		border-radius: 6px;
+		background: transparent;
+		color: inherit;
+		font-size: 0.78rem;
+		text-align: left;
+	}
+
+	.menu-panel button:hover {
+		background: var(--lacard-hover);
+	}
+
+	.menu-panel .danger {
+		color: var(--alert-error-color, #ff5630);
+	}
+
+	.cards {
+		display: flex;
+		flex-direction: column;
+		gap: 7px;
+		min-height: 18px;
+		overflow-y: auto;
+		padding: 1px;
+	}
+
+	.add-card {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+
+	.add-card textarea {
+		width: 100%;
+		resize: vertical;
+		min-height: 54px;
+	}
+
+	.add-actions {
+		display: flex;
+		gap: 6px;
+	}
+
+	.add-actions button {
+		min-height: 30px;
+		padding: 4px 9px;
+		border: 1px solid var(--lacard-border);
+		border-radius: 7px;
+		background: transparent;
+		color: inherit;
+		font-size: 0.75rem;
+	}
+
+	.add-actions .primary {
+		background: var(--element-active-color);
+		border-color: transparent;
+		color: var(--container-backdrop-color);
+	}
+
+	.add-trigger {
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		width: 100%;
+		padding: 8px;
+		border: 1px solid transparent;
+		border-radius: 8px;
+		background: transparent;
+		color: inherit;
+		font-size: 0.79rem;
+		text-align: left;
+		opacity: 0.6;
+	}
+
+	.add-trigger:hover {
+		background: var(--lacard-hover);
+		opacity: 1;
+	}
+
+	@media (max-width: 820px) {
+		.column {
+			max-height: calc(100dvh - var(--lacard-topbar) - 150px);
+		}
+	}
+</style>
