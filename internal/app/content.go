@@ -1,0 +1,1308 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/alienpingu/lacard/internal/domain"
+)
+
+// ContentServiceConfig wires the board-content use cases.
+type ContentServiceConfig struct {
+	Boards     BoardRepository
+	Columns    ColumnRepository
+	Cards      CardRepository
+	Checklists ChecklistRepository
+	Tags       TagRepository
+	CardTags   CardTagRepository
+	Tx         TxManager
+	IDs        IDGenerator
+	Clock      Clock
+	Publisher  Publisher
+}
+
+// ContentService implements columns, cards, checklists, tags, and snapshots.
+type ContentService struct {
+	boards     BoardRepository
+	columns    ColumnRepository
+	cards      CardRepository
+	checklists ChecklistRepository
+	tags       TagRepository
+	cardTags   CardTagRepository
+	tx         TxManager
+	ids        IDGenerator
+	clock      Clock
+	access     Access
+	publisher  Publisher
+}
+
+// NewContentService validates dependencies.
+func NewContentService(cfg ContentServiceConfig) (*ContentService, error) {
+	if cfg.Boards == nil || cfg.Columns == nil || cfg.Cards == nil || cfg.Checklists == nil ||
+		cfg.Tags == nil || cfg.CardTags == nil || cfg.Tx == nil || cfg.IDs == nil || cfg.Clock == nil {
+		return nil, fmt.Errorf("content service: all dependencies are required")
+	}
+	return &ContentService{
+		boards:     cfg.Boards,
+		columns:    cfg.Columns,
+		cards:      cfg.Cards,
+		checklists: cfg.Checklists,
+		tags:       cfg.Tags,
+		cardTags:   cfg.CardTags,
+		tx:         cfg.Tx,
+		ids:        cfg.IDs,
+		clock:      cfg.Clock,
+		access:     NewAccess(cfg.Boards),
+		publisher:  cfg.Publisher,
+	}, nil
+}
+
+func (s *ContentService) publishAfterCommit(ctx context.Context, actor Identity, boardID uuid.UUID, eventType string, data map[string]any) {
+	if s.publisher == nil {
+		return
+	}
+	board, err := s.boards.BoardByID(ctx, boardID)
+	if err != nil {
+		return
+	}
+	_ = s.publisher.PublishBoard(ctx, BoardEvent{
+		V:            1,
+		Type:         eventType,
+		BoardID:      boardID,
+		BoardVersion: board.Version,
+		ActorID:      actor.UserID,
+		At:           s.clock.Now(),
+		Data:         data,
+	})
+}
+
+// CreateCardCommand describes a new card or sub-card.
+type CreateCardCommand struct {
+	ColumnID        *uuid.UUID
+	ParentID        *uuid.UUID
+	Title           string
+	Description     string
+	StartAt         *time.Time
+	DueAt           *time.Time
+	Estimate        *float64
+	BlockedByCardID *uuid.UUID
+	AssigneeID      *uuid.UUID
+	TagIDs          []uuid.UUID
+}
+
+// UpdateCardCommand applies partial updates. Clear flags distinguish "leave
+// unchanged" from "set to null".
+type UpdateCardCommand struct {
+	Title           *string
+	Description     *string
+	StartAt         *time.Time
+	ClearStartAt    bool
+	DueAt           *time.Time
+	ClearDueAt      bool
+	Estimate        *float64
+	ClearEstimate   bool
+	BlockedByCardID *uuid.UUID
+	ClearBlockedBy  bool
+	AssigneeID      *uuid.UUID
+	ClearAssignee   bool
+	Done            *bool
+}
+
+// MoveCardCommand reorders a card, optionally into another column.
+type MoveCardCommand struct {
+	ColumnID *uuid.UUID
+	BeforeID *uuid.UUID
+	AfterID  *uuid.UUID
+}
+
+// CardView is a card with its tags, checklist, and nested children.
+type CardView struct {
+	Card      domain.Card
+	Tags      []domain.Tag
+	Checklist []domain.ChecklistItem
+	Children  []*CardView
+}
+
+// ColumnView is a column with its top-level cards.
+type ColumnView struct {
+	Column domain.Column
+	Cards  []*CardView
+}
+
+// BoardSnapshot is the complete board payload used by the UI, CLI, and MCP.
+type BoardSnapshot struct {
+	Board     domain.Board
+	Role      domain.Role
+	Members   []domain.Member
+	Columns   []ColumnView
+	Tags      []domain.Tag
+	CardCount int
+	Truncated bool
+}
+
+// CreateColumn appends a column to a board.
+func (s *ContentService) CreateColumn(ctx context.Context, actor Identity, boardID uuid.UUID, title string) (domain.Column, error) {
+	if _, err := s.access.Writer(ctx, actor, boardID); err != nil {
+		return domain.Column{}, err
+	}
+
+	title = domain.NormalizeColumnTitle(title)
+	if err := domain.ValidateColumnTitle(title); err != nil {
+		return domain.Column{}, err
+	}
+
+	id, err := s.ids.New()
+	if err != nil {
+		return domain.Column{}, fmt.Errorf("generate column id: %w", err)
+	}
+
+	now := s.clock.Now()
+	column := domain.Column{ID: id, BoardID: boardID, Title: title, CreatedAt: now, UpdatedAt: now}
+
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if _, err := s.boards.LockBoard(txCtx, boardID); err != nil {
+			return err
+		}
+		max, err := s.columns.MaxColumnPosition(txCtx, boardID)
+		if err != nil {
+			return err
+		}
+		position, ok := domain.AppendPosition(max)
+		if !ok {
+			return fmt.Errorf("column position overflow")
+		}
+		column.Position = position
+		if err := s.columns.CreateColumn(txCtx, column); err != nil {
+			return err
+		}
+		return s.boards.BumpVersion(txCtx, boardID, now)
+	})
+	if err != nil {
+		return domain.Column{}, err
+	}
+	s.publishAfterCommit(ctx, actor, boardID, EventColumnCreated, map[string]any{
+		"column_id": column.ID.String(),
+	})
+	return column, nil
+}
+
+// ListColumns returns a board's columns.
+func (s *ContentService) ListColumns(ctx context.Context, actor Identity, boardID uuid.UUID) ([]domain.Column, error) {
+	if _, err := s.access.Reader(ctx, actor, boardID); err != nil {
+		return nil, err
+	}
+	return s.columns.ListColumns(ctx, boardID)
+}
+
+// RenameColumn changes a column title.
+func (s *ContentService) RenameColumn(ctx context.Context, actor Identity, columnID uuid.UUID, title string) (domain.Column, error) {
+	column, err := s.columns.ColumnByID(ctx, columnID)
+	if err != nil {
+		return domain.Column{}, err
+	}
+	if _, err := s.access.Writer(ctx, actor, column.BoardID); err != nil {
+		return domain.Column{}, err
+	}
+
+	title = domain.NormalizeColumnTitle(title)
+	if err := domain.ValidateColumnTitle(title); err != nil {
+		return domain.Column{}, err
+	}
+
+	now := s.clock.Now()
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		updated, err := s.columns.UpdateColumn(txCtx, columnID, title, now)
+		if err != nil {
+			return err
+		}
+		column = updated
+		return s.boards.BumpVersion(txCtx, column.BoardID, now)
+	})
+	if err != nil {
+		return domain.Column{}, err
+	}
+	s.publishAfterCommit(ctx, actor, column.BoardID, EventColumnUpdated, map[string]any{
+		"column_id": column.ID.String(),
+	})
+	return column, nil
+}
+
+// MoveColumn reorders a column within its board.
+func (s *ContentService) MoveColumn(ctx context.Context, actor Identity, columnID uuid.UUID, beforeID, afterID *uuid.UUID) (domain.Column, error) {
+	column, err := s.columns.ColumnByID(ctx, columnID)
+	if err != nil {
+		return domain.Column{}, err
+	}
+	if _, err := s.access.Writer(ctx, actor, column.BoardID); err != nil {
+		return domain.Column{}, err
+	}
+
+	now := s.clock.Now()
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if _, err := s.boards.LockBoard(txCtx, column.BoardID); err != nil {
+			return err
+		}
+		siblings, err := s.columns.ColumnPositions(txCtx, column.BoardID, column.ID)
+		if err != nil {
+			return err
+		}
+		index, err := insertionIndex(siblings, beforeID, afterID)
+		if err != nil {
+			return err
+		}
+
+		if position, ok := targetPosition(siblings, index); ok {
+			if err := s.columns.MoveColumn(txCtx, column.ID, position, now); err != nil {
+				return err
+			}
+		} else {
+			updates := rebalancedOrder(siblings, column.ID, index)
+			if err := s.columns.UpdateColumnPositions(txCtx, updates, now); err != nil {
+				return err
+			}
+		}
+
+		if err := s.boards.BumpVersion(txCtx, column.BoardID, now); err != nil {
+			return err
+		}
+		column, err = s.columns.ColumnByID(txCtx, column.ID)
+		return err
+	})
+	if err != nil {
+		return domain.Column{}, err
+	}
+	s.publishAfterCommit(ctx, actor, column.BoardID, EventColumnMoved, map[string]any{
+		"column_id": column.ID.String(),
+	})
+	return column, nil
+}
+
+// DeleteColumn removes an empty column.
+func (s *ContentService) DeleteColumn(ctx context.Context, actor Identity, columnID uuid.UUID) error {
+	column, err := s.columns.ColumnByID(ctx, columnID)
+	if err != nil {
+		return err
+	}
+	if _, err := s.access.Writer(ctx, actor, column.BoardID); err != nil {
+		return err
+	}
+
+	now := s.clock.Now()
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if _, err := s.columns.LockColumn(txCtx, column.ID); err != nil {
+			return err
+		}
+		count, err := s.columns.CountColumnCards(txCtx, column.ID)
+		if err != nil {
+			return err
+		}
+		if count > 0 {
+			return fmt.Errorf("%w: column is not empty", domain.ErrConflict)
+		}
+		if err := s.columns.DeleteColumn(txCtx, column.ID); err != nil {
+			return err
+		}
+		return s.boards.BumpVersion(txCtx, column.BoardID, now)
+	})
+	if err != nil {
+		return err
+	}
+	s.publishAfterCommit(ctx, actor, column.BoardID, EventColumnDeleted, map[string]any{
+		"column_id": column.ID.String(),
+	})
+	return nil
+}
+
+// CreateCard creates a top-level card or a sub-card.
+func (s *ContentService) CreateCard(ctx context.Context, actor Identity, boardID uuid.UUID, cmd CreateCardCommand) (CardView, error) {
+	if _, err := s.access.Writer(ctx, actor, boardID); err != nil {
+		return CardView{}, err
+	}
+
+	title := domain.NormalizeCardTitle(cmd.Title)
+	if err := domain.ValidateCardTitle(title); err != nil {
+		return CardView{}, err
+	}
+	if err := domain.ValidateCardDescription(cmd.Description); err != nil {
+		return CardView{}, err
+	}
+	if err := domain.ValidateCardSchedule(cmd.StartAt, cmd.DueAt); err != nil {
+		return CardView{}, err
+	}
+	if err := domain.ValidateCardEstimate(cmd.Estimate); err != nil {
+		return CardView{}, err
+	}
+	if (cmd.ColumnID == nil) == (cmd.ParentID == nil) {
+		return CardView{}, domain.Invalid("column_id", "provide exactly one of column_id or parent_id")
+	}
+
+	var (
+		column  *domain.Column
+		parent  *domain.Card
+		blocker *domain.Card
+	)
+	if cmd.ColumnID != nil {
+		col, err := s.columns.ColumnByID(ctx, *cmd.ColumnID)
+		if err != nil {
+			return CardView{}, err
+		}
+		if col.BoardID != boardID {
+			return CardView{}, domain.Invalid("column_id", "column does not belong to this board")
+		}
+		column = &col
+	} else {
+		card, err := s.cards.CardByID(ctx, *cmd.ParentID)
+		if err != nil {
+			return CardView{}, err
+		}
+		if card.BoardID != boardID {
+			return CardView{}, domain.Invalid("parent_id", "parent does not belong to this board")
+		}
+		depth, err := s.cards.CardDepth(ctx, card.ID)
+		if err != nil {
+			return CardView{}, err
+		}
+		if depth+1 > domain.MaxCardDepth {
+			return CardView{}, domain.Invalid("parent_id", fmt.Sprintf("sub-cards can be nested at most %d levels", domain.MaxCardDepth))
+		}
+		parent = &card
+	}
+
+	if cmd.BlockedByCardID != nil {
+		card, err := s.cards.CardByID(ctx, *cmd.BlockedByCardID)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return CardView{}, domain.Invalid("blocked_by_card_id", "blocker not found")
+			}
+			return CardView{}, err
+		}
+		if card.BoardID != boardID {
+			return CardView{}, domain.Invalid("blocked_by_card_id", "blocker does not belong to this board")
+		}
+		blocker = &card
+	}
+
+	if cmd.AssigneeID != nil {
+		if err := s.validateAssignee(ctx, boardID, *cmd.AssigneeID); err != nil {
+			return CardView{}, err
+		}
+	}
+
+	selectedTags, tagIDs, err := s.selectTags(ctx, boardID, cmd.TagIDs)
+	if err != nil {
+		return CardView{}, err
+	}
+
+	id, err := s.ids.New()
+	if err != nil {
+		return CardView{}, fmt.Errorf("generate card id: %w", err)
+	}
+
+	now := s.clock.Now()
+	card := domain.Card{
+		ID:              id,
+		BoardID:         boardID,
+		ColumnID:        cmd.ColumnID,
+		ParentID:        cmd.ParentID,
+		Title:           title,
+		Description:     cmd.Description,
+		StartAt:         utcPtr(cmd.StartAt),
+		DueAt:           utcPtr(cmd.DueAt),
+		Estimate:        cmd.Estimate,
+		BlockedByCardID: cmd.BlockedByCardID,
+		Done:            false,
+		AssigneeID:      cmd.AssigneeID,
+		CreatedBy:       actor.UserID,
+		CreatedAt:       now,
+		UpdatedAt:       now,
+	}
+	if blocker != nil {
+		card.Blocked = !blocker.Done
+	}
+
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if parent != nil {
+			if _, err := s.cards.LockCard(txCtx, parent.ID); err != nil {
+				return err
+			}
+		} else {
+			if _, err := s.columns.LockColumn(txCtx, column.ID); err != nil {
+				return err
+			}
+		}
+
+		max, err := s.cards.MaxCardPosition(txCtx, cmd.ColumnID, cmd.ParentID)
+		if err != nil {
+			return err
+		}
+		position, ok := domain.AppendPosition(max)
+		if !ok {
+			return fmt.Errorf("card position overflow")
+		}
+		card.Position = position
+
+		if err := s.cards.CreateCard(txCtx, card); err != nil {
+			return err
+		}
+		if len(tagIDs) > 0 {
+			if err := s.cardTags.ReplaceCardTags(txCtx, boardID, card.ID, tagIDs); err != nil {
+				return err
+			}
+		}
+		return s.boards.BumpVersion(txCtx, boardID, now)
+	})
+	if err != nil {
+		return CardView{}, err
+	}
+
+	data := map[string]any{"card_id": card.ID.String()}
+	if cmd.ColumnID != nil {
+		data["column_id"] = cmd.ColumnID.String()
+	}
+	if cmd.ParentID != nil {
+		data["parent_id"] = cmd.ParentID.String()
+	}
+	s.publishAfterCommit(ctx, actor, boardID, EventCardCreated, data)
+
+	return CardView{Card: card, Tags: selectedTags}, nil
+}
+
+// UpdateCard applies partial edits.
+func (s *ContentService) UpdateCard(ctx context.Context, actor Identity, cardID uuid.UUID, cmd UpdateCardCommand) (domain.Card, error) {
+	card, err := s.cards.CardByID(ctx, cardID)
+	if err != nil {
+		return domain.Card{}, err
+	}
+	if _, err := s.access.Writer(ctx, actor, card.BoardID); err != nil {
+		return domain.Card{}, err
+	}
+
+	if cmd.Title != nil {
+		title := domain.NormalizeCardTitle(*cmd.Title)
+		if err := domain.ValidateCardTitle(title); err != nil {
+			return domain.Card{}, err
+		}
+		card.Title = title
+	}
+	if cmd.Description != nil {
+		if err := domain.ValidateCardDescription(*cmd.Description); err != nil {
+			return domain.Card{}, err
+		}
+		card.Description = *cmd.Description
+	}
+
+	if cmd.ClearStartAt && cmd.StartAt != nil {
+		return domain.Card{}, domain.Invalid("start_at", "use start_at or clear_start_at, not both")
+	}
+	if cmd.ClearStartAt {
+		card.StartAt = nil
+	} else if cmd.StartAt != nil {
+		card.StartAt = utcPtr(cmd.StartAt)
+	}
+
+	if cmd.ClearDueAt && cmd.DueAt != nil {
+		return domain.Card{}, domain.Invalid("due_at", "use due_at or clear_due_at, not both")
+	}
+	if cmd.ClearDueAt {
+		card.DueAt = nil
+	} else if cmd.DueAt != nil {
+		card.DueAt = utcPtr(cmd.DueAt)
+	}
+
+	if cmd.ClearEstimate && cmd.Estimate != nil {
+		return domain.Card{}, domain.Invalid("estimate", "use estimate or clear_estimate, not both")
+	}
+	if cmd.ClearEstimate {
+		card.Estimate = nil
+	} else if cmd.Estimate != nil {
+		card.Estimate = cmd.Estimate
+	}
+
+	if cmd.ClearBlockedBy && cmd.BlockedByCardID != nil {
+		return domain.Card{}, domain.Invalid("blocked_by_card_id", "use blocked_by_card_id or clear_blocked_by, not both")
+	}
+	if cmd.ClearBlockedBy {
+		card.BlockedByCardID = nil
+	} else if cmd.BlockedByCardID != nil {
+		if *cmd.BlockedByCardID == cardID {
+			return domain.Card{}, domain.Invalid("blocked_by_card_id", "a card cannot block itself")
+		}
+		blocker, err := s.cards.CardByID(ctx, *cmd.BlockedByCardID)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return domain.Card{}, domain.Invalid("blocked_by_card_id", "blocker not found")
+			}
+			return domain.Card{}, err
+		}
+		if blocker.BoardID != card.BoardID {
+			return domain.Card{}, domain.Invalid("blocked_by_card_id", "blocker does not belong to this board")
+		}
+		cycle, err := s.cards.BlockingChainContains(ctx, *cmd.BlockedByCardID, cardID)
+		if err != nil {
+			return domain.Card{}, err
+		}
+		if cycle {
+			return domain.Card{}, domain.Invalid("blocked_by_card_id", "would create a blocking cycle")
+		}
+		card.BlockedByCardID = cmd.BlockedByCardID
+	}
+
+	if err := domain.ValidateCardSchedule(card.StartAt, card.DueAt); err != nil {
+		return domain.Card{}, err
+	}
+	if err := domain.ValidateCardEstimate(card.Estimate); err != nil {
+		return domain.Card{}, err
+	}
+
+	if cmd.ClearAssignee && cmd.AssigneeID != nil {
+		return domain.Card{}, domain.Invalid("assignee_id", "use assignee_id or clear_assignee, not both")
+	}
+	if cmd.ClearAssignee {
+		card.AssigneeID = nil
+	} else if cmd.AssigneeID != nil {
+		if err := s.validateAssignee(ctx, card.BoardID, *cmd.AssigneeID); err != nil {
+			return domain.Card{}, err
+		}
+		card.AssigneeID = cmd.AssigneeID
+	}
+
+	if cmd.Done != nil {
+		card.Done = *cmd.Done
+	}
+	card.UpdatedAt = s.clock.Now()
+
+	var updated domain.Card
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		var err error
+		updated, err = s.cards.UpdateCard(txCtx, card)
+		if err != nil {
+			return err
+		}
+		return s.boards.BumpVersion(txCtx, card.BoardID, card.UpdatedAt)
+	})
+	if err != nil {
+		return domain.Card{}, err
+	}
+	s.publishAfterCommit(ctx, actor, card.BoardID, EventCardUpdated, map[string]any{
+		"card_id": card.ID.String(),
+	})
+	return updated, nil
+}
+
+// MoveCard reorders a card, optionally moving a top-level card to another column.
+func (s *ContentService) MoveCard(ctx context.Context, actor Identity, cardID uuid.UUID, cmd MoveCardCommand) (domain.Card, error) {
+	card, err := s.cards.CardByID(ctx, cardID)
+	if err != nil {
+		return domain.Card{}, err
+	}
+	if _, err := s.access.Writer(ctx, actor, card.BoardID); err != nil {
+		return domain.Card{}, err
+	}
+
+	now := s.clock.Now()
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if card.ParentID != nil {
+			if cmd.ColumnID != nil {
+				return domain.Invalid("column_id", "sub-cards stay in their parent's column")
+			}
+			if _, err := s.cards.LockCard(txCtx, *card.ParentID); err != nil {
+				return err
+			}
+			siblings, err := s.cards.CardPositions(txCtx, nil, card.ParentID, card.ID)
+			if err != nil {
+				return err
+			}
+			index, err := insertionIndex(siblings, cmd.BeforeID, cmd.AfterID)
+			if err != nil {
+				return err
+			}
+			if position, ok := targetPosition(siblings, index); ok {
+				if err := s.cards.MoveCard(txCtx, card.ID, nil, card.ParentID, position, now); err != nil {
+					return err
+				}
+			} else {
+				updates := rebalancedOrder(siblings, card.ID, index)
+				movingPosition, rest := splitMoving(updates, card.ID)
+				if err := s.cards.UpdateCardPositions(txCtx, rest, now); err != nil {
+					return err
+				}
+				if err := s.cards.MoveCard(txCtx, card.ID, nil, card.ParentID, movingPosition, now); err != nil {
+					return err
+				}
+			}
+		} else {
+			destination := card.ColumnID
+			if cmd.ColumnID != nil {
+				column, err := s.columns.ColumnByID(txCtx, *cmd.ColumnID)
+				if err != nil {
+					return err
+				}
+				if column.BoardID != card.BoardID {
+					return domain.Invalid("column_id", "column does not belong to this board")
+				}
+				destination = &column.ID
+			}
+			if destination == nil {
+				return fmt.Errorf("card has no destination column")
+			}
+
+			if _, err := s.columns.LockColumn(txCtx, *destination); err != nil {
+				return err
+			}
+			siblings, err := s.cards.CardPositions(txCtx, destination, nil, card.ID)
+			if err != nil {
+				return err
+			}
+			index, err := insertionIndex(siblings, cmd.BeforeID, cmd.AfterID)
+			if err != nil {
+				return err
+			}
+			if position, ok := targetPosition(siblings, index); ok {
+				if err := s.cards.MoveCard(txCtx, card.ID, destination, nil, position, now); err != nil {
+					return err
+				}
+			} else {
+				updates := rebalancedOrder(siblings, card.ID, index)
+				movingPosition, rest := splitMoving(updates, card.ID)
+				if err := s.cards.UpdateCardPositions(txCtx, rest, now); err != nil {
+					return err
+				}
+				if err := s.cards.MoveCard(txCtx, card.ID, destination, nil, movingPosition, now); err != nil {
+					return err
+				}
+			}
+		}
+
+		if err := s.boards.BumpVersion(txCtx, card.BoardID, now); err != nil {
+			return err
+		}
+		card, err = s.cards.CardByID(txCtx, card.ID)
+		return err
+	})
+	if err != nil {
+		return domain.Card{}, err
+	}
+	s.publishAfterCommit(ctx, actor, card.BoardID, EventCardMoved, map[string]any{
+		"card_id": card.ID.String(),
+	})
+	return card, nil
+}
+
+// DeleteCard removes a card and its subtree.
+func (s *ContentService) DeleteCard(ctx context.Context, actor Identity, cardID uuid.UUID) error {
+	card, err := s.cards.CardByID(ctx, cardID)
+	if err != nil {
+		return err
+	}
+	if _, err := s.access.Writer(ctx, actor, card.BoardID); err != nil {
+		return err
+	}
+
+	now := s.clock.Now()
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if err := s.cards.DeleteCard(txCtx, card.ID); err != nil {
+			return err
+		}
+		return s.boards.BumpVersion(txCtx, card.BoardID, now)
+	})
+	if err != nil {
+		return err
+	}
+	s.publishAfterCommit(ctx, actor, card.BoardID, EventCardDeleted, map[string]any{
+		"card_id": card.ID.String(),
+	})
+	return nil
+}
+
+// GetCard returns a card with direct children, checklist, and tags.
+func (s *ContentService) GetCard(ctx context.Context, actor Identity, cardID uuid.UUID) (CardView, error) {
+	card, err := s.cards.CardByID(ctx, cardID)
+	if err != nil {
+		return CardView{}, err
+	}
+	if _, err := s.access.Reader(ctx, actor, card.BoardID); err != nil {
+		return CardView{}, err
+	}
+
+	children, err := s.cards.ChildCards(ctx, card.ID)
+	if err != nil {
+		return CardView{}, err
+	}
+	checklist, err := s.checklists.ChecklistByCard(ctx, card.ID)
+	if err != nil {
+		return CardView{}, err
+	}
+	tagIDs, err := s.cardTags.CardTagIDs(ctx, card.ID)
+	if err != nil {
+		return CardView{}, err
+	}
+	boardTags, err := s.tags.TagsByBoard(ctx, card.BoardID)
+	if err != nil {
+		return CardView{}, err
+	}
+
+	view := CardView{Card: card, Checklist: checklist}
+	tagSet := make(map[uuid.UUID]bool, len(tagIDs))
+	for _, id := range tagIDs {
+		tagSet[id] = true
+	}
+	for _, tag := range boardTags {
+		if tagSet[tag.ID] {
+			view.Tags = append(view.Tags, tag)
+		}
+	}
+	for _, child := range children {
+		view.Children = append(view.Children, &CardView{Card: child})
+	}
+	return view, nil
+}
+
+// SearchCards returns cards visible to the caller.
+func (s *ContentService) SearchCards(ctx context.Context, actor Identity, filter CardFilter) ([]domain.Card, error) {
+	if !actor.CanRead() {
+		return nil, domain.ErrForbidden
+	}
+	if filter.BoardID != nil {
+		if _, err := s.access.Reader(ctx, actor, *filter.BoardID); err != nil {
+			return nil, err
+		}
+	}
+
+	if filter.Limit <= 0 {
+		filter.Limit = 100
+	}
+	if filter.Limit > 500 {
+		filter.Limit = 500
+	}
+	if filter.Offset < 0 {
+		filter.Offset = 0
+	}
+
+	now := s.clock.Now()
+	overdue, noDue, from, to, err := dueBounds(filter.Due, filter.TZ, now)
+	if err != nil {
+		return nil, err
+	}
+	filter.Overdue = overdue
+	filter.OverdueAt = now
+	filter.NoDue = noDue
+	filter.DueFrom = from
+	filter.DueTo = to
+	if filter.Due == "overdue" || filter.Due == "today" || filter.Due == "week" {
+		if filter.Done == nil {
+			done := false
+			filter.Done = &done
+		}
+	}
+
+	return s.cards.SearchCards(ctx, actor.UserID, filter)
+}
+
+// Snapshot returns the full board tree.
+func (s *ContentService) Snapshot(ctx context.Context, actor Identity, boardID uuid.UUID, maxCards int) (BoardSnapshot, error) {
+	role, err := s.access.Reader(ctx, actor, boardID)
+	if err != nil {
+		return BoardSnapshot{}, err
+	}
+	if maxCards <= 0 {
+		maxCards = 1000
+	}
+	if maxCards > 5000 {
+		maxCards = 5000
+	}
+
+	board, err := s.boards.BoardByID(ctx, boardID)
+	if err != nil {
+		return BoardSnapshot{}, err
+	}
+	members, err := s.boards.Members(ctx, boardID)
+	if err != nil {
+		return BoardSnapshot{}, err
+	}
+	columns, err := s.columns.ListColumns(ctx, boardID)
+	if err != nil {
+		return BoardSnapshot{}, err
+	}
+	cards, err := s.cards.CardsByBoard(ctx, boardID, maxCards)
+	if err != nil {
+		return BoardSnapshot{}, err
+	}
+	count, err := s.cards.CountCards(ctx, boardID)
+	if err != nil {
+		return BoardSnapshot{}, err
+	}
+	checklist, err := s.checklists.ChecklistByBoard(ctx, boardID)
+	if err != nil {
+		return BoardSnapshot{}, err
+	}
+	tags, err := s.tags.TagsByBoard(ctx, boardID)
+	if err != nil {
+		return BoardSnapshot{}, err
+	}
+	links, err := s.cardTags.CardTagsByBoard(ctx, boardID)
+	if err != nil {
+		return BoardSnapshot{}, err
+	}
+
+	return assembleSnapshot(board, role, members, columns, cards, checklist, tags, links, count, maxCards), nil
+}
+
+// ListChecklist returns a card's checklist.
+func (s *ContentService) ListChecklist(ctx context.Context, actor Identity, cardID uuid.UUID) ([]domain.ChecklistItem, error) {
+	card, err := s.cards.CardByID(ctx, cardID)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.access.Reader(ctx, actor, card.BoardID); err != nil {
+		return nil, err
+	}
+	return s.checklists.ChecklistByCard(ctx, cardID)
+}
+
+// AddChecklistItem appends an item to a card.
+func (s *ContentService) AddChecklistItem(ctx context.Context, actor Identity, cardID uuid.UUID, text string) (domain.ChecklistItem, error) {
+	card, err := s.cards.CardByID(ctx, cardID)
+	if err != nil {
+		return domain.ChecklistItem{}, err
+	}
+	if _, err := s.access.Writer(ctx, actor, card.BoardID); err != nil {
+		return domain.ChecklistItem{}, err
+	}
+
+	text = domain.NormalizeChecklistText(text)
+	if err := domain.ValidateChecklistText(text); err != nil {
+		return domain.ChecklistItem{}, err
+	}
+
+	id, err := s.ids.New()
+	if err != nil {
+		return domain.ChecklistItem{}, fmt.Errorf("generate checklist id: %w", err)
+	}
+	now := s.clock.Now()
+	item := domain.ChecklistItem{ID: id, CardID: cardID, Text: text, CreatedAt: now, UpdatedAt: now}
+
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if _, err := s.cards.LockCard(txCtx, cardID); err != nil {
+			return err
+		}
+		max, err := s.checklists.MaxChecklistPosition(txCtx, cardID)
+		if err != nil {
+			return err
+		}
+		position, ok := domain.AppendPosition(max)
+		if !ok {
+			return fmt.Errorf("checklist position overflow")
+		}
+		item.Position = position
+		if err := s.checklists.CreateChecklistItem(txCtx, item); err != nil {
+			return err
+		}
+		return s.boards.BumpVersion(txCtx, card.BoardID, now)
+	})
+	if err != nil {
+		return domain.ChecklistItem{}, err
+	}
+	s.publishAfterCommit(ctx, actor, card.BoardID, EventChecklistCreated, map[string]any{
+		"card_id": card.ID.String(),
+		"item_id": item.ID.String(),
+	})
+	return item, nil
+}
+
+// UpdateChecklistItem changes text and/or done state.
+func (s *ContentService) UpdateChecklistItem(ctx context.Context, actor Identity, itemID uuid.UUID, text *string, done *bool) (domain.ChecklistItem, error) {
+	item, err := s.checklists.ChecklistItemByID(ctx, itemID)
+	if err != nil {
+		return domain.ChecklistItem{}, err
+	}
+	card, err := s.cards.CardByID(ctx, item.CardID)
+	if err != nil {
+		return domain.ChecklistItem{}, err
+	}
+	if _, err := s.access.Writer(ctx, actor, card.BoardID); err != nil {
+		return domain.ChecklistItem{}, err
+	}
+
+	if text != nil {
+		normalized := domain.NormalizeChecklistText(*text)
+		if err := domain.ValidateChecklistText(normalized); err != nil {
+			return domain.ChecklistItem{}, err
+		}
+		item.Text = normalized
+	}
+	if done != nil {
+		item.Done = *done
+	}
+	item.UpdatedAt = s.clock.Now()
+
+	var updated domain.ChecklistItem
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		var err error
+		updated, err = s.checklists.UpdateChecklistItem(txCtx, item)
+		if err != nil {
+			return err
+		}
+		return s.boards.BumpVersion(txCtx, card.BoardID, item.UpdatedAt)
+	})
+	if err != nil {
+		return domain.ChecklistItem{}, err
+	}
+	s.publishAfterCommit(ctx, actor, card.BoardID, EventChecklistUpdated, map[string]any{
+		"card_id": card.ID.String(),
+		"item_id": item.ID.String(),
+	})
+	return updated, nil
+}
+
+// DeleteChecklistItem removes an item.
+func (s *ContentService) DeleteChecklistItem(ctx context.Context, actor Identity, itemID uuid.UUID) error {
+	item, err := s.checklists.ChecklistItemByID(ctx, itemID)
+	if err != nil {
+		return err
+	}
+	card, err := s.cards.CardByID(ctx, item.CardID)
+	if err != nil {
+		return err
+	}
+	if _, err := s.access.Writer(ctx, actor, card.BoardID); err != nil {
+		return err
+	}
+
+	now := s.clock.Now()
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if err := s.checklists.DeleteChecklistItem(txCtx, item.ID); err != nil {
+			return err
+		}
+		return s.boards.BumpVersion(txCtx, card.BoardID, now)
+	})
+	if err != nil {
+		return err
+	}
+	s.publishAfterCommit(ctx, actor, card.BoardID, EventChecklistDeleted, map[string]any{
+		"card_id": card.ID.String(),
+		"item_id": item.ID.String(),
+	})
+	return nil
+}
+
+// ListTags returns a board's tags.
+func (s *ContentService) ListTags(ctx context.Context, actor Identity, boardID uuid.UUID) ([]domain.Tag, error) {
+	if _, err := s.access.Reader(ctx, actor, boardID); err != nil {
+		return nil, err
+	}
+	return s.tags.TagsByBoard(ctx, boardID)
+}
+
+// CreateTag adds a tag to a board.
+func (s *ContentService) CreateTag(ctx context.Context, actor Identity, boardID uuid.UUID, name, color string) (domain.Tag, error) {
+	if _, err := s.access.Writer(ctx, actor, boardID); err != nil {
+		return domain.Tag{}, err
+	}
+
+	name = domain.NormalizeTagName(name)
+	if err := domain.ValidateTagName(name); err != nil {
+		return domain.Tag{}, err
+	}
+	if err := domain.ValidateTagColor(color); err != nil {
+		return domain.Tag{}, err
+	}
+
+	id, err := s.ids.New()
+	if err != nil {
+		return domain.Tag{}, fmt.Errorf("generate tag id: %w", err)
+	}
+	now := s.clock.Now()
+	tag := domain.Tag{ID: id, BoardID: boardID, Name: name, Color: strings.ToLower(color), CreatedAt: now}
+
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if err := s.tags.CreateTag(txCtx, tag); err != nil {
+			return err
+		}
+		return s.boards.BumpVersion(txCtx, boardID, now)
+	})
+	if err != nil {
+		return domain.Tag{}, err
+	}
+	s.publishAfterCommit(ctx, actor, boardID, EventTagCreated, map[string]any{
+		"tag_id": tag.ID.String(),
+	})
+	return tag, nil
+}
+
+// UpdateTag changes a tag name and/or color.
+func (s *ContentService) UpdateTag(ctx context.Context, actor Identity, tagID uuid.UUID, name, color *string) (domain.Tag, error) {
+	tag, err := s.tags.TagByID(ctx, tagID)
+	if err != nil {
+		return domain.Tag{}, err
+	}
+	if _, err := s.access.Writer(ctx, actor, tag.BoardID); err != nil {
+		return domain.Tag{}, err
+	}
+
+	if name != nil {
+		normalized := domain.NormalizeTagName(*name)
+		if err := domain.ValidateTagName(normalized); err != nil {
+			return domain.Tag{}, err
+		}
+		tag.Name = normalized
+	}
+	if color != nil {
+		if err := domain.ValidateTagColor(*color); err != nil {
+			return domain.Tag{}, err
+		}
+		tag.Color = strings.ToLower(*color)
+	}
+
+	now := s.clock.Now()
+	var updated domain.Tag
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		var err error
+		updated, err = s.tags.UpdateTag(txCtx, tag.ID, tag.Name, tag.Color)
+		if err != nil {
+			return err
+		}
+		return s.boards.BumpVersion(txCtx, tag.BoardID, now)
+	})
+	if err != nil {
+		return domain.Tag{}, err
+	}
+	s.publishAfterCommit(ctx, actor, tag.BoardID, EventTagUpdated, map[string]any{
+		"tag_id": tag.ID.String(),
+	})
+	return updated, nil
+}
+
+// DeleteTag removes a tag and its card links.
+func (s *ContentService) DeleteTag(ctx context.Context, actor Identity, tagID uuid.UUID) error {
+	tag, err := s.tags.TagByID(ctx, tagID)
+	if err != nil {
+		return err
+	}
+	if _, err := s.access.Writer(ctx, actor, tag.BoardID); err != nil {
+		return err
+	}
+
+	now := s.clock.Now()
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if err := s.tags.DeleteTag(txCtx, tag.ID); err != nil {
+			return err
+		}
+		return s.boards.BumpVersion(txCtx, tag.BoardID, now)
+	})
+	if err != nil {
+		return err
+	}
+	s.publishAfterCommit(ctx, actor, tag.BoardID, EventTagDeleted, map[string]any{
+		"tag_id": tag.ID.String(),
+	})
+	return nil
+}
+
+// SetCardTags replaces all tags on a card.
+func (s *ContentService) SetCardTags(ctx context.Context, actor Identity, cardID uuid.UUID, tagIDs []uuid.UUID) error {
+	card, err := s.cards.CardByID(ctx, cardID)
+	if err != nil {
+		return err
+	}
+	if _, err := s.access.Writer(ctx, actor, card.BoardID); err != nil {
+		return err
+	}
+
+	_, selected, err := s.selectTags(ctx, card.BoardID, tagIDs)
+	if err != nil {
+		return err
+	}
+
+	now := s.clock.Now()
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if err := s.cardTags.ReplaceCardTags(txCtx, card.BoardID, card.ID, selected); err != nil {
+			return err
+		}
+		return s.boards.BumpVersion(txCtx, card.BoardID, now)
+	})
+	if err != nil {
+		return err
+	}
+	s.publishAfterCommit(ctx, actor, card.BoardID, EventCardTagsUpdated, map[string]any{
+		"card_id": card.ID.String(),
+	})
+	return nil
+}
+
+func (s *ContentService) validateAssignee(ctx context.Context, boardID, userID uuid.UUID) error {
+	if _, err := s.boards.Role(ctx, boardID, userID); err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.Invalid("assignee_id", "must be a board member")
+		}
+		return err
+	}
+	return nil
+}
+
+// selectTags returns tags in board order and the deduplicated requested IDs.
+func (s *ContentService) selectTags(ctx context.Context, boardID uuid.UUID, requested []uuid.UUID) ([]domain.Tag, []uuid.UUID, error) {
+	all, err := s.tags.TagsByBoard(ctx, boardID)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	wanted := make(map[uuid.UUID]bool, len(requested))
+	for _, id := range requested {
+		wanted[id] = true
+	}
+
+	selected := make([]domain.Tag, 0, len(wanted))
+	ids := make([]uuid.UUID, 0, len(wanted))
+	for _, tag := range all {
+		if wanted[tag.ID] {
+			selected = append(selected, tag)
+			ids = append(ids, tag.ID)
+		}
+	}
+	if len(selected) != len(wanted) {
+		return nil, nil, domain.Invalid("tag_ids", "contains a tag that does not belong to this board")
+	}
+	return selected, ids, nil
+}
+
+func utcPtr(value *time.Time) *time.Time {
+	if value == nil {
+		return nil
+	}
+	utc := value.UTC()
+	return &utc
+}
+
+func dueBounds(due, tz string, now time.Time) (bool, bool, *time.Time, *time.Time, error) {
+	switch due {
+	case "":
+		return false, false, nil, nil, nil
+	case "none":
+		return false, true, nil, nil, nil
+	case "overdue":
+		return true, false, nil, nil, nil
+	case "today":
+		if tz == "" {
+			tz = "UTC"
+		}
+		location, err := time.LoadLocation(tz)
+		if err != nil {
+			return false, false, nil, nil, domain.Invalid("tz", "must be a valid IANA timezone")
+		}
+		local := now.In(location)
+		start := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, location)
+		end := start.AddDate(0, 0, 1)
+		from, to := start.UTC(), end.UTC()
+		return false, false, &from, &to, nil
+	case "week":
+		to := now.AddDate(0, 0, 7)
+		return false, false, nil, &to, nil
+	default:
+		return false, false, nil, nil, domain.Invalid("due", "must be overdue, today, week or none")
+	}
+}
+
+func assembleSnapshot(
+	board domain.Board,
+	role domain.Role,
+	members []domain.Member,
+	columns []domain.Column,
+	cards []domain.Card,
+	checklist []domain.ChecklistItem,
+	tags []domain.Tag,
+	links []domain.CardTag,
+	count int,
+	limit int,
+) BoardSnapshot {
+	views := make(map[uuid.UUID]*CardView, len(cards))
+	for i := range cards {
+		views[cards[i].ID] = &CardView{Card: cards[i]}
+	}
+
+	tagByID := make(map[uuid.UUID]domain.Tag, len(tags))
+	for _, tag := range tags {
+		tagByID[tag.ID] = tag
+	}
+	for _, link := range links {
+		view, ok := views[link.CardID]
+		if !ok {
+			continue
+		}
+		if tag, ok := tagByID[link.TagID]; ok {
+			view.Tags = append(view.Tags, tag)
+		}
+	}
+	for _, view := range views {
+		sort.Slice(view.Tags, func(i, j int) bool {
+			return strings.ToLower(view.Tags[i].Name) < strings.ToLower(view.Tags[j].Name)
+		})
+	}
+
+	for _, item := range checklist {
+		if view, ok := views[item.CardID]; ok {
+			view.Checklist = append(view.Checklist, item)
+		}
+	}
+
+	for i := range cards {
+		card := cards[i]
+		view := views[card.ID]
+		if card.ParentID != nil {
+			if parent, ok := views[*card.ParentID]; ok {
+				parent.Children = append(parent.Children, view)
+			}
+		}
+	}
+	for _, view := range views {
+		sort.Slice(view.Children, func(i, j int) bool {
+			if view.Children[i].Card.Position != view.Children[j].Card.Position {
+				return view.Children[i].Card.Position < view.Children[j].Card.Position
+			}
+			return view.Children[i].Card.ID.String() < view.Children[j].Card.ID.String()
+		})
+	}
+
+	columnIndex := make(map[uuid.UUID]int, len(columns))
+	columnViews := make([]ColumnView, len(columns))
+	for i, column := range columns {
+		columnIndex[column.ID] = i
+		columnViews[i] = ColumnView{Column: column}
+	}
+	for i := range cards {
+		card := cards[i]
+		if card.ParentID != nil || card.ColumnID == nil {
+			continue
+		}
+		index, ok := columnIndex[*card.ColumnID]
+		if !ok {
+			continue
+		}
+		columnViews[index].Cards = append(columnViews[index].Cards, views[card.ID])
+	}
+	for i := range columnViews {
+		sort.Slice(columnViews[i].Cards, func(a, b int) bool {
+			left := columnViews[i].Cards[a].Card
+			right := columnViews[i].Cards[b].Card
+			if left.Position != right.Position {
+				return left.Position < right.Position
+			}
+			return left.ID.String() < right.ID.String()
+		})
+	}
+
+	return BoardSnapshot{
+		Board:     board,
+		Role:      role,
+		Members:   members,
+		Columns:   columnViews,
+		Tags:      tags,
+		CardCount: count,
+		Truncated: count > limit,
+	}
+}

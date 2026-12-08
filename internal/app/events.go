@@ -1,0 +1,51 @@
+package app
+
+import (
+	"context"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// Realtime event types.
+const (
+	EventBoardUpdated        = "board.updated"
+	EventBoardDeleted        = "board.deleted"
+	EventBoardMembersUpdated = "board.members_updated"
+
+	EventColumnCreated = "column.created"
+	EventColumnUpdated = "column.updated"
+	EventColumnMoved   = "column.moved"
+	EventColumnDeleted = "column.deleted"
+
+	EventCardCreated     = "card.created"
+	EventCardUpdated     = "card.updated"
+	EventCardMoved       = "card.moved"
+	EventCardDeleted     = "card.deleted"
+	EventCardTagsUpdated = "card.tags_updated"
+
+	EventChecklistCreated = "checklist.created"
+	EventChecklistUpdated = "checklist.updated"
+	EventChecklistDeleted = "checklist.deleted"
+
+	EventTagCreated = "tag.created"
+	EventTagUpdated = "tag.updated"
+	EventTagDeleted = "tag.deleted"
+)
+
+// BoardEvent is the realtime envelope published to board:<id>.
+type BoardEvent struct {
+	V            int            `json:"v"`
+	Type         string         `json:"type"`
+	BoardID      uuid.UUID      `json:"board_id"`
+	BoardVersion int64          `json:"board_version"`
+	ActorID      uuid.UUID      `json:"actor_id"`
+	At           time.Time      `json:"at"`
+	Data         map[string]any `json:"data,omitempty"`
+}
+
+// Publisher fans board events out to connected clients. Implementations must
+// be best-effort: a publish failure never fails the business write.
+type Publisher interface {
+	PublishBoard(ctx context.Context, event BoardEvent) error
+}
