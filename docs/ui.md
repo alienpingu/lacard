@@ -1,0 +1,95 @@
+# Web UI
+
+The SPA is built with **SvelteKit 3**, **Svelte 5 runes**, and **Vite**, with
+`adapter-static` in SPA mode (`ssr = false`). nginx serves the static build and
+proxies `/api/` and `/connection/`.
+
+## Routes
+
+| Route | Purpose |
+| --- | --- |
+| `/` | Public landing page; redirects signed-in users to `/boards` |
+| `/login` | Sign in |
+| `/register` | Create an account |
+| `/boards` | Board list and board creation |
+| `/b/{boardId}` | Board view (columns and cards) |
+| `/b/{boardId}/c/{cardId}` | Board view with the card drawer open |
+| `/my` | Cards assigned to the current user |
+| `/settings` | Profile, theme, personal access tokens |
+
+The authenticated routes live under a SvelteKit route group, `(app)`, whose
+layout checks `/auth/me` and redirects to `/login` when needed.
+
+## State and API
+
+- `openapi-typescript` generates `src/lib/api/schema.d.ts` from the committed
+  `api/openapi.json`. Run `make api-types` with the API running to refresh both.
+- `openapi-fetch` provides the typed client with `credentials: 'include'` and a
+  `/api` base URL.
+- Runes stores:
+  - `session` — current user, login/register/logout.
+  - `boards` — sidebar board list.
+  - `board` — the active snapshot, mutations, and filters.
+  - `theme` — OpenBridge palette (`bright`, `day`, `dusk`, `night`).
+  - `toasts` — transient success/error messages.
+- Board filters live in the board store, so opening a card does not reset them.
+  Switching boards resets filters.
+
+## Board view
+
+- Columns are horizontally scrollable; cards are ordered by `position`.
+- Cards can be dragged between columns and reordered with `svelte-dnd-action`.
+  The library provides keyboard support and screen-reader instructions.
+- Dragging is disabled while filters are active, because reordering a filtered
+  list would be ambiguous. A hint explains this.
+- Filters: text search, “My cards”, tag, and due (`all`, `overdue`, `today`,
+  `week`). Filtering happens client-side against the snapshot.
+- Column actions: rename and delete (delete requires an empty column).
+- Card actions: quick complete checkbox, open drawer.
+
+## Card drawer
+
+- Title and description edit on blur/Enter.
+- Start and end (due) dates with native `datetime-local` inputs and clear actions.
+- Numeric estimate in points, with a clear action.
+- One blocking card selected from the board; blocked state clears automatically when the
+  blocker is completed.
+- Assignee selector limited to board members.
+- Tag toggles; new tags can be created inline.
+- Checklist with progress, add, toggle, and delete.
+- Sub-cards with completion, due badges, and links to their own drawer.
+- Move to another column (top-level cards only).
+- Delete with confirmation.
+
+## My cards and settings
+
+- **/my** calls `/v1/me/cards` with the browser timezone for `due=today` and
+  shows board name, due state, completion, estimate, start date, and blocked state.
+- **/settings** manages theme, logout, and personal access tokens. Tokens are
+  shown once, can be copied, and can be revoked.
+
+## Realtime
+
+- The app opens one Centrifugo WebSocket after login and subscribes to the
+  active `board:<id>` channel with a short-lived subscription token.
+- `board_version` hints trigger a debounced snapshot refetch; a gap or reconnect
+  refetches immediately. Local mutations still reload after the write.
+- Presence is shown next to board members as online avatars with a count.
+- Leaving a board unsubscribes; signing out closes the connection.
+
+## Accessibility
+
+- OpenBridge tokens supply the palette, typography, and 48 px touch targets.
+- Focus-visible rings, semantic buttons/links/forms, and labelled controls.
+- Cards use a separate completion checkbox and link so keyboard users can do
+  either action.
+- Drag-and-drop supports keyboard via the library; filters pause drag mode.
+- `prefers-reduced-motion` disables non-essential transitions.
+
+## Known limitations (v1)
+
+- Column reordering is available in the API/CLI but not yet in the UI.
+- Checklist item reordering is not exposed; items append in creation order.
+- Sub-cards cannot be reparented or promoted to top-level cards (API rule).
+- Column reordering, checklist reordering, and sub-card reparenting remain
+  API/CLI-only operations.
