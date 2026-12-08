@@ -1,6 +1,6 @@
 # LaCard
 
-Minimal Trello-like boards with one Go core and three interfaces: a REST API,
+~Minimal~ Trello-like boards with one Go core and three interfaces: a REST API,
 a CLI, and an MCP server. Real-time updates are delivered over Centrifugo.
 
 **Status: milestone 6.** The web UI, CLI, and MCP server all share the same REST
