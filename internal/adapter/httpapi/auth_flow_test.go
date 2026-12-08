@@ -308,7 +308,7 @@ func TestAuthAndBoardFlow(t *testing.T) {
 	resp, _ = doJSON(t, bob, http.MethodGet, server.URL+"/api/v1/boards/"+board.ID, nil, nil)
 	requireStatus(t, resp, http.StatusForbidden)
 
-	resp, data = doJSON(t, alice, http.MethodPost, server.URL+"/api/v1/boards/"+board.ID+"/members", map[string]string{
+	resp, _ = doJSON(t, alice, http.MethodPost, server.URL+"/api/v1/boards/"+board.ID+"/members", map[string]string{
 		"email": bobEmail,
 	}, nil)
 	requireStatus(t, resp, http.StatusCreated)
