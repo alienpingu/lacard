@@ -6,6 +6,7 @@
 
 	import Avatar from './Avatar.svelte';
 	import BlockedBadge from './BlockedBadge.svelte';
+	import CardChildren from './CardChildren.svelte';
 	import DueBadge from './DueBadge.svelte';
 	import EstimateBadge from './EstimateBadge.svelte';
 	import Icon from './Icon.svelte';
@@ -19,11 +20,13 @@
 	const children = $derived(card.children ?? []);
 	const checklistDone = $derived(checklist.filter((item) => item.done).length);
 	const childrenDone = $derived(children.filter((child) => child.done).length);
+	const descendantTotal = $derived(card.descendant_count ?? children.length);
 	const assignee = $derived(store.member(card.assignee_id));
 	const blocker = $derived(
 		card.blocked_by_card_id ? store.findCard(card.blocked_by_card_id) : null
 	);
 	const href = $derived(`/b/${store.boardId}/c/${card.id}`);
+	let childrenOpen = $state(true);
 
 	async function toggleDone(event: MouseEvent): Promise<void> {
 		event.preventDefault();
@@ -82,8 +85,32 @@
 					{childrenDone}/{children.length}
 				</span>
 			{/if}
+			{#if (card.comment_count ?? 0) > 0}
+				<span class="metric" title="Comments">
+					<Icon name="comment" size={13} />
+					{card.comment_count}
+				</span>
+			{/if}
 		</div>
 	</a>
+
+	{#if children.length > 0}
+		<div class="children-block">
+			<button
+				type="button"
+				class="children-toggle"
+				aria-expanded={childrenOpen}
+				onclick={() => (childrenOpen = !childrenOpen)}
+			>
+				<Icon name={childrenOpen ? 'chevron' : 'chevronRight'} size={12} />
+				{descendantTotal}
+				{descendantTotal === 1 ? 'sub-card' : 'sub-cards'}
+			</button>
+			{#if childrenOpen}
+				<CardChildren {card} />
+			{/if}
+		</div>
+	{/if}
 </article>
 
 <style>
@@ -211,5 +238,29 @@
 		outline: 2px solid var(--border-focus-color);
 		outline-offset: 2px;
 		border-radius: 8px;
+	}
+
+	.children-block {
+		padding: 0 8px 8px;
+	}
+
+	.children-toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		margin: 0 0 4px 2px;
+		padding: 2px 5px;
+		border: 1px solid transparent;
+		border-radius: 5px;
+		background: transparent;
+		color: var(--lacard-muted);
+		font-size: 0.68rem;
+		font-weight: 600;
+		letter-spacing: 0.02em;
+	}
+
+	.children-toggle:hover {
+		background: var(--lacard-hover);
+		color: inherit;
 	}
 </style>

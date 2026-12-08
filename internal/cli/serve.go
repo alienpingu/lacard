@@ -122,6 +122,7 @@ func newServeCmd() *cobra.Command {
 				Columns:    store,
 				Cards:      store,
 				Checklists: store,
+				Comments:   store,
 				Tags:       store,
 				CardTags:   store,
 				Tx:         store,

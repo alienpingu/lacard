@@ -28,6 +28,10 @@ const (
 	EventChecklistUpdated = "checklist.updated"
 	EventChecklistDeleted = "checklist.deleted"
 
+	EventCommentCreated = "comment.created"
+	EventCommentUpdated = "comment.updated"
+	EventCommentDeleted = "comment.deleted"
+
 	EventTagCreated = "tag.created"
 	EventTagUpdated = "tag.updated"
 	EventTagDeleted = "tag.deleted"

@@ -70,6 +70,11 @@ lacard checklist add <card> <text>
 lacard checklist update <item> [--text <text>|--done|--undone]
 lacard checklist delete <item> --yes
 
+lacard comments list <card>
+lacard comments add <card> <body>
+lacard comments update <comment> --body <body>
+lacard comments delete <comment> --yes
+
 lacard tags list <board>
 lacard tags create <board> <name> [--color '#36b37e']
 lacard tags update <tag> [--name <name>|--color '#36b37e']
@@ -101,6 +106,10 @@ lacard cards update "$card" --no-blocked-by
 # Complete a checklist item
 item=$(lacard --json checklist add "$card" "Write tests" | jq -r .id)
 lacard checklist update "$item" --done
+
+# Discuss the card
+lacard comments add "$card" "Looks ready to me"
+lacard comments list "$card"
 
 # Everything assigned to you, overdue first-class filters included
 lacard cards mine --due today

@@ -129,6 +129,7 @@ func newTestStack(t *testing.T, publisher app.Publisher) *testStack {
 		Columns:    store,
 		Cards:      store,
 		Checklists: store,
+		Comments:   store,
 		Tags:       store,
 		CardTags:   store,
 		Tx:         store,

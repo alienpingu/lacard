@@ -7,7 +7,7 @@
 	import { session } from '$lib/stores/session.svelte';
 	import { theme, type Theme } from '$lib/stores/theme.svelte';
 	import { toasts } from '$lib/stores/toast.svelte';
-	import { tick } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import type { Snippet } from 'svelte';
 
 	import Avatar from './Avatar.svelte';
@@ -15,7 +15,9 @@
 
 	let { children }: { children: Snippet } = $props();
 
+	const SIDEBAR_KEY = 'lacard-sidebar-collapsed';
 	let sidebarOpen = $state(false);
+	let collapsed = $state(false);
 	let creating = $state(false);
 	let newName = $state('');
 	let newInput: HTMLInputElement | undefined = $state();
@@ -23,10 +25,43 @@
 	const activeBoard = $derived(boards.items.find((board) => board.id === page.params.boardId));
 	const displayName = $derived(session.user?.display_name ?? 'Account');
 
+	onMount(() => {
+		try {
+			collapsed = localStorage.getItem(SIDEBAR_KEY) === '1';
+		} catch {
+			collapsed = false;
+		}
+	});
+
+	function setCollapsed(value: boolean): void {
+		collapsed = value;
+		try {
+			localStorage.setItem(SIDEBAR_KEY, value ? '1' : '0');
+		} catch {
+			// Storage can be unavailable in private mode.
+		}
+	}
+
+	function toggleSidebar(): void {
+		if (!collapsed) {
+			creating = false;
+			newName = '';
+		}
+		setCollapsed(!collapsed);
+	}
+
 	async function startCreate(): Promise<void> {
+		if (collapsed) setCollapsed(false);
 		creating = true;
 		await tick();
 		newInput?.focus();
+	}
+
+	function boardInitials(name: string): string {
+		const words = name.trim().split(/\s+/).filter(Boolean);
+		if (words.length === 0) return '?';
+		if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+		return `${words[0][0]}${words[1][0]}`.toUpperCase();
 	}
 
 	async function createBoard(event: SubmitEvent): Promise<void> {
@@ -63,6 +98,16 @@
 			onclick={() => (sidebarOpen = !sidebarOpen)}
 		>
 			<Icon name="menu" />
+		</button>
+
+		<button
+			type="button"
+			class="icon-button sidebar-toggle"
+			aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+			aria-expanded={!collapsed}
+			onclick={toggleSidebar}
+		>
+			<Icon name={collapsed ? 'chevronRight' : 'chevronLeft'} size={17} />
 		</button>
 
 		<a class="brand" href="/boards">
@@ -104,7 +149,7 @@
 		</details>
 	</header>
 
-	<div class="body">
+	<div class="body" class:collapsed>
 		<aside class="sidebar" class:open={sidebarOpen}>
 			<div class="sidebar-top">
 				<span class="label">Boards</span>
@@ -112,6 +157,7 @@
 					type="button"
 					class="icon-button small"
 					aria-label="New board"
+					title="New board"
 					onclick={startCreate}
 				>
 					<Icon name="plus" size={16} />
@@ -147,9 +193,14 @@
 						class="board-link"
 						class:active={board.id === page.params.boardId}
 						href={`/b/${board.id}`}
+						title={board.name}
+						aria-label={board.name}
+						aria-current={board.id === page.params.boardId ? 'page' : undefined}
 						onclick={() => (sidebarOpen = false)}
 					>
-						<span class="board-mark" aria-hidden="true"></span>
+						<span class="board-mark" aria-hidden="true">
+							<span class="board-initials">{boardInitials(board.name)}</span>
+						</span>
 						<span class="board-name">{board.name}</span>
 						{#if board.role === 'owner'}<span class="owner" title="Owner">owner</span>{/if}
 					</a>
@@ -164,17 +215,21 @@
 					class="nav-link"
 					class:active={page.url.pathname === '/my'}
 					href="/my"
+					title="My cards"
+					aria-label="My cards"
 					onclick={() => (sidebarOpen = false)}
 				>
-					<Icon name="calendar" size={16} /> My cards
+					<Icon name="calendar" size={16} /> <span class="nav-label">My cards</span>
 				</a>
 				<a
 					class="nav-link"
 					class:active={page.url.pathname === '/settings'}
 					href="/settings"
+					title="Settings"
+					aria-label="Settings"
 					onclick={() => (sidebarOpen = false)}
 				>
-					<Icon name="settings" size={16} /> Settings
+					<Icon name="settings" size={16} /> <span class="nav-label">Settings</span>
 				</a>
 			</div>
 		</aside>
@@ -380,6 +435,63 @@
 		display: grid;
 		grid-template-columns: var(--lacard-sidebar) minmax(0, 1fr);
 		min-height: 0;
+		transition: grid-template-columns 160ms ease;
+	}
+
+	.body.collapsed {
+		grid-template-columns: 64px minmax(0, 1fr);
+	}
+
+	.sidebar-toggle {
+		flex: none;
+	}
+
+	@media (min-width: 821px) {
+		.body.collapsed .sidebar {
+			align-items: center;
+			gap: 8px;
+			padding: 10px 8px;
+		}
+
+		.body.collapsed .sidebar-top {
+			justify-content: center;
+			padding: 0;
+		}
+
+		.body.collapsed .sidebar .label,
+		.body.collapsed .board-name,
+		.body.collapsed .owner,
+		.body.collapsed .nav-label,
+		.body.collapsed .muted,
+		.body.collapsed .new-board {
+			display: none;
+		}
+
+		.body.collapsed .boards,
+		.body.collapsed .sidebar-foot {
+			align-items: center;
+			width: 100%;
+		}
+
+		.body.collapsed .board-link,
+		.body.collapsed .nav-link {
+			justify-content: center;
+			width: 42px;
+			padding: 7px;
+		}
+
+		.body.collapsed .board-mark {
+			display: grid;
+			place-items: center;
+			width: 26px;
+			height: 26px;
+			border-radius: 7px;
+			background: color-mix(in srgb, currentColor 12%, transparent);
+			font-size: 0.64rem;
+			font-weight: 700;
+			letter-spacing: 0.01em;
+			opacity: 1;
+		}
 	}
 
 	.sidebar {
@@ -486,6 +598,16 @@
 		opacity: 1;
 	}
 
+	.board-initials {
+		display: none;
+	}
+
+	@media (min-width: 821px) {
+		.body.collapsed .board-initials {
+			display: block;
+		}
+	}
+
 	.board-name {
 		flex: 1;
 		overflow: hidden;
@@ -528,6 +650,18 @@
 	@media (max-width: 820px) {
 		.menu-button {
 			display: inline-grid;
+		}
+
+		.sidebar-toggle {
+			display: none;
+		}
+
+		.body.collapsed {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.body.collapsed .sidebar {
+			display: flex;
 		}
 
 		.user-name,

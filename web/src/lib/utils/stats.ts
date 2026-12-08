@@ -1,0 +1,146 @@
+import type { ColumnView, Member } from '$lib/api/types';
+
+import { dueState, dueWithinWeek } from './date';
+import { flattenCards } from './tree';
+
+export type StatBucket = {
+	key: string;
+	label: string;
+	total: number;
+	done: number;
+	estimate: number;
+	overdue: number;
+};
+
+export type BoardStats = {
+	total: number;
+	done: number;
+	open: number;
+	completion: number;
+	overdue: number;
+	today: number;
+	week: number;
+	noDue: number;
+	blocked: number;
+	unassigned: number;
+	comments: number;
+	estimateTotal: number;
+	estimateDone: number;
+	estimateRemaining: number;
+	averageEstimate: number;
+	byColumn: StatBucket[];
+	byAssignee: StatBucket[];
+	byTag: StatBucket[];
+};
+
+function bucket(map: Map<string, StatBucket>, key: string, label: string): StatBucket {
+	let item = map.get(key);
+	if (!item) {
+		item = { key, label, total: 0, done: 0, estimate: 0, overdue: 0 };
+		map.set(key, item);
+	}
+	return item;
+}
+
+export function boardStats(
+	columns: ColumnView[],
+	members: Member[] = [],
+	now = new Date()
+): BoardStats {
+	const cards = flattenCards(columns);
+	const memberNames = new Map(members.map((member) => [member.user_id, member.display_name]));
+	const byColumn = new Map<string, StatBucket>();
+	const byAssignee = new Map<string, StatBucket>();
+	const byTag = new Map<string, StatBucket>();
+
+	const stats: BoardStats = {
+		total: cards.length,
+		done: 0,
+		open: 0,
+		completion: 0,
+		overdue: 0,
+		today: 0,
+		week: 0,
+		noDue: 0,
+		blocked: 0,
+		unassigned: 0,
+		comments: 0,
+		estimateTotal: 0,
+		estimateDone: 0,
+		estimateRemaining: 0,
+		averageEstimate: 0,
+		byColumn: [],
+		byAssignee: [],
+		byTag: []
+	};
+
+	let estimatedCards = 0;
+
+	for (const { card, columnTitle } of cards) {
+		const estimate = card.estimate ?? 0;
+		const column = bucket(byColumn, columnTitle, columnTitle);
+		column.total += 1;
+		column.estimate += estimate;
+
+		if (card.done) {
+			stats.done += 1;
+			column.done += 1;
+		} else {
+			stats.open += 1;
+		}
+
+		if (estimate > 0) {
+			estimatedCards += 1;
+			stats.estimateTotal += estimate;
+			if (card.done) {
+				stats.estimateDone += estimate;
+			} else {
+				stats.estimateRemaining += estimate;
+			}
+		}
+
+		const state = dueState(card, now);
+		if (state === 'overdue') {
+			stats.overdue += 1;
+			column.overdue += 1;
+		} else if (state === 'today') {
+			stats.today += 1;
+		}
+		if (card.due_at && !card.done && dueWithinWeek(card.due_at, now)) {
+			stats.week += 1;
+		}
+		if (!card.due_at) {
+			stats.noDue += 1;
+		}
+
+		if (card.blocked) stats.blocked += 1;
+		if (!card.assignee_id) stats.unassigned += 1;
+		stats.comments += card.comment_count ?? 0;
+
+		const assigneeKey = card.assignee_id ?? 'unassigned';
+		const assigneeLabel = card.assignee_id
+			? (memberNames.get(card.assignee_id) ?? 'Unknown member')
+			: 'Unassigned';
+		const assignee = bucket(byAssignee, assigneeKey, assigneeLabel);
+		assignee.total += 1;
+		assignee.estimate += estimate;
+		if (card.done) assignee.done += 1;
+		if (state === 'overdue') assignee.overdue += 1;
+
+		for (const tag of card.tags ?? []) {
+			const tagBucket = bucket(byTag, tag.id, tag.name);
+			tagBucket.total += 1;
+			tagBucket.estimate += estimate;
+			if (card.done) tagBucket.done += 1;
+			if (state === 'overdue') tagBucket.overdue += 1;
+		}
+	}
+
+	stats.completion = stats.total === 0 ? 0 : (stats.done / stats.total) * 100;
+	stats.averageEstimate = estimatedCards === 0 ? 0 : stats.estimateTotal / estimatedCards;
+	stats.byColumn = [...byColumn.values()].sort((a, b) => a.label.localeCompare(b.label));
+	stats.byAssignee = [...byAssignee.values()].sort((a, b) => b.total - a.total);
+	stats.byTag = [...byTag.values()].sort((a, b) => b.total - a.total);
+
+	return stats;
+}

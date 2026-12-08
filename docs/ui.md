@@ -12,8 +12,8 @@ proxies `/api/` and `/connection/`.
 | `/login` | Sign in |
 | `/register` | Create an account |
 | `/boards` | Board list and board creation |
-| `/b/{boardId}` | Board view (columns and cards) |
-| `/b/{boardId}/c/{cardId}` | Board view with the card drawer open |
+| `/b/{boardId}` | Board view (columns, table, calendar, statistics) |
+| `/b/{boardId}/c/{cardId}` | Board view with the centered card modal open |
 | `/my` | Cards assigned to the current user |
 | `/settings` | Profile, theme, personal access tokens |
 
@@ -48,21 +48,45 @@ layout checks `/auth/me` and redirects to `/login` when needed.
 - Filters: text search, “My cards”, tag, and due (`all`, `overdue`, `today`,
   `week`). Filtering happens client-side against the snapshot.
 - Column actions: rename and delete (delete requires an empty column).
-- Card actions: quick complete checkbox, open drawer.
+- Card actions: quick complete checkbox, open the card modal.
+- Child cards render grouped under their parent, with their own completion checkbox,
+  due/estimate badges, and links. The group can be collapsed.
+- Every card shows its own estimate plus a `+(sub-card total)` rollup; the estimate
+  total always includes the full subtree.
+- Board views: **Board**, **Table**, **Calendar**, and **Statistics**. Filters
+  apply to every view. The active view is kept while a card is open.
+- **Table** uses the OpenBridge `obc-table` component with hierarchical rows,
+  sortable-friendly columns, completion toggles, comments, and rollup totals.
+- **Calendar** uses `obc-calendar`; cards with a due date (or start date as a
+  fallback) appear on the grid, and the selected day lists clickable cards.
+- **Statistics** shows completion, overdue/today/week counts, blocked and
+  unassigned cards, estimate totals, comment totals, and breakdowns by column,
+  assignee, and tag.
 
-## Card drawer
+## Card modal
 
+- Centered Trello-style modal with a two-column layout: content on the left,
+  properties on the right; single column on narrow screens.
 - Title and description edit on blur/Enter.
 - Start and end (due) dates with native `datetime-local` inputs and clear actions.
-- Numeric estimate in points, with a clear action.
+- Numeric estimate in points, plus the sub-card rollup and combined total.
 - One blocking card selected from the board; blocked state clears automatically when the
   blocker is completed.
 - Assignee selector limited to board members.
 - Tag toggles; new tags can be created inline.
 - Checklist with progress, add, toggle, and delete.
-- Sub-cards with completion, due badges, and links to their own drawer.
+- Sub-cards with completion, due badges, and links to their own modal.
+- Comments: plain-text composer, author avatars, relative timestamps, and inline
+  edit/delete for the author or board owner.
 - Move to another column (top-level cards only).
 - Delete with confirmation.
+- Escape, the backdrop, or the close button dismiss the modal; focus is trapped
+  while it is open.
+
+## Shell
+
+The sidebar collapses with an arrow toggle and remembers the choice in
+`localStorage`. On mobile the existing off-canvas menu and scrim are unchanged.
 
 ## My cards and settings
 

@@ -49,7 +49,7 @@ func Postgres(t *testing.T) *pgxpool.Pool {
 	}
 
 	if _, err := pool.Exec(ctx, `
-		TRUNCATE TABLE card_tags, tags, checklist_items, cards, columns,
+		TRUNCATE TABLE card_comments, card_tags, tags, checklist_items, cards, columns,
 		               board_members, boards, api_tokens, sessions, users
 		RESTART IDENTITY CASCADE
 	`); err != nil {

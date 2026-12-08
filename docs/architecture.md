@@ -51,7 +51,7 @@ are constructed in `cmd/lacard`.
 - `openapi-typescript` generates `web/src/lib/api/schema.d.ts` from
   `api/openapi.json`; `openapi-fetch` provides the typed client.
 - The active board snapshot is held in a runes store; mutations reload it and
-  the card drawer keeps its own detail copy.
+  the closed card modal loads its own detail copy, comments included.
 - Board filters live in the board store so opening a card does not reset them.
 - `svelte-dnd-action` handles card ordering; drag mode is paused while filters
   are active.

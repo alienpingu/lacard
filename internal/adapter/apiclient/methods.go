@@ -368,6 +368,32 @@ func (c *Client) DeleteChecklistItem(ctx context.Context, itemID string) error {
 	return c.request(ctx, http.MethodDelete, "/api/v1/checklist/"+url.PathEscape(itemID), nil, nil, nil)
 }
 
+// ListComments returns a card's comments.
+func (c *Client) ListComments(ctx context.Context, cardID string) ([]Comment, error) {
+	var out listResponse[Comment]
+	err := c.request(ctx, http.MethodGet, "/api/v1/cards/"+url.PathEscape(cardID)+"/comments", nil, nil, &out)
+	return out.Items, err
+}
+
+// AddComment appends a comment to a card.
+func (c *Client) AddComment(ctx context.Context, cardID, body string) (Comment, error) {
+	var out Comment
+	err := c.request(ctx, http.MethodPost, "/api/v1/cards/"+url.PathEscape(cardID)+"/comments", nil, map[string]string{"body": body}, &out)
+	return out, err
+}
+
+// UpdateComment changes a comment body.
+func (c *Client) UpdateComment(ctx context.Context, commentID, body string) (Comment, error) {
+	var out Comment
+	err := c.request(ctx, http.MethodPatch, "/api/v1/comments/"+url.PathEscape(commentID), nil, map[string]string{"body": body}, &out)
+	return out, err
+}
+
+// DeleteComment removes a comment.
+func (c *Client) DeleteComment(ctx context.Context, commentID string) error {
+	return c.request(ctx, http.MethodDelete, "/api/v1/comments/"+url.PathEscape(commentID), nil, nil, nil)
+}
+
 // ListTags returns a board's tags.
 func (c *Client) ListTags(ctx context.Context, boardID string) ([]Tag, error) {
 	var out listResponse[Tag]

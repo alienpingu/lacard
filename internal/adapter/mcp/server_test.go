@@ -62,6 +62,23 @@ func newFakeAPI(t *testing.T) (*fakeAPI, *httptest.Server) {
 		_, _ = w.Write([]byte(`{"id":"col1","board_id":"b1","title":"Todo","position":512}`))
 	})
 
+	mux.HandleFunc("GET /api/v1/cards/c1/comments", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"items":[{"id":"cm1","board_id":"b1","card_id":"c1","author_id":"u1","author_name":"Alice","author_email":"alice@example.com","body":"hello","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}]}`))
+	})
+
+	mux.HandleFunc("POST /api/v1/cards/c1/comments", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Body string `json:"body"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"id": "cm2", "board_id": "b1", "card_id": "c1", "author_id": "u1",
+			"author_name": "Alice", "author_email": "alice@example.com", "body": body.Body,
+			"created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z",
+		})
+	})
+
 	mux.HandleFunc("GET /api/v1/cards/forbidden", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/problem+json")
 		w.WriteHeader(http.StatusForbidden)
@@ -132,6 +149,7 @@ func TestToolAnnotations(t *testing.T) {
 		"search_cards", "my_cards", "get_card", "create_card", "update_card", "move_card", "delete_card",
 		"list_tags", "create_tag", "update_tag", "delete_tag", "set_card_tags",
 		"list_checklist", "add_checklist_item", "update_checklist_item", "delete_checklist_item",
+		"list_comments", "add_comment", "update_comment", "delete_comment",
 	} {
 		if tools[name] == nil {
 			t.Fatalf("missing tool %q", name)
@@ -199,6 +217,41 @@ func TestListBoardsReturnsJSON(t *testing.T) {
 	}
 	if fake.lastAuth != "Bearer lacard_pat_test" {
 		t.Fatalf("authorization = %q", fake.lastAuth)
+	}
+}
+
+func TestCommentsTools(t *testing.T) {
+	_, server := newFakeAPI(t)
+	session := newSession(t, server.URL)
+
+	result := callTool(t, session, "list_comments", map[string]any{"card_id": "c1"})
+	if result.IsError {
+		t.Fatalf("list comments: %s", textOf(t, result))
+	}
+	var listed struct {
+		Items []struct {
+			Body string `json:"body"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(textOf(t, result)), &listed); err != nil {
+		t.Fatalf("decode comments: %v", err)
+	}
+	if len(listed.Items) != 1 || listed.Items[0].Body != "hello" {
+		t.Fatalf("comments = %#v", listed.Items)
+	}
+
+	result = callTool(t, session, "add_comment", map[string]any{"card_id": "c1", "body": "new comment"})
+	if result.IsError {
+		t.Fatalf("add comment: %s", textOf(t, result))
+	}
+	var added struct {
+		Body string `json:"body"`
+	}
+	if err := json.Unmarshal([]byte(textOf(t, result)), &added); err != nil {
+		t.Fatalf("decode added comment: %v", err)
+	}
+	if added.Body != "new comment" {
+		t.Fatalf("added comment body = %q", added.Body)
 	}
 }
 

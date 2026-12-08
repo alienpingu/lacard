@@ -2,7 +2,7 @@
 	import { page } from '$app/state';
 
 	import BoardView from '$lib/components/BoardView.svelte';
-	import CardDrawer from '$lib/components/CardDrawer.svelte';
+	import CardModal from '$lib/components/CardModal.svelte';
 
 	const cardId = $derived(page.params.cardId ?? '');
 </script>
@@ -10,5 +10,5 @@
 <BoardView />
 
 {#if cardId}
-	<CardDrawer {cardId} />
+	<CardModal {cardId} />
 {/if}

@@ -13,7 +13,7 @@ import (
 )
 
 const instructions = `LaCard is a minimal Trello-like board server.
-Boards contain columns and cards; cards can have sub-cards, tags, due dates, and checklist items.
+Boards contain columns and cards; cards can have sub-cards, tags, due dates, checklist items, and comments.
 All IDs are UUIDs from list/search responses. Use get_board or search_cards before mutating.
 Membership and owner-only rules are enforced by the API; failures come back as tool errors.`
 
@@ -31,6 +31,7 @@ func New(api *apiclient.Client) *mcpsdk.Server {
 	registerCardTools(server, api)
 	registerTagTools(server, api)
 	registerChecklistTools(server, api)
+	registerCommentTools(server, api)
 	return server
 }
 

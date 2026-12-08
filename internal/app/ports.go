@@ -106,6 +106,7 @@ type CardRepository interface {
 	UpdateCardPositions(ctx context.Context, updates []PositionUpdate, updatedAt time.Time) error
 	MaxCardPosition(ctx context.Context, columnID, parentID *uuid.UUID) (int64, error)
 	CardDepth(ctx context.Context, id uuid.UUID) (int, error)
+	CardDescendantSummary(ctx context.Context, id uuid.UUID) (estimate float64, count int, err error)
 	BlockingChainContains(ctx context.Context, startID, targetID uuid.UUID) (bool, error)
 }
 
@@ -118,6 +119,16 @@ type ChecklistRepository interface {
 	UpdateChecklistItem(ctx context.Context, item domain.ChecklistItem) (domain.ChecklistItem, error)
 	DeleteChecklistItem(ctx context.Context, id uuid.UUID) error
 	MaxChecklistPosition(ctx context.Context, cardID uuid.UUID) (int64, error)
+}
+
+// CommentRepository stores card comments.
+type CommentRepository interface {
+	CommentsByCard(ctx context.Context, cardID uuid.UUID) ([]domain.Comment, error)
+	CommentByID(ctx context.Context, id uuid.UUID) (domain.Comment, error)
+	CreateComment(ctx context.Context, comment domain.Comment) error
+	UpdateComment(ctx context.Context, comment domain.Comment) (domain.Comment, error)
+	DeleteComment(ctx context.Context, id uuid.UUID) error
+	CommentCountsByBoard(ctx context.Context, boardID uuid.UUID) (map[uuid.UUID]int, error)
 }
 
 // TagRepository stores board tags.

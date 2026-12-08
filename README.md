@@ -40,15 +40,19 @@ API and permission model.
 - Rate-limited auth endpoints, CSRF origin checks, and per-board ACL tests.
 - Svelte 5 web UI on Vite, themed with OpenBridge (bright/day/dusk/night).
 - Drag-and-drop card ordering across columns; filters pause drag mode.
-- Card drawer for description, schedule, estimate, blocking, assignee, tags,
-  checklist, sub-cards, completion, and deletion.
+- Trello-style centered card modal for description, schedule, estimate,
+  blocking, assignee, tags, checklist, sub-cards, comments, completion, and deletion.
+- Grouped child cards with recursive estimate/comment rollups on parents.
+- Comments with author/owner edit and delete, in the web UI, CLI, and MCP.
+- Board, spreadsheet (`obc-table`), calendar (`obc-calendar`), and statistics views.
+- Collapsible sidebar with a persisted arrow toggle.
 - Board filters (text, mine, tag, due) persisted per board session.
 - Centrifugo connection/subscription tokens, board channels, live resync, and
   online presence.
 - My Cards page and a PAT management UI for CLI/MCP credentials.
 - Typed API client generated from the OpenAPI document.
 - `lacard` CLI with token login, human-readable tables, and `--json` output.
-- MCP server over stdio or Streamable HTTP with 27 annotated tools.
+- MCP server over stdio or Streamable HTTP with 31 annotated tools.
 
 See [docs/identity.md](docs/identity.md), [docs/content.md](docs/content.md),
 [docs/ui.md](docs/ui.md), [docs/cli.md](docs/cli.md), and [docs/mcp.md](docs/mcp.md).

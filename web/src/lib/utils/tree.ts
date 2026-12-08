@@ -101,6 +101,35 @@ function countChildren(card: Card): number {
 	return (card.children ?? []).reduce((sum, child) => sum + 1 + countChildren(child), 0);
 }
 
+/**
+ * The card's own estimate plus every descendant estimate. The API supplies
+ * these totals, but the client fallback keeps filters and older snapshots
+ * consistent.
+ */
+export function estimateTotal(card: Card): number {
+	const own = card.estimate ?? 0;
+	return own + descendantEstimate(card);
+}
+
+/** Size contributed only by descendants. */
+export function descendantEstimate(card: Card): number {
+	if (card.descendant_estimate != null && card.descendant_estimate > 0) {
+		return card.descendant_estimate;
+	}
+	return (card.children ?? []).reduce(
+		(sum, child) => sum + (child.estimate ?? 0) + descendantEstimate(child),
+		0
+	);
+}
+
+/** Total number of cards below this card. */
+export function descendantCount(card: Card): number {
+	if (card.descendant_count != null && card.descendant_count > 0) {
+		return card.descendant_count;
+	}
+	return (card.children ?? []).reduce((sum, child) => sum + 1 + descendantCount(child), 0);
+}
+
 export function findCardInColumns(columns: ColumnView[], cardId: string): Card | null {
 	for (const column of columns) {
 		const found = findCard(cardIn(column.cards), cardId);

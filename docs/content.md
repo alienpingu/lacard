@@ -7,6 +7,7 @@
 | Column | A list in a board. Ordered per board. |
 | Card | Top-level cards live in a column. Sub-cards have a parent and inherit the root card's column. |
 | Checklist item | Lightweight text + done state on a card. |
+| Comment | Plain-text message on a card, authored by a board member. |
 | Tag | Board-scoped label with a `#RRGGBB` color; unique name per board. |
 | Schedule | `start_at` and `due_at`, both `timestamptz`, stored and returned in UTC. `due_at` is the deadline/end date. |
 | Estimate | Numeric effort estimate in points (`numeric(10,2)`, non-negative). |
@@ -26,8 +27,13 @@ Rules:
   derived state. Deleting the blocker nulls the link.
 - Every content mutation increments `boards.version`; realtime events carry it so
   clients can detect gaps and refetch.
-- Deleting a card cascades its sub-cards, checklist items, and tag links.
+- Comments are plain text up to 10,000 characters. Any board writer can add one; the
+  author and board owner may edit or delete it.
+- Deleting a card cascades its sub-cards, checklist items, comments, and tag links.
 - Deleting a tag removes it from every card.
+- Descendant estimates are derived: `descendant_estimate` is the sum of every
+  sub-card's estimate, and `descendant_count` is the number of cards in the subtree.
+  The parent's own `estimate` is never overwritten.
 - A column can only be deleted when it has no top-level cards (`409 column is not empty`).
 
 ## Ordering
@@ -64,13 +70,15 @@ exposed in v1.
 | GET | `/v1/boards/{boardID}/cards` | Search/filter cards |
 | GET | `/v1/me/cards` | Cards assigned to the caller |
 | GET | `/v1/boards/{boardID}/snapshot` | Full board tree |
-| GET | `/v1/cards/{cardID}` | Card + direct children + checklist + tags |
+| GET | `/v1/cards/{cardID}` | Card + direct children + checklist + comments + tags + rollup |
 | PATCH | `/v1/cards/{cardID}` | Partial update |
 | POST | `/v1/cards/{cardID}/move` | Move/reorder a card |
 | DELETE | `/v1/cards/{cardID}` | Delete a card and its subtree |
 | PUT | `/v1/cards/{cardID}/tags` | Replace the card's tags |
 | GET/POST | `/v1/cards/{cardID}/checklist` | List / append checklist items |
 | PATCH/DELETE | `/v1/checklist/{itemID}` | Update / delete a checklist item |
+| GET/POST | `/v1/cards/{cardID}/comments` | List / append comments |
+| PATCH/DELETE | `/v1/comments/{commentID}` | Edit / delete a comment |
 | GET/POST | `/v1/boards/{boardID}/tags` | List / create tags |
 | PATCH/DELETE | `/v1/tags/{tagID}` | Rename/recolor / delete a tag |
 
@@ -116,7 +124,11 @@ with `422`.
   "members": [],
   "columns": [
     { "id": "…", "title": "Todo", "cards": [
-      { "id": "…", "title": "…", "tags": [], "checklist": [], "children": [] }
+      {
+        "id": "…", "title": "…", "tags": [], "checklist": [],
+        "children": [], "descendant_estimate": 8, "descendant_count": 2,
+        "comment_count": 3
+      }
     ]}
   ],
   "tags": [],

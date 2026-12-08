@@ -85,6 +85,38 @@ export function formatEstimate(value: number): string {
 	return estimateFormatter.format(value);
 }
 
+export function dateKey(date: Date): string {
+	const pad = (value: number) => String(value).padStart(2, '0');
+	return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+const relativeFormatter = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+
+export function formatRelative(iso: string, now = new Date()): string {
+	const date = new Date(iso);
+	if (Number.isNaN(date.getTime())) return '';
+	const seconds = Math.round((date.getTime() - now.getTime()) / 1000);
+	const abs = Math.abs(seconds);
+	if (abs < 60) return relativeFormatter.format(seconds, 'second');
+	if (abs < 3600) return relativeFormatter.format(Math.round(seconds / 60), 'minute');
+	if (abs < 86400) return relativeFormatter.format(Math.round(seconds / 3600), 'hour');
+	if (abs < 86400 * 30) return relativeFormatter.format(Math.round(seconds / 86400), 'day');
+	if (abs < 86400 * 365)
+		return relativeFormatter.format(Math.round(seconds / (86400 * 30)), 'month');
+	return relativeFormatter.format(Math.round(seconds / (86400 * 365)), 'year');
+}
+
+const timeFormatter = new Intl.DateTimeFormat(undefined, {
+	hour: '2-digit',
+	minute: '2-digit'
+});
+
+export function formatTime(iso: string): string {
+	const date = new Date(iso);
+	if (Number.isNaN(date.getTime())) return '';
+	return timeFormatter.format(date);
+}
+
 export function toDateTimeLocal(iso?: string | null): string {
 	if (!iso) return '';
 	const date = new Date(iso);

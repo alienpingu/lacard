@@ -15,6 +15,7 @@ const (
 	MaxCardTitleLength       = 200
 	MaxCardDescriptionLength = 20000
 	MaxChecklistTextLength   = 500
+	MaxCommentBodyLength     = 10000
 	MaxTagNameLength         = 40
 	MaxCardDepth             = 3
 	MaxCardEstimate          = 1_000_000
@@ -68,6 +69,20 @@ type ChecklistItem struct {
 	Position  int64
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+// Comment is a plain-text message attached to a card. AuthorName and
+// AuthorEmail are projections joined from users for read responses.
+type Comment struct {
+	ID          uuid.UUID
+	BoardID     uuid.UUID
+	CardID      uuid.UUID
+	AuthorID    uuid.UUID
+	AuthorName  string
+	AuthorEmail string
+	Body        string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 // Tag is a board-scoped label.
@@ -156,6 +171,20 @@ func ValidateChecklistText(text string) error {
 	}
 	if len(text) > MaxChecklistTextLength {
 		return Invalid("text", fmt.Sprintf("must be at most %d characters", MaxChecklistTextLength))
+	}
+	return nil
+}
+
+func NormalizeCommentBody(body string) string {
+	return strings.TrimSpace(body)
+}
+
+func ValidateCommentBody(body string) error {
+	if strings.TrimSpace(body) == "" {
+		return Invalid("body", "is required")
+	}
+	if len(body) > MaxCommentBodyLength {
+		return Invalid("body", fmt.Sprintf("must be at most %d characters", MaxCommentBodyLength))
 	}
 	return nil
 }

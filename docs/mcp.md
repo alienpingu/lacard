@@ -103,7 +103,7 @@ unless you put it behind an authenticating reverse proxy.
 | `delete_column` | delete | Delete an empty column |
 | `search_cards` | read | Card search with column, parent, assignee, tag, text, done, and due filters |
 | `my_cards` | read | Cards assigned to the account |
-| `get_card` | read | Card with tags, checklist, and sub-cards |
+| `get_card` | read | Card with tags, checklist, comments, sub-cards, and estimate rollup |
 | `create_card` | add | Top-level card (`column_id`) or sub-card (`parent_id`), with start date, estimate, and blocker |
 | `update_card` | write | Title, description, start/due dates, estimate, blocking card, assignee, completion |
 | `move_card` | write | Change column and/or position |
@@ -117,6 +117,10 @@ unless you put it behind an authenticating reverse proxy.
 | `add_checklist_item` | add | Append a checklist item |
 | `update_checklist_item` | write | Change text and/or completion |
 | `delete_checklist_item` | delete | Remove a checklist item |
+| `list_comments` | read | Card comments in creation order |
+| `add_comment` | add | Append a plain-text card comment |
+| `update_comment` | write | Edit a comment (author or board owner) |
+| `delete_comment` | delete | Delete a comment (author or board owner) |
 
 Read tools carry `readOnlyHint`. Additive tools set
 `destructiveHint=false`; writes and deletes set `destructiveHint=true`.

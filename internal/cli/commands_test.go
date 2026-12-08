@@ -62,6 +62,29 @@ func newFakeAPI(t *testing.T) (*httptest.Server, *int) {
 		_, _ = w.Write([]byte(`{"items":[{"id":"b1","name":"Roadmap","role":"owner","version":2}]}`))
 	})
 
+	mux.HandleFunc("GET /api/v1/cards/c1/comments", func(w http.ResponseWriter, r *http.Request) {
+		if !requireAuth(w, r) {
+			return
+		}
+		_, _ = w.Write([]byte(`{"items":[{"id":"cm1","board_id":"b1","card_id":"c1","author_id":"u1","author_name":"Alice","author_email":"alice@example.com","body":"hello","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}]}`))
+	})
+
+	mux.HandleFunc("POST /api/v1/cards/c1/comments", func(w http.ResponseWriter, r *http.Request) {
+		if !requireAuth(w, r) {
+			return
+		}
+		var body struct {
+			Body string `json:"body"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"id": "cm2", "board_id": "b1", "card_id": "c1", "author_id": "u1",
+			"author_name": "Alice", "author_email": "alice@example.com", "body": body.Body,
+			"created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z",
+		})
+	})
+
 	mux.HandleFunc("DELETE /api/v1/boards/b1", func(w http.ResponseWriter, r *http.Request) {
 		if !requireAuth(w, r) {
 			return
@@ -157,6 +180,30 @@ func TestBoardsListJSONAndDeleteGuard(t *testing.T) {
 	}
 	if *deleteCalls != 1 {
 		t.Fatalf("delete calls = %d, want 1", *deleteCalls)
+	}
+}
+
+func TestCommentsListAndAdd(t *testing.T) {
+	server, _ := newFakeAPI(t)
+	config := filepath.Join(t.TempDir(), "config.json")
+	if err := saveConfig(config, storedConfig{URL: server.URL, Token: testToken}); err != nil {
+		t.Fatalf("save config: %v", err)
+	}
+
+	output, err := runCLI(t, []string{"--config", config, "comments", "list", "c1"}, "")
+	if err != nil {
+		t.Fatalf("comments list: %v\n%s", err, output)
+	}
+	if !strings.Contains(output, "hello") || !strings.Contains(output, "Alice") {
+		t.Fatalf("comments output = %q", output)
+	}
+
+	output, err = runCLI(t, []string{"--config", config, "comments", "add", "c1", "new comment"}, "")
+	if err != nil {
+		t.Fatalf("comments add: %v\n%s", err, output)
+	}
+	if !strings.Contains(output, "Added comment cm2") {
+		t.Fatalf("comments add output = %q", output)
 	}
 }
 

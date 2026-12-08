@@ -4,6 +4,9 @@ import type { Card, ColumnView, Tag } from '../api/types';
 
 import {
 	blockingCandidates,
+	descendantCount,
+	descendantEstimate,
+	estimateTotal,
 	filterColumns,
 	findCardInColumns,
 	flattenCards,
@@ -28,6 +31,9 @@ function card(overrides: Partial<Card> = {}): Card {
 		title: 'Parent',
 		description: '',
 		position: 1024,
+		descendant_estimate: 0,
+		descendant_count: 0,
+		comment_count: 0,
 		done: false,
 		blocked: false,
 		created_by: 'user-1',
@@ -108,6 +114,35 @@ describe('flattenCards', () => {
 			['child-1', 1],
 			['card-2', 0]
 		]);
+	});
+});
+
+describe('estimate rollups', () => {
+	it('adds the parent estimate and every descendant estimate', () => {
+		const grandchild = card({ id: 'grandchild', title: 'Grandchild', estimate: 2 });
+		const childA = card({
+			id: 'child-a',
+			title: 'Child A',
+			estimate: 4,
+			children: [grandchild]
+		});
+		const childB = card({ id: 'child-b', title: 'Child B', estimate: 4 });
+		const parentCard = card({ id: 'parent', estimate: 8, children: [childA, childB] });
+
+		expect(descendantEstimate(parentCard)).toBe(10);
+		expect(estimateTotal(parentCard)).toBe(18);
+		expect(descendantCount(parentCard)).toBe(3);
+	});
+
+	it('uses API rollups when present', () => {
+		const parentCard = card({
+			estimate: 8,
+			descendant_estimate: 8,
+			descendant_count: 2,
+			children: [card({ id: 'a', estimate: 4 }), card({ id: 'b', estimate: 4 })]
+		});
+		expect(estimateTotal(parentCard)).toBe(16);
+		expect(descendantCount(parentCard)).toBe(2);
 	});
 });
 

@@ -2,7 +2,7 @@
 	import { getContext, tick } from 'svelte';
 
 	import { session } from '$lib/stores/session.svelte';
-	import type { BoardStore } from '$lib/stores/board.svelte';
+	import type { BoardStore, BoardViewMode } from '$lib/stores/board.svelte';
 	import {
 		countCards,
 		filterColumns,
@@ -12,9 +12,13 @@
 	} from '$lib/utils/tree';
 
 	import Avatar from './Avatar.svelte';
+	import BoardCalendar from './BoardCalendar.svelte';
 	import BoardColumn from './BoardColumn.svelte';
 	import BoardShare from './BoardShare.svelte';
+	import BoardStats from './BoardStats.svelte';
+	import BoardTable from './BoardTable.svelte';
 	import Icon from './Icon.svelte';
+	import ObcTabRow from './openbridge/ObcTabRow.svelte';
 
 	const store = getContext<BoardStore>('board');
 
@@ -29,11 +33,18 @@
 		{ value: 'week', label: 'This week' }
 	];
 
+	const viewTabs = [
+		{ id: 'board', title: 'Board' },
+		{ id: 'table', title: 'Table' },
+		{ id: 'calendar', title: 'Calendar' },
+		{ id: 'stats', title: 'Statistics' }
+	];
 	const filters = $derived(store.filters);
 	const mine = $derived(filters.assignee !== '' && filters.assignee === session.user?.id);
 	const visibleColumns = $derived(filterColumns(store.columns, filters));
 	const filtering = $derived(hasActiveFilters(filters));
 	const totalCards = $derived(countCards(store.columns));
+	const view = $derived(store.view);
 
 	async function startAddColumn(): Promise<void> {
 		addingColumn = true;
@@ -119,6 +130,14 @@
 		</div>
 	{/if}
 
+	<div class="view-tabs">
+		<ObcTabRow
+			tabs={viewTabs}
+			selected={view}
+			onSelect={(id) => (store.view = id as BoardViewMode)}
+		/>
+	</div>
+
 	<div class="toolbar">
 		<label class="search">
 			<Icon name="search" size={16} />
@@ -171,51 +190,17 @@
 		{/if}
 	</div>
 
-	{#if filtering}
+	{#if filtering && view === 'board'}
 		<p class="filter-hint">
 			<Icon name="alert" size={14} /> Filters are active. Clear them to drag cards.
 		</p>
 	{/if}
 
-	{#if store.columns.length === 0}
-		<div class="empty-board">
-			<h2>Start with a column</h2>
-			<p>Columns hold cards. Add “Todo”, “Doing”, and “Done” to begin.</p>
-			{#if addingColumn}
-				<form class="column-form" onsubmit={addColumn}>
-					<input
-						bind:this={columnInput}
-						bind:value={columnTitle}
-						placeholder="Column title"
-						maxlength="100"
-						aria-label="New column title"
-					/>
-					<div class="add-actions">
-						<button type="submit" class="primary">Add</button>
-						<button
-							type="button"
-							onclick={() => {
-								addingColumn = false;
-								columnTitle = '';
-							}}
-						>
-							Cancel
-						</button>
-					</div>
-				</form>
-			{:else}
-				<button type="button" class="primary" onclick={startAddColumn}>
-					<Icon name="plus" size={16} /> Add column
-				</button>
-			{/if}
-		</div>
-	{:else}
-		<div class="board">
-			{#each visibleColumns as column (column.id)}
-				<BoardColumn {column} dragEnabled={!filtering} onMoveCard={handleMove} />
-			{/each}
-
-			<div class="add-column">
+	{#if view === 'board'}
+		{#if store.columns.length === 0}
+			<div class="empty-board">
+				<h2>Start with a column</h2>
+				<p>Columns hold cards. Add “Todo”, “Doing”, and “Done” to begin.</p>
 				{#if addingColumn}
 					<form class="column-form" onsubmit={addColumn}>
 						<input
@@ -239,12 +224,54 @@
 						</div>
 					</form>
 				{:else}
-					<button type="button" class="add-column-trigger" onclick={startAddColumn}>
+					<button type="button" class="primary" onclick={startAddColumn}>
 						<Icon name="plus" size={16} /> Add column
 					</button>
 				{/if}
 			</div>
-		</div>
+		{:else}
+			<div class="board">
+				{#each visibleColumns as column (column.id)}
+					<BoardColumn {column} dragEnabled={!filtering} onMoveCard={handleMove} />
+				{/each}
+
+				<div class="add-column">
+					{#if addingColumn}
+						<form class="column-form" onsubmit={addColumn}>
+							<input
+								bind:this={columnInput}
+								bind:value={columnTitle}
+								placeholder="Column title"
+								maxlength="100"
+								aria-label="New column title"
+							/>
+							<div class="add-actions">
+								<button type="submit" class="primary">Add</button>
+								<button
+									type="button"
+									onclick={() => {
+										addingColumn = false;
+										columnTitle = '';
+									}}
+								>
+									Cancel
+								</button>
+							</div>
+						</form>
+					{:else}
+						<button type="button" class="add-column-trigger" onclick={startAddColumn}>
+							<Icon name="plus" size={16} /> Add column
+						</button>
+					{/if}
+				</div>
+			</div>
+		{/if}
+	{:else if view === 'table'}
+		<BoardTable columns={visibleColumns} />
+	{:else if view === 'calendar'}
+		<BoardCalendar columns={visibleColumns} />
+	{:else if view === 'stats'}
+		<BoardStats columns={visibleColumns} filtered={filtering} />
 	{/if}
 </div>
 
@@ -385,6 +412,12 @@
 		color: inherit;
 		font-size: 0.78rem;
 		text-decoration: underline;
+	}
+
+	.view-tabs {
+		min-width: 0;
+		overflow-x: auto;
+		padding-bottom: 2px;
 	}
 
 	.toolbar {

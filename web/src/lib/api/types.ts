@@ -9,6 +9,7 @@ export type Column = Schemas['ColumnDTO'];
 export type ColumnView = Schemas['ColumnViewDTO'];
 export type Card = Schemas['CardDTO'];
 export type ChecklistItem = Schemas['ChecklistItemDTO'];
+export type Comment = Schemas['CommentDTO'];
 export type Tag = Schemas['TagDTO'];
 export type Member = Schemas['MemberDTO'];
 export type Token = Schemas['TokenDTO'];
@@ -27,6 +28,7 @@ export type MoveColumnBody = Schemas['MoveColumnInputBody'];
 export type CreateTokenBody = Schemas['CreateTokenInputBody'];
 export type UpdateTagBody = Schemas['UpdateTagInputBody'];
 export type UpdateChecklistBody = Schemas['UpdateChecklistInputBody'];
+export type UpdateCommentBody = Schemas['UpdateCommentInputBody'];
 
 export type AuthKind = Schemas['AuthStruct']['kind'];
 

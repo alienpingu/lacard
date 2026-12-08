@@ -5,9 +5,10 @@
 	import { api, errorMessage, unwrap } from '$lib/api/client';
 	import type { Card, ChecklistItem, Tag, UpdateCardBody } from '$lib/api/types';
 	import type { BoardStore } from '$lib/stores/board.svelte';
-	import { fromDateTimeLocal, toDateTimeLocal } from '$lib/utils/date';
+	import { formatEstimate, fromDateTimeLocal, toDateTimeLocal } from '$lib/utils/date';
 	import { blockingCandidates } from '$lib/utils/tree';
 
+	import CardComments from './CardComments.svelte';
 	import DueBadge from './DueBadge.svelte';
 	import Icon from './Icon.svelte';
 	import Spinner from './Spinner.svelte';
@@ -32,13 +33,19 @@
 	let newTagName = $state('');
 	let newTagColor = $state('#36b37e');
 	let titleInput: HTMLInputElement | undefined = $state();
+	let modalElement: HTMLDivElement | undefined = $state();
 	let request = 0;
 	let focused = false;
+	let lastVersion = 0;
+	let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
 	const checklist = $derived(card?.checklist ?? []);
 	const children = $derived(card?.children ?? []);
 	const checklistDone = $derived(checklist.filter((item) => item.done).length);
 	const isSubCard = $derived(Boolean(card?.parent_id));
+	const columnTitle = $derived(
+		store.columns.find((column) => column.id === card?.column_id)?.title ?? '—'
+	);
 	const blocker = $derived(
 		card?.blocked_by_card_id ? store.findCard(card.blocked_by_card_id) : null
 	);
@@ -55,6 +62,67 @@
 			focused = true;
 			titleInput.focus();
 		}
+	});
+
+	$effect(() => {
+		if (!modalElement) return;
+		const previouslyFocused = document.activeElement as HTMLElement | null;
+		const previousOverflow = document.body.style.overflow;
+		document.body.style.overflow = 'hidden';
+
+		function focusable(): HTMLElement[] {
+			if (!modalElement) return [];
+			return Array.from(
+				modalElement.querySelectorAll<HTMLElement>(
+					'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+				)
+			).filter((element) => element.offsetParent !== null);
+		}
+
+		function handleTab(event: KeyboardEvent): void {
+			if (event.key !== 'Tab') return;
+			const items = focusable();
+			if (items.length === 0) return;
+			const first = items[0];
+			const last = items[items.length - 1];
+			if (event.shiftKey && document.activeElement === first) {
+				event.preventDefault();
+				last.focus();
+			} else if (!event.shiftKey && document.activeElement === last) {
+				event.preventDefault();
+				first.focus();
+			}
+		}
+
+		document.addEventListener('keydown', handleTab);
+		return () => {
+			document.removeEventListener('keydown', handleTab);
+			document.body.style.overflow = previousOverflow;
+			previouslyFocused?.focus();
+		};
+	});
+
+	$effect(() => {
+		const version = store.snapshot?.board.version;
+		if (version === undefined || !cardId) return;
+		if (lastVersion === 0) {
+			lastVersion = version;
+			return;
+		}
+		if (version !== lastVersion) {
+			lastVersion = version;
+			if (refreshTimer !== null) clearTimeout(refreshTimer);
+			refreshTimer = setTimeout(() => {
+				refreshTimer = null;
+				void load(true);
+			}, 120);
+		}
+		return () => {
+			if (refreshTimer !== null) {
+				clearTimeout(refreshTimer);
+				refreshTimer = null;
+			}
+		};
 	});
 
 	async function load(background = false): Promise<void> {
@@ -326,7 +394,7 @@
 
 	function close(): void {
 		// Replace the card entry so Back returns to the previous page instead
-		// of immediately reopening the drawer.
+		// of immediately reopening the modal.
 		void goto(`/b/${store.boardId}`, { replaceState: true });
 	}
 
@@ -343,7 +411,13 @@
 
 <button type="button" class="backdrop" aria-label="Close card" onclick={close}></button>
 
-<div class="drawer" role="dialog" aria-modal="true" aria-labelledby="card-title">
+<div
+	class="modal"
+	role="dialog"
+	aria-modal="true"
+	aria-labelledby="card-title"
+	bind:this={modalElement}
+>
 	{#if loading && !card}
 		<div class="state"><Spinner /><span>Loading card…</span></div>
 	{:else if error && !card}
@@ -354,270 +428,296 @@
 			<button type="button" onclick={close}>Close</button>
 		</div>
 	{:else if card}
-		<header class="drawer-head">
-			<span class="eyebrow">Card</span>
-			<input
-				id="card-title"
-				class="title-input"
-				bind:this={titleInput}
-				bind:value={title}
-				maxlength="200"
-				aria-label="Card title"
-				onblur={commitTitle}
-				onkeydown={(event) => {
-					if (event.key === 'Enter') {
-						event.preventDefault();
-						event.currentTarget.blur();
-					}
-				}}
-			/>
-			<button type="button" class="icon-button" aria-label="Close card" onclick={close}>
+		<header class="modal-head">
+			<div class="title-wrap">
+				<span class="eyebrow">{store.board?.name} / {columnTitle}</span>
+				<input
+					id="card-title"
+					class="title-input"
+					bind:this={titleInput}
+					bind:value={title}
+					maxlength="200"
+					aria-label="Card title"
+					onblur={commitTitle}
+					onkeydown={(event) => {
+						if (event.key === 'Enter') {
+							event.preventDefault();
+							event.currentTarget.blur();
+						}
+					}}
+				/>
+			</div>
+			<button type="button" class="icon-button close" aria-label="Close card" onclick={close}>
 				<Icon name="close" size={18} />
 			</button>
 		</header>
 
-		<div class="drawer-body">
-			<div class="quick-row">
-				<button type="button" class="done-toggle" class:done={card.done} onclick={toggleDone}>
-					<span class="done-box">
-						{#if card.done}<Icon name="check" size={12} />{/if}
-					</span>
-					{card.done ? 'Completed' : 'Mark complete'}
-				</button>
-				<DueBadge {card} />
-			</div>
+		<div class="modal-scroll">
+			<div class="modal-grid">
+				<main class="main-column">
+					<section class="section description-section">
+						<label class="label" for="card-description">Description</label>
+						<textarea
+							id="card-description"
+							bind:value={description}
+							rows="5"
+							maxlength="20000"
+							placeholder="Add more detail…"
+							onblur={commitDescription}></textarea>
+					</section>
 
-			<section class="section">
-				<label class="label" for="card-description">Description</label>
-				<textarea
-					id="card-description"
-					bind:value={description}
-					rows="4"
-					maxlength="20000"
-					placeholder="Add more detail…"
-					onblur={commitDescription}></textarea>
-			</section>
-
-			<section class="section grid">
-				<div>
-					<label class="label" for="card-start">Start date</label>
-					<div class="inline">
-						<input
-							id="card-start"
-							type="datetime-local"
-							bind:value={startValue}
-							onchange={commitStart}
-						/>
-						{#if startValue}
-							<button
-								type="button"
-								class="icon-button"
-								aria-label="Clear start date"
-								onclick={clearStart}
-							>
-								<Icon name="close" size={14} />
-							</button>
+					<section class="section">
+						<div class="section-head">
+							<span class="label">Checklist</span>
+							{#if checklist.length > 0}
+								<span class="progress-text">{checklistDone}/{checklist.length}</span>
+							{/if}
+						</div>
+						{#if checklist.length > 0}
+							<div class="progress" aria-hidden="true">
+								<span style={`width:${(checklistDone / checklist.length) * 100}%`}></span>
+							</div>
 						{/if}
+						<ul class="checklist">
+							{#each checklist as item (item.id)}
+								<li class:done={item.done}>
+									<input
+										type="checkbox"
+										checked={item.done}
+										onchange={() => toggleChecklist(item)}
+										aria-label={`Toggle ${item.text}`}
+									/>
+									<span>{item.text}</span>
+									<button
+										type="button"
+										class="icon-button tiny"
+										aria-label={`Delete ${item.text}`}
+										onclick={() => removeChecklist(item)}
+									>
+										<Icon name="trash" size={13} />
+									</button>
+								</li>
+							{/each}
+						</ul>
+						<form class="add-row" onsubmit={addChecklist}>
+							<input bind:value={newChecklist} placeholder="Add checklist item" maxlength="500" />
+							<button type="submit" class="small">Add</button>
+						</form>
+					</section>
+
+					<section class="section">
+						<div class="section-head">
+							<span class="label">Sub-cards</span>
+							<span class="progress-text">
+								{children.length}
+								{#if (card.descendant_estimate ?? 0) > 0}
+									· {formatEstimate(card.descendant_estimate)} pt in subtasks
+								{/if}
+							</span>
+						</div>
+						<ul class="children">
+							{#each children as child (child.id)}
+								<li class:done={child.done}>
+									<input
+										type="checkbox"
+										checked={child.done}
+										onchange={() => toggleChild(child)}
+										aria-label={`Toggle ${child.title}`}
+									/>
+									<a href={`/b/${store.boardId}/c/${child.id}`}>{child.title}</a>
+									<DueBadge card={child} />
+								</li>
+							{/each}
+						</ul>
+						<form class="add-row" onsubmit={addSubCard}>
+							<input bind:value={newSubCard} placeholder="Add sub-card" maxlength="200" />
+							<button type="submit" class="small">Add</button>
+						</form>
+					</section>
+
+					<CardComments {card} onChanged={() => load(true)} />
+				</main>
+
+				<aside class="side-column">
+					<div class="quick-row">
+						<button type="button" class="done-toggle" class:done={card.done} onclick={toggleDone}>
+							<span class="done-box">
+								{#if card.done}<Icon name="check" size={12} />{/if}
+							</span>
+							{card.done ? 'Completed' : 'Mark complete'}
+						</button>
+						<DueBadge {card} />
 					</div>
-				</div>
 
-				<div>
-					<label class="label" for="card-due">End date</label>
-					<div class="inline">
-						<input id="card-due" type="datetime-local" bind:value={dueValue} onchange={commitDue} />
-						{#if dueValue}
-							<button
-								type="button"
-								class="icon-button"
-								aria-label="Clear end date"
-								onclick={clearDue}
-							>
-								<Icon name="close" size={14} />
-							</button>
-						{/if}
-					</div>
-				</div>
-
-				<div>
-					<label class="label" for="card-estimate">Estimate (points)</label>
-					<div class="inline">
-						<input
-							id="card-estimate"
-							type="number"
-							min="0"
-							step="0.5"
-							placeholder="—"
-							bind:value={estimateValue}
-							onchange={commitEstimate}
-							onblur={commitEstimate}
-						/>
-						{#if estimateValue != null}
-							<button
-								type="button"
-								class="icon-button"
-								aria-label="Clear estimate"
-								onclick={clearEstimate}
-							>
-								<Icon name="close" size={14} />
-							</button>
-						{/if}
-					</div>
-				</div>
-
-				<div>
-					<label class="label" for="card-assignee">Assignee</label>
-					<select id="card-assignee" value={card.assignee_id ?? ''} onchange={changeAssignee}>
-						<option value="">Unassigned</option>
-						{#each store.members as member (member.user_id)}
-							<option value={member.user_id}>{member.display_name}</option>
-						{/each}
-					</select>
-				</div>
-
-				{#if !isSubCard}
-					<div>
-						<label class="label" for="card-column">Column</label>
-						<select id="card-column" value={card.column_id ?? ''} onchange={moveToColumn}>
-							{#each store.columns as column (column.id)}
-								<option value={column.id}>{column.title}</option>
+					<section class="side-section">
+						<label class="label" for="card-assignee">Assignee</label>
+						<select id="card-assignee" value={card.assignee_id ?? ''} onchange={changeAssignee}>
+							<option value="">Unassigned</option>
+							{#each store.members as member (member.user_id)}
+								<option value={member.user_id}>{member.display_name}</option>
 							{/each}
 						</select>
-					</div>
-				{:else}
-					<div class="subcard-note">
-						<span class="label">Placement</span>
-						<p>Sub-card follows its parent card's column.</p>
-					</div>
-				{/if}
-			</section>
+					</section>
 
-			<section class="section">
-				<label class="label" for="card-blocked-by">Blocked by</label>
-				<div class="inline">
-					<select id="card-blocked-by" bind:value={blockedByValue} onchange={changeBlocker}>
-						<option value="">Not blocked</option>
-						{#each blockerOptions as option (option.card.id)}
-							<option value={option.card.id}>
-								{'— '.repeat(option.depth)}{option.card.title} · {option.columnTitle}
-							</option>
-						{/each}
-					</select>
-					{#if blockedByValue}
-						<button
-							type="button"
-							class="icon-button"
-							aria-label="Clear blocking card"
-							onclick={clearBlocker}
-						>
-							<Icon name="close" size={14} />
-						</button>
-					{/if}
-				</div>
-				{#if card.blocked_by_card_id}
-					<p class="blocked-note">
-						<Icon name="lock" size={13} />
-						{#if card.blocked}
-							Blocked by
-						{:else}
-							Not blocking; the linked card is complete:
+					<section class="side-section side-grid">
+						<div>
+							<label class="label" for="card-start">Start date</label>
+							<div class="inline">
+								<input
+									id="card-start"
+									type="datetime-local"
+									bind:value={startValue}
+									onchange={commitStart}
+								/>
+								{#if startValue}
+									<button
+										type="button"
+										class="icon-button"
+										aria-label="Clear start date"
+										onclick={clearStart}
+									>
+										<Icon name="close" size={14} />
+									</button>
+								{/if}
+							</div>
+						</div>
+
+						<div>
+							<label class="label" for="card-due">End date</label>
+							<div class="inline">
+								<input
+									id="card-due"
+									type="datetime-local"
+									bind:value={dueValue}
+									onchange={commitDue}
+								/>
+								{#if dueValue}
+									<button
+										type="button"
+										class="icon-button"
+										aria-label="Clear end date"
+										onclick={clearDue}
+									>
+										<Icon name="close" size={14} />
+									</button>
+								{/if}
+							</div>
+						</div>
+
+						<div>
+							<label class="label" for="card-estimate">Estimate (points)</label>
+							<div class="inline">
+								<input
+									id="card-estimate"
+									type="number"
+									min="0"
+									step="0.5"
+									placeholder="—"
+									bind:value={estimateValue}
+									onchange={commitEstimate}
+									onblur={commitEstimate}
+								/>
+								{#if estimateValue != null}
+									<button
+										type="button"
+										class="icon-button"
+										aria-label="Clear estimate"
+										onclick={clearEstimate}
+									>
+										<Icon name="close" size={14} />
+									</button>
+								{/if}
+							</div>
+							{#if (card.descendant_estimate ?? 0) > 0}
+								<p class="rollup-note">
+									Sub-cards: +{formatEstimate(card.descendant_estimate)} pt · Total
+									{formatEstimate((card.estimate ?? 0) + card.descendant_estimate)} pt
+								</p>
+							{/if}
+						</div>
+
+						<div>
+							{#if !isSubCard}
+								<label class="label" for="card-column">Column</label>
+								<select id="card-column" value={card.column_id ?? ''} onchange={moveToColumn}>
+									{#each store.columns as column (column.id)}
+										<option value={column.id}>{column.title}</option>
+									{/each}
+								</select>
+							{:else}
+								<div class="subcard-note">
+									<span class="label">Placement</span>
+									<p>Sub-card follows its parent card's column.</p>
+								</div>
+							{/if}
+						</div>
+					</section>
+
+					<section class="side-section">
+						<label class="label" for="card-blocked-by">Blocked by</label>
+						<div class="inline">
+							<select id="card-blocked-by" bind:value={blockedByValue} onchange={changeBlocker}>
+								<option value="">Not blocked</option>
+								{#each blockerOptions as option (option.card.id)}
+									<option value={option.card.id}>
+										{'— '.repeat(option.depth)}{option.card.title} · {option.columnTitle}
+									</option>
+								{/each}
+							</select>
+							{#if blockedByValue}
+								<button
+									type="button"
+									class="icon-button"
+									aria-label="Clear blocking card"
+									onclick={clearBlocker}
+								>
+									<Icon name="close" size={14} />
+								</button>
+							{/if}
+						</div>
+						{#if card.blocked_by_card_id}
+							<p class="blocked-note">
+								<Icon name="lock" size={13} />
+								{#if card.blocked}
+									Blocked by
+								{:else}
+									Not blocking; the linked card is complete:
+								{/if}
+								<a href={`/b/${store.boardId}/c/${card.blocked_by_card_id}`}>
+									{blocker?.title ?? card.blocked_by_card_id}
+								</a>
+							</p>
 						{/if}
-						<a href={`/b/${store.boardId}/c/${card.blocked_by_card_id}`}>
-							{blocker?.title ?? card.blocked_by_card_id}
-						</a>
-					</p>
-				{/if}
-				{#if fieldError}
-					<p class="field-error" role="alert">{fieldError}</p>
-				{/if}
-			</section>
+						{#if fieldError}
+							<p class="field-error" role="alert">{fieldError}</p>
+						{/if}
+					</section>
 
-			<section class="section">
-				<span class="label">Tags</span>
-				<div class="tags">
-					{#each store.tags as tag (tag.id)}
-						<TagChip {tag} active={hasTag(tag.id)} onclick={() => toggleTag(tag)} />
-					{/each}
-					{#if store.tags.length === 0}
-						<p class="muted">No tags yet. Add one below.</p>
-					{/if}
-				</div>
-				<form class="tag-form" onsubmit={addTag}>
-					<input type="color" bind:value={newTagColor} aria-label="Tag color" />
-					<input bind:value={newTagName} placeholder="New tag name" maxlength="40" />
-					<button type="submit" class="small">Add tag</button>
-				</form>
-			</section>
+					<section class="side-section">
+						<span class="label">Tags</span>
+						<div class="tags">
+							{#each store.tags as tag (tag.id)}
+								<TagChip {tag} active={hasTag(tag.id)} onclick={() => toggleTag(tag)} />
+							{/each}
+							{#if store.tags.length === 0}
+								<p class="muted">No tags yet. Add one below.</p>
+							{/if}
+						</div>
+						<form class="tag-form" onsubmit={addTag}>
+							<input type="color" bind:value={newTagColor} aria-label="Tag color" />
+							<input bind:value={newTagName} placeholder="New tag name" maxlength="40" />
+							<button type="submit" class="small">Add tag</button>
+						</form>
+					</section>
 
-			<section class="section">
-				<div class="section-head">
-					<span class="label">Checklist</span>
-					{#if checklist.length > 0}
-						<span class="progress-text">{checklistDone}/{checklist.length}</span>
-					{/if}
-				</div>
-				{#if checklist.length > 0}
-					<div class="progress" aria-hidden="true">
-						<span style={`width:${(checklistDone / checklist.length) * 100}%`}></span>
-					</div>
-				{/if}
-				<ul class="checklist">
-					{#each checklist as item (item.id)}
-						<li class:done={item.done}>
-							<input
-								type="checkbox"
-								checked={item.done}
-								onchange={() => toggleChecklist(item)}
-								aria-label={`Toggle ${item.text}`}
-							/>
-							<span>{item.text}</span>
-							<button
-								type="button"
-								class="icon-button tiny"
-								aria-label={`Delete ${item.text}`}
-								onclick={() => removeChecklist(item)}
-							>
-								<Icon name="trash" size={13} />
-							</button>
-						</li>
-					{/each}
-				</ul>
-				<form class="add-row" onsubmit={addChecklist}>
-					<input bind:value={newChecklist} placeholder="Add checklist item" maxlength="500" />
-					<button type="submit" class="small">Add</button>
-				</form>
-			</section>
-
-			<section class="section">
-				<div class="section-head">
-					<span class="label">Sub-cards</span>
-					<span class="progress-text">{children.length}</span>
-				</div>
-				<ul class="children">
-					{#each children as child (child.id)}
-						<li class:done={child.done}>
-							<input
-								type="checkbox"
-								checked={child.done}
-								onchange={() => toggleChild(child)}
-								aria-label={`Toggle ${child.title}`}
-							/>
-							<a href={`/b/${store.boardId}/c/${child.id}`}>{child.title}</a>
-							<DueBadge card={child} />
-						</li>
-					{/each}
-				</ul>
-				<form class="add-row" onsubmit={addSubCard}>
-					<input bind:value={newSubCard} placeholder="Add sub-card" maxlength="200" />
-					<button type="submit" class="small">Add</button>
-				</form>
-			</section>
-
-			<section class="section danger-zone">
-				<span class="label">Danger zone</span>
-				<button type="button" class="danger-button" onclick={removeCard}>
-					<Icon name="trash" size={15} /> Delete card
-				</button>
-			</section>
+					<section class="side-section danger-zone">
+						<span class="label">Danger zone</span>
+						<button type="button" class="danger-button" onclick={removeCard}>
+							<Icon name="trash" size={15} /> Delete card
+						</button>
+					</section>
+				</aside>
+			</div>
 		</div>
 	{/if}
 </div>
@@ -632,46 +732,56 @@
 		backdrop-filter: blur(1px);
 	}
 
-	.drawer {
+	.modal {
 		position: fixed;
 		z-index: 61;
-		top: 0;
-		right: 0;
-		bottom: 0;
+		inset: 0;
 		display: flex;
 		flex-direction: column;
-		width: min(580px, 100vw);
-		border-left: 1px solid var(--lacard-border-strong);
+		width: min(980px, calc(100vw - 32px));
+		max-height: min(90vh, 920px);
+		height: fit-content;
+		margin: auto;
+		border: 1px solid var(--lacard-border-strong);
+		border-radius: 16px;
 		background: var(--container-backdrop-color);
-		box-shadow: -24px 0 64px rgb(0 0 0 / 35%);
+		box-shadow: 0 30px 90px rgb(0 0 0 / 45%);
+		overflow: hidden;
 	}
 
-	.drawer-head {
+	.modal-head {
 		display: flex;
 		align-items: flex-start;
-		gap: 10px;
-		padding: 20px 18px 14px;
+		gap: 12px;
+		padding: 18px 22px 14px;
 		border-bottom: 1px solid var(--lacard-border);
 	}
 
+	.title-wrap {
+		flex: 1;
+		min-width: 0;
+	}
+
 	.eyebrow {
-		position: absolute;
-		margin-top: -2px;
-		font-size: 0.62rem;
+		display: block;
+		font-size: 0.64rem;
 		font-weight: 600;
-		letter-spacing: 0.16em;
+		letter-spacing: 0.12em;
 		text-transform: uppercase;
-		opacity: 0.4;
+		opacity: 0.45;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.title-input {
 		width: 100%;
-		margin-top: 14px;
+		margin-top: 2px;
 		padding: 4px 6px;
 		border: 1px solid transparent;
 		border-radius: 7px;
 		background: transparent;
-		font-size: 1.35rem;
+		font-size: 1.5rem;
 		font-weight: 600;
 		letter-spacing: -0.025em;
 		line-height: 1.2;
@@ -714,12 +824,51 @@
 		opacity: 1;
 	}
 
-	.drawer-body {
+	.modal-scroll {
+		overflow-y: auto;
+		min-height: 0;
+	}
+
+	.modal-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 310px;
+		gap: 26px;
+		padding: 4px 22px 24px;
+	}
+
+	.main-column {
+		min-width: 0;
+	}
+
+	.side-column {
 		display: flex;
 		flex-direction: column;
-		gap: 0;
-		overflow-y: auto;
-		padding: 0 18px 28px;
+		min-width: 0;
+		padding-left: 20px;
+		border-left: 1px solid var(--lacard-border);
+	}
+
+	.side-section {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		padding: 13px 0;
+		border-bottom: 1px solid var(--lacard-border);
+	}
+
+	.side-section:last-child {
+		border-bottom: 0;
+	}
+
+	.side-grid {
+		gap: 14px;
+	}
+
+	.rollup-note {
+		margin: 7px 0 0;
+		font-size: 0.7rem;
+		line-height: 1.4;
+		opacity: 0.6;
 	}
 
 	.quick-row {
@@ -770,12 +919,6 @@
 		border-bottom: 0;
 	}
 
-	.section.grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-		gap: 14px;
-	}
-
 	.label {
 		display: block;
 		margin-bottom: 7px;
@@ -788,13 +931,14 @@
 
 	.section textarea,
 	.section input:not([type='checkbox']):not([type='color']),
-	.section select {
+	.side-section input:not([type='checkbox']):not([type='color']),
+	.side-section select {
 		width: 100%;
 	}
 
 	.section textarea {
 		resize: vertical;
-		min-height: 92px;
+		min-height: 110px;
 		line-height: 1.5;
 	}
 
@@ -1025,13 +1169,45 @@
 		color: inherit;
 	}
 
-	@media (max-width: 620px) {
-		.drawer-head {
-			padding: 16px 14px 12px;
+	@media (max-width: 820px) {
+		.modal {
+			width: calc(100vw - 16px);
+			max-height: 94vh;
+			border-radius: 12px;
 		}
 
-		.drawer-body {
-			padding: 0 14px 24px;
+		.modal-head {
+			padding: 14px 14px 10px;
+		}
+
+		.title-input {
+			font-size: 1.25rem;
+		}
+
+		.modal-grid {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 0;
+			padding: 0 14px 20px;
+		}
+
+		.side-column {
+			padding-left: 0;
+			border-left: 0;
+			border-top: 1px solid var(--lacard-border);
+		}
+
+		.quick-row {
+			padding-top: 12px;
+		}
+	}
+
+	@media (max-width: 620px) {
+		.modal-head {
+			padding: 12px 12px 8px;
+		}
+
+		.modal-grid {
+			padding: 0 12px 18px;
 		}
 	}
 </style>

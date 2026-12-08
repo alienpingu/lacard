@@ -321,6 +321,29 @@ func (s *Store) CardDepth(ctx context.Context, id uuid.UUID) (int, error) {
 	return depth, nil
 }
 
+// CardDescendantSummary returns the summed estimate and count of all cards
+// below a card in the tree.
+func (s *Store) CardDescendantSummary(ctx context.Context, id uuid.UUID) (float64, int, error) {
+	var (
+		estimate float64
+		count    int
+	)
+	err := s.q(ctx).QueryRow(ctx, `
+		WITH RECURSIVE subtree AS (
+			SELECT id, estimate FROM cards WHERE parent_id = $1
+			UNION ALL
+			SELECT c.id, c.estimate
+			FROM cards c
+			JOIN subtree s ON c.parent_id = s.id
+		)
+		SELECT COALESCE(sum(estimate), 0)::double precision, count(*) FROM subtree
+	`, id).Scan(&estimate, &count)
+	if err != nil {
+		return 0, 0, err
+	}
+	return estimate, count, nil
+}
+
 // BlockingChainContains reports whether targetID appears in the chain of cards
 // that startID is blocked by. It is used to reject blocking cycles.
 func (s *Store) BlockingChainContains(ctx context.Context, startID, targetID uuid.UUID) (bool, error) {

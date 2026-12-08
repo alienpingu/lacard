@@ -11,6 +11,7 @@ import type {
 	Tag,
 	UpdateCardBody,
 	UpdateChecklistBody,
+	UpdateCommentBody,
 	UpdateTagBody,
 	BoardEvent,
 	OnlineUser
@@ -20,6 +21,8 @@ import { findCardInColumns, noFilters, type BoardFilters } from '$lib/utils/tree
 import { toasts } from './toast.svelte';
 import { nextSyncAction } from '$lib/realtime/version';
 
+export type BoardViewMode = 'board' | 'table' | 'calendar' | 'stats';
+
 export class BoardStore {
 	boardId: string;
 	snapshot = $state<Snapshot | null>(null);
@@ -27,6 +30,7 @@ export class BoardStore {
 	refreshing = $state(false);
 	error = $state<string | null>(null);
 	filters = $state<BoardFilters>({ ...noFilters });
+	view = $state<BoardViewMode>('board');
 	saving = $state(false);
 	moving = $state(false);
 	dragging = $state(false);
@@ -61,6 +65,7 @@ export class BoardStore {
 		if (this.boardId === boardId && this.snapshot) return;
 		if (this.boardId !== boardId) {
 			this.filters = { ...noFilters };
+			this.view = 'board';
 			this.presence = [];
 			this.highestEventVersion = 0;
 			this.dragging = false;
@@ -305,6 +310,38 @@ export class BoardStore {
 			await unwrap(
 				await api.DELETE('/v1/checklist/{itemID}', {
 					params: { path: { itemID: itemId } }
+				})
+			);
+		});
+	}
+
+	async addComment(cardId: string, body: string): Promise<void> {
+		await this.mutate(async () => {
+			await unwrap(
+				await api.POST('/v1/cards/{cardID}/comments', {
+					params: { path: { cardID: cardId } },
+					body: { body }
+				})
+			);
+		});
+	}
+
+	async updateComment(commentId: string, body: UpdateCommentBody): Promise<void> {
+		await this.mutate(async () => {
+			await unwrap(
+				await api.PATCH('/v1/comments/{commentID}', {
+					params: { path: { commentID: commentId } },
+					body
+				})
+			);
+		});
+	}
+
+	async deleteComment(commentId: string): Promise<void> {
+		await this.mutate(async () => {
+			await unwrap(
+				await api.DELETE('/v1/comments/{commentID}', {
+					params: { path: { commentID: commentId } }
 				})
 			);
 		});

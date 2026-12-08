@@ -31,6 +31,7 @@ func newRootCmd() *cobra.Command {
 		newColumnsCmd(opts),
 		newCardsCmd(opts),
 		newChecklistCmd(opts),
+		newCommentsCmd(opts),
 		newTagsCmd(opts),
 		newMCPCmd(opts),
 		newServeCmd(),

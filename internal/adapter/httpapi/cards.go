@@ -165,7 +165,7 @@ func registerCardRoutes(api huma.API, deps Deps) {
 		Method:      http.MethodGet,
 		Path:        "/v1/cards/{cardID}",
 		Summary:     "Get a card",
-		Description: "Returns the card, its direct children, checklist, and tags.",
+		Description: "Returns the card, its direct children, checklist, comments, and tags.",
 		Tags:        []string{"Cards"},
 		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity},
 	}, func(ctx context.Context, in *cardPathInput) (*cardOutput, error) {
@@ -278,7 +278,7 @@ func registerCardRoutes(api huma.API, deps Deps) {
 		Method:        http.MethodDelete,
 		Path:          "/v1/cards/{cardID}",
 		Summary:       "Delete a card",
-		Description:   "Deletes the card, its sub-cards, checklist items, and tag links.",
+		Description:   "Deletes the card, its sub-cards, checklist items, comments, and tag links.",
 		Tags:          []string{"Cards"},
 		DefaultStatus: http.StatusNoContent,
 		Errors:        []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity},

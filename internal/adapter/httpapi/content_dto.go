@@ -96,27 +96,57 @@ func newChecklistItemDTO(item domain.ChecklistItem) checklistItemDTO {
 	}
 }
 
+type commentDTO struct {
+	ID          string    `json:"id"`
+	BoardID     string    `json:"board_id"`
+	CardID      string    `json:"card_id"`
+	AuthorID    string    `json:"author_id"`
+	AuthorName  string    `json:"author_name"`
+	AuthorEmail string    `json:"author_email"`
+	Body        string    `json:"body"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+func newCommentDTO(comment domain.Comment) commentDTO {
+	return commentDTO{
+		ID:          comment.ID.String(),
+		BoardID:     comment.BoardID.String(),
+		CardID:      comment.CardID.String(),
+		AuthorID:    comment.AuthorID.String(),
+		AuthorName:  comment.AuthorName,
+		AuthorEmail: comment.AuthorEmail,
+		Body:        comment.Body,
+		CreatedAt:   comment.CreatedAt.UTC(),
+		UpdatedAt:   comment.UpdatedAt.UTC(),
+	}
+}
+
 type cardDTO struct {
-	ID              string             `json:"id"`
-	BoardID         string             `json:"board_id"`
-	ColumnID        *string            `json:"column_id,omitempty"`
-	ParentID        *string            `json:"parent_id,omitempty"`
-	Title           string             `json:"title"`
-	Description     string             `json:"description"`
-	Position        int64              `json:"position"`
-	StartAt         *time.Time         `json:"start_at,omitempty"`
-	DueAt           *time.Time         `json:"due_at,omitempty"`
-	Estimate        *float64           `json:"estimate,omitempty"`
-	BlockedByCardID *string            `json:"blocked_by_card_id,omitempty"`
-	Blocked         bool               `json:"blocked"`
-	Done            bool               `json:"done"`
-	AssigneeID      *string            `json:"assignee_id,omitempty"`
-	CreatedBy       string             `json:"created_by"`
-	CreatedAt       time.Time          `json:"created_at"`
-	UpdatedAt       time.Time          `json:"updated_at"`
-	Tags            []tagDTO           `json:"tags,omitempty"`
-	Checklist       []checklistItemDTO `json:"checklist,omitempty"`
-	Children        []cardDTO          `json:"children,omitempty"`
+	ID                 string             `json:"id"`
+	BoardID            string             `json:"board_id"`
+	ColumnID           *string            `json:"column_id,omitempty"`
+	ParentID           *string            `json:"parent_id,omitempty"`
+	Title              string             `json:"title"`
+	Description        string             `json:"description"`
+	Position           int64              `json:"position"`
+	StartAt            *time.Time         `json:"start_at,omitempty"`
+	DueAt              *time.Time         `json:"due_at,omitempty"`
+	Estimate           *float64           `json:"estimate,omitempty"`
+	DescendantEstimate float64            `json:"descendant_estimate"`
+	DescendantCount    int                `json:"descendant_count"`
+	CommentCount       int                `json:"comment_count"`
+	BlockedByCardID    *string            `json:"blocked_by_card_id,omitempty"`
+	Blocked            bool               `json:"blocked"`
+	Done               bool               `json:"done"`
+	AssigneeID         *string            `json:"assignee_id,omitempty"`
+	CreatedBy          string             `json:"created_by"`
+	CreatedAt          time.Time          `json:"created_at"`
+	UpdatedAt          time.Time          `json:"updated_at"`
+	Tags               []tagDTO           `json:"tags,omitempty"`
+	Checklist          []checklistItemDTO `json:"checklist,omitempty"`
+	Comments           []commentDTO       `json:"comments,omitempty"`
+	Children           []cardDTO          `json:"children,omitempty"`
 }
 
 func newCardDTO(card domain.Card) cardDTO {
@@ -165,6 +195,9 @@ func newCardDTO(card domain.Card) cardDTO {
 
 func newCardViewDTO(view *app.CardView) cardDTO {
 	dto := newCardDTO(view.Card)
+	dto.DescendantEstimate = view.DescendantEstimate
+	dto.DescendantCount = view.DescendantCount
+	dto.CommentCount = view.CommentCount
 	dto.Tags = make([]tagDTO, 0, len(view.Tags))
 	for _, tag := range view.Tags {
 		dto.Tags = append(dto.Tags, newTagDTO(tag))
@@ -172,6 +205,10 @@ func newCardViewDTO(view *app.CardView) cardDTO {
 	dto.Checklist = make([]checklistItemDTO, 0, len(view.Checklist))
 	for _, item := range view.Checklist {
 		dto.Checklist = append(dto.Checklist, newChecklistItemDTO(item))
+	}
+	dto.Comments = make([]commentDTO, 0, len(view.Comments))
+	for _, comment := range view.Comments {
+		dto.Comments = append(dto.Comments, newCommentDTO(comment))
 	}
 	dto.Children = make([]cardDTO, 0, len(view.Children))
 	for _, child := range view.Children {

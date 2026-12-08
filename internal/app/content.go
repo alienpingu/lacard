@@ -19,6 +19,7 @@ type ContentServiceConfig struct {
 	Columns    ColumnRepository
 	Cards      CardRepository
 	Checklists ChecklistRepository
+	Comments   CommentRepository
 	Tags       TagRepository
 	CardTags   CardTagRepository
 	Tx         TxManager
@@ -33,6 +34,7 @@ type ContentService struct {
 	columns    ColumnRepository
 	cards      CardRepository
 	checklists ChecklistRepository
+	comments   CommentRepository
 	tags       TagRepository
 	cardTags   CardTagRepository
 	tx         TxManager
@@ -45,7 +47,8 @@ type ContentService struct {
 // NewContentService validates dependencies.
 func NewContentService(cfg ContentServiceConfig) (*ContentService, error) {
 	if cfg.Boards == nil || cfg.Columns == nil || cfg.Cards == nil || cfg.Checklists == nil ||
-		cfg.Tags == nil || cfg.CardTags == nil || cfg.Tx == nil || cfg.IDs == nil || cfg.Clock == nil {
+		cfg.Comments == nil || cfg.Tags == nil || cfg.CardTags == nil || cfg.Tx == nil ||
+		cfg.IDs == nil || cfg.Clock == nil {
 		return nil, fmt.Errorf("content service: all dependencies are required")
 	}
 	return &ContentService{
@@ -53,6 +56,7 @@ func NewContentService(cfg ContentServiceConfig) (*ContentService, error) {
 		columns:    cfg.Columns,
 		cards:      cfg.Cards,
 		checklists: cfg.Checklists,
+		comments:   cfg.Comments,
 		tags:       cfg.Tags,
 		cardTags:   cfg.CardTags,
 		tx:         cfg.Tx,
@@ -121,12 +125,18 @@ type MoveCardCommand struct {
 	AfterID  *uuid.UUID
 }
 
-// CardView is a card with its tags, checklist, and nested children.
+// CardView is a card with its tags, checklist, comments, and nested children.
 type CardView struct {
 	Card      domain.Card
 	Tags      []domain.Tag
 	Checklist []domain.ChecklistItem
+	Comments  []domain.Comment
 	Children  []*CardView
+
+	// Derived subtree summaries used by the UI and API consumers.
+	CommentCount       int
+	DescendantEstimate float64
+	DescendantCount    int
 }
 
 // ColumnView is a column with its top-level cards.
@@ -738,6 +748,14 @@ func (s *ContentService) GetCard(ctx context.Context, actor Identity, cardID uui
 	if err != nil {
 		return CardView{}, err
 	}
+	comments, err := s.comments.CommentsByCard(ctx, card.ID)
+	if err != nil {
+		return CardView{}, err
+	}
+	descendantEstimate, descendantCount, err := s.cards.CardDescendantSummary(ctx, card.ID)
+	if err != nil {
+		return CardView{}, err
+	}
 	tagIDs, err := s.cardTags.CardTagIDs(ctx, card.ID)
 	if err != nil {
 		return CardView{}, err
@@ -747,7 +765,14 @@ func (s *ContentService) GetCard(ctx context.Context, actor Identity, cardID uui
 		return CardView{}, err
 	}
 
-	view := CardView{Card: card, Checklist: checklist}
+	view := CardView{
+		Card:               card,
+		Checklist:          checklist,
+		Comments:           comments,
+		CommentCount:       len(comments),
+		DescendantEstimate: descendantEstimate,
+		DescendantCount:    descendantCount,
+	}
 	tagSet := make(map[uuid.UUID]bool, len(tagIDs))
 	for _, id := range tagIDs {
 		tagSet[id] = true
@@ -841,6 +866,10 @@ func (s *ContentService) Snapshot(ctx context.Context, actor Identity, boardID u
 	if err != nil {
 		return BoardSnapshot{}, err
 	}
+	commentCounts, err := s.comments.CommentCountsByBoard(ctx, boardID)
+	if err != nil {
+		return BoardSnapshot{}, err
+	}
 	tags, err := s.tags.TagsByBoard(ctx, boardID)
 	if err != nil {
 		return BoardSnapshot{}, err
@@ -850,7 +879,7 @@ func (s *ContentService) Snapshot(ctx context.Context, actor Identity, boardID u
 		return BoardSnapshot{}, err
 	}
 
-	return assembleSnapshot(board, role, members, columns, cards, checklist, tags, links, count, maxCards), nil
+	return assembleSnapshot(board, role, members, columns, cards, checklist, commentCounts, tags, links, count, maxCards), nil
 }
 
 // ListChecklist returns a card's checklist.
@@ -987,6 +1016,146 @@ func (s *ContentService) DeleteChecklistItem(ctx context.Context, actor Identity
 	s.publishAfterCommit(ctx, actor, card.BoardID, EventChecklistDeleted, map[string]any{
 		"card_id": card.ID.String(),
 		"item_id": item.ID.String(),
+	})
+	return nil
+}
+
+// ListComments returns a card's comments in creation order.
+func (s *ContentService) ListComments(ctx context.Context, actor Identity, cardID uuid.UUID) ([]domain.Comment, error) {
+	card, err := s.cards.CardByID(ctx, cardID)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.access.Reader(ctx, actor, card.BoardID); err != nil {
+		return nil, err
+	}
+	return s.comments.CommentsByCard(ctx, cardID)
+}
+
+// AddComment appends a plain-text comment to a card.
+func (s *ContentService) AddComment(ctx context.Context, actor Identity, cardID uuid.UUID, body string) (domain.Comment, error) {
+	card, err := s.cards.CardByID(ctx, cardID)
+	if err != nil {
+		return domain.Comment{}, err
+	}
+	if _, err := s.access.Writer(ctx, actor, card.BoardID); err != nil {
+		return domain.Comment{}, err
+	}
+
+	body = domain.NormalizeCommentBody(body)
+	if err := domain.ValidateCommentBody(body); err != nil {
+		return domain.Comment{}, err
+	}
+
+	id, err := s.ids.New()
+	if err != nil {
+		return domain.Comment{}, fmt.Errorf("generate comment id: %w", err)
+	}
+	now := s.clock.Now()
+	comment := domain.Comment{
+		ID:          id,
+		BoardID:     card.BoardID,
+		CardID:      card.ID,
+		AuthorID:    actor.UserID,
+		AuthorName:  actor.DisplayName,
+		AuthorEmail: actor.Email,
+		Body:        body,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	}
+
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if err := s.comments.CreateComment(txCtx, comment); err != nil {
+			return err
+		}
+		return s.boards.BumpVersion(txCtx, card.BoardID, now)
+	})
+	if err != nil {
+		return domain.Comment{}, err
+	}
+	s.publishAfterCommit(ctx, actor, card.BoardID, EventCommentCreated, map[string]any{
+		"card_id":    card.ID.String(),
+		"comment_id": comment.ID.String(),
+	})
+	return comment, nil
+}
+
+// UpdateComment changes a comment body. The author and board owners may edit.
+func (s *ContentService) UpdateComment(ctx context.Context, actor Identity, commentID uuid.UUID, body string) (domain.Comment, error) {
+	comment, err := s.comments.CommentByID(ctx, commentID)
+	if err != nil {
+		return domain.Comment{}, err
+	}
+	card, err := s.cards.CardByID(ctx, comment.CardID)
+	if err != nil {
+		return domain.Comment{}, err
+	}
+	role, err := s.access.Writer(ctx, actor, card.BoardID)
+	if err != nil {
+		return domain.Comment{}, err
+	}
+	if comment.AuthorID != actor.UserID && !role.CanManage() {
+		return domain.Comment{}, domain.ErrForbidden
+	}
+
+	body = domain.NormalizeCommentBody(body)
+	if err := domain.ValidateCommentBody(body); err != nil {
+		return domain.Comment{}, err
+	}
+	comment.Body = body
+	comment.UpdatedAt = s.clock.Now()
+
+	var updated domain.Comment
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		updated, err = s.comments.UpdateComment(txCtx, comment)
+		if err != nil {
+			return err
+		}
+		updated.AuthorName = comment.AuthorName
+		updated.AuthorEmail = comment.AuthorEmail
+		return s.boards.BumpVersion(txCtx, card.BoardID, comment.UpdatedAt)
+	})
+	if err != nil {
+		return domain.Comment{}, err
+	}
+	s.publishAfterCommit(ctx, actor, card.BoardID, EventCommentUpdated, map[string]any{
+		"card_id":    card.ID.String(),
+		"comment_id": comment.ID.String(),
+	})
+	return updated, nil
+}
+
+// DeleteComment removes a comment. The author and board owners may delete.
+func (s *ContentService) DeleteComment(ctx context.Context, actor Identity, commentID uuid.UUID) error {
+	comment, err := s.comments.CommentByID(ctx, commentID)
+	if err != nil {
+		return err
+	}
+	card, err := s.cards.CardByID(ctx, comment.CardID)
+	if err != nil {
+		return err
+	}
+	role, err := s.access.Writer(ctx, actor, card.BoardID)
+	if err != nil {
+		return err
+	}
+	if comment.AuthorID != actor.UserID && !role.CanManage() {
+		return domain.ErrForbidden
+	}
+
+	now := s.clock.Now()
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if err := s.comments.DeleteComment(txCtx, comment.ID); err != nil {
+			return err
+		}
+		return s.boards.BumpVersion(txCtx, card.BoardID, now)
+	})
+	if err != nil {
+		return err
+	}
+	s.publishAfterCommit(ctx, actor, card.BoardID, EventCommentDeleted, map[string]any{
+		"card_id":    card.ID.String(),
+		"comment_id": comment.ID.String(),
 	})
 	return nil
 }
@@ -1208,6 +1377,24 @@ func dueBounds(due, tz string, now time.Time) (bool, bool, *time.Time, *time.Tim
 	}
 }
 
+// rollupSubtree fills descendant summaries for a card view. It returns the
+// summed estimate and count of every descendant.
+func rollupSubtree(view *CardView) (float64, int) {
+	var estimate float64
+	count := 0
+	for _, child := range view.Children {
+		childEstimate, childCount := rollupSubtree(child)
+		if child.Card.Estimate != nil {
+			estimate += *child.Card.Estimate
+		}
+		estimate += childEstimate
+		count += 1 + childCount
+	}
+	view.DescendantEstimate = estimate
+	view.DescendantCount = count
+	return estimate, count
+}
+
 func assembleSnapshot(
 	board domain.Board,
 	role domain.Role,
@@ -1215,6 +1402,7 @@ func assembleSnapshot(
 	columns []domain.Column,
 	cards []domain.Card,
 	checklist []domain.ChecklistItem,
+	commentCounts map[uuid.UUID]int,
 	tags []domain.Tag,
 	links []domain.CardTag,
 	count int,
@@ -1222,7 +1410,10 @@ func assembleSnapshot(
 ) BoardSnapshot {
 	views := make(map[uuid.UUID]*CardView, len(cards))
 	for i := range cards {
-		views[cards[i].ID] = &CardView{Card: cards[i]}
+		views[cards[i].ID] = &CardView{
+			Card:         cards[i],
+			CommentCount: commentCounts[cards[i].ID],
+		}
 	}
 
 	tagByID := make(map[uuid.UUID]domain.Tag, len(tags))
@@ -1266,6 +1457,9 @@ func assembleSnapshot(
 			}
 			return view.Children[i].Card.ID.String() < view.Children[j].Card.ID.String()
 		})
+	}
+	for _, view := range views {
+		rollupSubtree(view)
 	}
 
 	columnIndex := make(map[uuid.UUID]int, len(columns))

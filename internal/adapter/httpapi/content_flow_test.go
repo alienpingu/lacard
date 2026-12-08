@@ -35,24 +35,44 @@ type checklistResponse struct {
 	Position int64  `json:"position"`
 }
 
+type commentResponse struct {
+	ID          string    `json:"id"`
+	BoardID     string    `json:"board_id"`
+	CardID      string    `json:"card_id"`
+	AuthorID    string    `json:"author_id"`
+	AuthorName  string    `json:"author_name"`
+	AuthorEmail string    `json:"author_email"`
+	Body        string    `json:"body"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type commentListResponse struct {
+	Items []commentResponse `json:"items"`
+}
+
 type cardResponse struct {
-	ID              string              `json:"id"`
-	BoardID         string              `json:"board_id"`
-	ColumnID        *string             `json:"column_id"`
-	ParentID        *string             `json:"parent_id"`
-	Title           string              `json:"title"`
-	Description     string              `json:"description"`
-	Position        int64               `json:"position"`
-	StartAt         *time.Time          `json:"start_at"`
-	DueAt           *time.Time          `json:"due_at"`
-	Estimate        *float64            `json:"estimate"`
-	BlockedByCardID *string             `json:"blocked_by_card_id"`
-	Blocked         bool                `json:"blocked"`
-	Done            bool                `json:"done"`
-	AssigneeID      *string             `json:"assignee_id"`
-	Tags            []tagResponse       `json:"tags"`
-	Checklist       []checklistResponse `json:"checklist"`
-	Children        []cardResponse      `json:"children"`
+	ID                 string              `json:"id"`
+	BoardID            string              `json:"board_id"`
+	ColumnID           *string             `json:"column_id"`
+	ParentID           *string             `json:"parent_id"`
+	Title              string              `json:"title"`
+	Description        string              `json:"description"`
+	Position           int64               `json:"position"`
+	StartAt            *time.Time          `json:"start_at"`
+	DueAt              *time.Time          `json:"due_at"`
+	Estimate           *float64            `json:"estimate"`
+	DescendantEstimate float64             `json:"descendant_estimate"`
+	DescendantCount    int                 `json:"descendant_count"`
+	CommentCount       int                 `json:"comment_count"`
+	BlockedByCardID    *string             `json:"blocked_by_card_id"`
+	Blocked            bool                `json:"blocked"`
+	Done               bool                `json:"done"`
+	AssigneeID         *string             `json:"assignee_id"`
+	Tags               []tagResponse       `json:"tags"`
+	Checklist          []checklistResponse `json:"checklist"`
+	Comments           []commentResponse   `json:"comments"`
+	Children           []cardResponse      `json:"children"`
 }
 
 type cardListResponse struct {
@@ -147,6 +167,22 @@ func createChecklistItem(t *testing.T, client *http.Client, server *httptest.Ser
 	}, nil)
 	requireStatus(t, resp, http.StatusCreated)
 	return decode[checklistResponse](t, data)
+}
+
+func createComment(t *testing.T, client *http.Client, server *httptest.Server, cardID, body string) commentResponse {
+	t.Helper()
+	resp, data := doJSON(t, client, http.MethodPost, server.URL+"/api/v1/cards/"+cardID+"/comments", map[string]string{
+		"body": body,
+	}, nil)
+	requireStatus(t, resp, http.StatusCreated)
+	return decode[commentResponse](t, data)
+}
+
+func listComments(t *testing.T, client *http.Client, server *httptest.Server, cardID string) []commentResponse {
+	t.Helper()
+	resp, data := doJSON(t, client, http.MethodGet, server.URL+"/api/v1/cards/"+cardID+"/comments", nil, nil)
+	requireStatus(t, resp, http.StatusOK)
+	return decode[commentListResponse](t, data).Items
 }
 
 func getCard(t *testing.T, client *http.Client, server *httptest.Server, cardID string) cardResponse {
@@ -663,5 +699,119 @@ func TestCardPlanningFields(t *testing.T) {
 	afterDelete := getCard(t, alice, server, blocked3.ID)
 	if afterDelete.BlockedByCardID != nil || afterDelete.Blocked {
 		t.Fatalf("deleting the blocker did not clear the link: %+v", afterDelete)
+	}
+}
+
+func TestCommentsAndDescendantRollups(t *testing.T) {
+	server := newTestServer(t)
+	alice, _ := registerUser(t, server, "alice-comments@example.com", "Alice")
+	bob, _ := registerUser(t, server, "bob-comments@example.com", "Bob")
+	carol, _ := registerUser(t, server, "carol-comments@example.com", "Carol")
+
+	boardID := createBoard(t, alice, server, "Comments")
+	resp, _ := doJSON(t, alice, http.MethodPost, server.URL+"/api/v1/boards/"+boardID+"/members", map[string]string{
+		"email": "bob-comments@example.com",
+	}, nil)
+	requireStatus(t, resp, http.StatusCreated)
+
+	todo := createColumn(t, alice, server, boardID, "Todo")
+	parent := createCard(t, alice, server, boardID, map[string]any{
+		"column_id": todo.ID,
+		"title":     "Parent",
+		"estimate":  8,
+	})
+	childA := createCard(t, alice, server, boardID, map[string]any{
+		"parent_id": parent.ID,
+		"title":     "Child A",
+		"estimate":  4,
+	})
+	childB := createCard(t, alice, server, boardID, map[string]any{
+		"parent_id": parent.ID,
+		"title":     "Child B",
+		"estimate":  4,
+	})
+	createCard(t, alice, server, boardID, map[string]any{
+		"parent_id": childA.ID,
+		"title":     "Grandchild",
+		"estimate":  2,
+	})
+
+	first := createComment(t, alice, server, parent.ID, "First comment")
+	second := createComment(t, bob, server, parent.ID, "Bob's comment")
+
+	listed := listComments(t, alice, server, parent.ID)
+	if len(listed) != 2 || listed[0].ID != first.ID || listed[1].ID != second.ID {
+		t.Fatalf("unexpected comment order: %+v", listed)
+	}
+	if listed[1].AuthorName != "Bob" {
+		t.Fatalf("comment author = %q, want Bob", listed[1].AuthorName)
+	}
+
+	card := getCard(t, alice, server, parent.ID)
+	if card.CommentCount != 2 || len(card.Comments) != 2 {
+		t.Fatalf("card comments = %d/%d, want 2/2", card.CommentCount, len(card.Comments))
+	}
+	if card.DescendantEstimate != 10 || card.DescendantCount != 3 {
+		t.Fatalf("rollup = %v/%d, want 10/3", card.DescendantEstimate, card.DescendantCount)
+	}
+
+	snapshot := getSnapshot(t, alice, server, boardID)
+	todoView := findSnapshotColumn(snapshot, todo.ID)
+	if todoView == nil {
+		t.Fatal("snapshot is missing the todo column")
+	}
+	snapshotParent := findCard(todoView.Cards, parent.ID)
+	if snapshotParent == nil {
+		t.Fatal("snapshot is missing the parent card")
+	}
+	if snapshotParent.CommentCount != 2 || snapshotParent.DescendantEstimate != 10 ||
+		snapshotParent.DescendantCount != 3 {
+		t.Fatalf("snapshot parent = %+v", snapshotParent)
+	}
+	snapshotChildA := findCard(snapshotParent.Children, childA.ID)
+	if snapshotChildA == nil || snapshotChildA.DescendantEstimate != 2 ||
+		snapshotChildA.DescendantCount != 1 {
+		t.Fatalf("snapshot child A = %+v", snapshotChildA)
+	}
+	if snapshotChild := findCard(snapshotParent.Children, childB.ID); snapshotChild == nil {
+		t.Fatal("snapshot is missing child B")
+	}
+
+	// The author may edit their own comment.
+	resp, data := doJSON(t, bob, http.MethodPatch, server.URL+"/api/v1/comments/"+second.ID, map[string]string{
+		"body": "Edited by Bob",
+	}, nil)
+	requireStatus(t, resp, http.StatusOK)
+	if updated := decode[commentResponse](t, data); updated.Body != "Edited by Bob" {
+		t.Fatalf("comment body = %q, want the edited body", updated.Body)
+	}
+
+	// A different member cannot edit someone else's comment.
+	resp, _ = doJSON(t, bob, http.MethodPatch, server.URL+"/api/v1/comments/"+first.ID, map[string]string{
+		"body": "Hijacked",
+	}, nil)
+	requireStatus(t, resp, http.StatusForbidden)
+
+	// The board owner may moderate any comment.
+	resp, _ = doJSON(t, alice, http.MethodPatch, server.URL+"/api/v1/comments/"+second.ID, map[string]string{
+		"body": "Moderated by the owner",
+	}, nil)
+	requireStatus(t, resp, http.StatusOK)
+
+	// Non-members cannot read comments.
+	resp, _ = doJSON(t, carol, http.MethodGet, server.URL+"/api/v1/cards/"+parent.ID+"/comments", nil, nil)
+	requireStatus(t, resp, http.StatusForbidden)
+
+	// Deleting a card removes its comments.
+	createComment(t, alice, server, childB.ID, "Comment on a doomed card")
+	resp, _ = doJSON(t, alice, http.MethodDelete, server.URL+"/api/v1/cards/"+childB.ID, nil, nil)
+	requireStatus(t, resp, http.StatusNoContent)
+	resp, _ = doJSON(t, alice, http.MethodGet, server.URL+"/api/v1/cards/"+childB.ID+"/comments", nil, nil)
+	requireStatus(t, resp, http.StatusNotFound)
+
+	resp, _ = doJSON(t, alice, http.MethodDelete, server.URL+"/api/v1/comments/"+first.ID, nil, nil)
+	requireStatus(t, resp, http.StatusNoContent)
+	if comments := listComments(t, alice, server, parent.ID); len(comments) != 1 {
+		t.Fatalf("comments after delete = %+v, want one", comments)
 	}
 }

@@ -80,27 +80,43 @@ type ChecklistItem struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+type Comment struct {
+	ID          string    `json:"id"`
+	BoardID     string    `json:"board_id"`
+	CardID      string    `json:"card_id"`
+	AuthorID    string    `json:"author_id"`
+	AuthorName  string    `json:"author_name"`
+	AuthorEmail string    `json:"author_email"`
+	Body        string    `json:"body"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
 type Card struct {
-	ID              string          `json:"id"`
-	BoardID         string          `json:"board_id"`
-	ColumnID        *string         `json:"column_id"`
-	ParentID        *string         `json:"parent_id"`
-	Title           string          `json:"title"`
-	Description     string          `json:"description"`
-	Position        int64           `json:"position"`
-	StartAt         *time.Time      `json:"start_at"`
-	DueAt           *time.Time      `json:"due_at"`
-	Estimate        *float64        `json:"estimate"`
-	BlockedByCardID *string         `json:"blocked_by_card_id"`
-	Blocked         bool            `json:"blocked"`
-	Done            bool            `json:"done"`
-	AssigneeID      *string         `json:"assignee_id"`
-	CreatedBy       string          `json:"created_by"`
-	CreatedAt       time.Time       `json:"created_at"`
-	UpdatedAt       time.Time       `json:"updated_at"`
-	Tags            []Tag           `json:"tags"`
-	Checklist       []ChecklistItem `json:"checklist"`
-	Children        []Card          `json:"children"`
+	ID                 string          `json:"id"`
+	BoardID            string          `json:"board_id"`
+	ColumnID           *string         `json:"column_id"`
+	ParentID           *string         `json:"parent_id"`
+	Title              string          `json:"title"`
+	Description        string          `json:"description"`
+	Position           int64           `json:"position"`
+	StartAt            *time.Time      `json:"start_at"`
+	DueAt              *time.Time      `json:"due_at"`
+	Estimate           *float64        `json:"estimate"`
+	DescendantEstimate float64         `json:"descendant_estimate"`
+	DescendantCount    int             `json:"descendant_count"`
+	CommentCount       int             `json:"comment_count"`
+	BlockedByCardID    *string         `json:"blocked_by_card_id"`
+	Blocked            bool            `json:"blocked"`
+	Done               bool            `json:"done"`
+	AssigneeID         *string         `json:"assignee_id"`
+	CreatedBy          string          `json:"created_by"`
+	CreatedAt          time.Time       `json:"created_at"`
+	UpdatedAt          time.Time       `json:"updated_at"`
+	Tags               []Tag           `json:"tags"`
+	Checklist          []ChecklistItem `json:"checklist"`
+	Comments           []Comment       `json:"comments"`
+	Children           []Card          `json:"children"`
 }
 
 type ColumnView struct {
