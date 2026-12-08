@@ -154,6 +154,17 @@ export class BoardStore {
 		return this.members.find((member) => member.user_id === userId);
 	}
 
+	async addMember(email: string): Promise<Member> {
+		return this.mutate(async () =>
+			unwrap<Member>(
+				await api.POST('/v1/boards/{boardID}/members', {
+					params: { path: { boardID: this.boardId } },
+					body: { email }
+				})
+			)
+		);
+	}
+
 	async createColumn(title: string): Promise<Column> {
 		return this.mutate(async () =>
 			unwrap<Column>(

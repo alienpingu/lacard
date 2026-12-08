@@ -313,6 +313,21 @@ func TestAuthAndBoardFlow(t *testing.T) {
 	}, nil)
 	requireStatus(t, resp, http.StatusCreated)
 
+	// A new login must immediately list boards shared while Bob was away.
+	resp, _ = doJSON(t, bob, http.MethodPost, server.URL+"/api/v1/auth/logout", nil, nil)
+	requireStatus(t, resp, http.StatusNoContent)
+	resp, _ = doJSON(t, bob, http.MethodPost, server.URL+"/api/v1/auth/login", map[string]string{
+		"email":    bobEmail,
+		"password": testPassword,
+	}, nil)
+	requireStatus(t, resp, http.StatusOK)
+	resp, data = doJSON(t, bob, http.MethodGet, server.URL+"/api/v1/boards", nil, nil)
+	requireStatus(t, resp, http.StatusOK)
+	bobBoards := decode[boardListResponse](t, data)
+	if len(bobBoards.Items) != 1 || bobBoards.Items[0].ID != board.ID || bobBoards.Items[0].Role != "member" {
+		t.Fatalf("shared board missing after login: %+v", bobBoards.Items)
+	}
+
 	resp, data = doJSON(t, bob, http.MethodGet, server.URL+"/api/v1/boards/"+board.ID, nil, nil)
 	requireStatus(t, resp, http.StatusOK)
 	bobView := decode[boardResponse](t, data)

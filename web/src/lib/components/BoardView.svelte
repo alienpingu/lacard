@@ -13,6 +13,7 @@
 
 	import Avatar from './Avatar.svelte';
 	import BoardColumn from './BoardColumn.svelte';
+	import BoardShare from './BoardShare.svelte';
 	import Icon from './Icon.svelte';
 
 	const store = getContext<BoardStore>('board');
@@ -95,6 +96,7 @@
 					<span class="more-members">+{store.members.length - 6}</span>
 				{/if}
 			</div>
+			<BoardShare />
 			{#if store.presence.length > 0}
 				<div class="online" title="Online now">
 					{#each store.presence.slice(0, 5) as user (user.id)}
