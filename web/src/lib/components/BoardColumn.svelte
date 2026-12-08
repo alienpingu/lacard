@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { getContext, tick } from 'svelte';
-	import { dndzone, TRIGGERS, type DndEvent } from 'svelte-dnd-action';
+	import { getContext, tick, untrack } from 'svelte';
+	import { dndzone, SOURCES, TRIGGERS, type DndEvent } from 'svelte-dnd-action';
 
 	import type { Card, ColumnView } from '$lib/api/types';
 	import type { BoardStore } from '$lib/stores/board.svelte';
+	import { moveTargetFor, sameCardOrder } from '$lib/utils/dnd';
 
 	import CardTile from './CardTile.svelte';
 	import Icon from './Icon.svelte';
@@ -19,12 +20,12 @@
 			cardId: string,
 			columnId: string,
 			position: { before_id?: string; after_id?: string }
-		) => void;
+		) => Promise<void>;
 	} = $props();
 
 	const store = getContext<BoardStore>('board');
 
-	let items = $state<Card[]>([]);
+	let items = $state<Card[]>(untrack(() => column.cards ?? []));
 	let adding = $state(false);
 	let newTitle = $state('');
 	let newInput: HTMLTextAreaElement | undefined = $state();
@@ -32,8 +33,14 @@
 	let draftTitle = $state('');
 	let menuOpen = $state(false);
 
-	$effect(() => {
-		items = column.cards ?? [];
+	$effect.pre(() => {
+		// Filters disable drag-and-drop; do not leave the shared flag stuck if
+		// filters change while a drag is in progress.
+		if (!dragEnabled) store.dragging = false;
+
+		// Realtime reloads must not reset the list while the user is dragging,
+		// or while a cross-column move is still being saved and reloaded.
+		if (!store.dragging && !store.moving) items = column.cards ?? [];
 	});
 
 	async function startAdd(): Promise<void> {
@@ -90,30 +97,69 @@
 
 	function handleConsider(event: CustomEvent<DndEvent<Card>>): void {
 		items = event.detail.items;
+
+		const { trigger, id, source } = event.detail.info;
+		const containsMoved = items.some((card) => card.id === id);
+
+		if (trigger === TRIGGERS.DRAG_STARTED) {
+			store.dragging = true;
+			return;
+		}
+
+		if (!containsMoved) return;
+
+		store.dragging = true;
+
+		// Keyboard dragging finalizes after every arrow movement. Persist only
+		// when the user exits drag mode, not on each intermediate position.
+		if (source === SOURCES.KEYBOARD && trigger === TRIGGERS.DRAG_STOPPED) {
+			void persist(id);
+		}
 	}
 
 	function handleFinalize(event: CustomEvent<DndEvent<Card>>): void {
 		items = event.detail.items;
-		const trigger = event.detail.info.trigger;
+
+		const { trigger, id, source } = event.detail.info;
+		const containsMoved = items.some((card) => card.id === id);
+
+		if (trigger === TRIGGERS.DROPPED_OUTSIDE_OF_ANY) {
+			store.dragging = false;
+			return;
+		}
+
+		if (!containsMoved) {
+			// This is the source zone for a cross-column move. The destination
+			// owns persistence and clears the shared drag state when it is done.
+			return;
+		}
+
+		if (source === SOURCES.KEYBOARD) {
+			// The drag is still active; keep local items frozen until the
+			// DRAG_STOPPED consider event tells us the user is done.
+			return;
+		}
+
 		if (trigger !== TRIGGERS.DROPPED_INTO_ZONE && trigger !== TRIGGERS.DROPPED_INTO_ANOTHER) {
+			store.dragging = false;
 			return;
 		}
 
-		const movedId = event.detail.info.id;
-		if (!event.detail.items.some((card) => card.id === movedId)) {
-			// This is the source zone for a cross-column move.
+		void persist(id);
+	}
+
+	async function persist(movedId: string): Promise<void> {
+		const target = moveTargetFor(items, movedId);
+		if (!target || sameCardOrder(items, column.cards)) {
+			store.dragging = false;
 			return;
 		}
 
-		const index = event.detail.items.findIndex((card) => card.id === movedId);
-		const before = event.detail.items[index + 1];
-		const after = event.detail.items[index - 1];
-
-		onMoveCard(
-			movedId,
-			column.id,
-			before ? { before_id: before.id } : after ? { after_id: after.id } : {}
-		);
+		try {
+			await onMoveCard(movedId, column.id, target);
+		} finally {
+			store.dragging = false;
+		}
 	}
 </script>
 
@@ -166,14 +212,24 @@
 	{#if dragEnabled}
 		<section
 			class="cards"
-			use:dndzone={{ items, type: 'card', flipDurationMs: 140, dropTargetStyle: {} }}
+			class:empty={items.length === 0}
+			use:dndzone={{
+				items,
+				type: 'card',
+				flipDurationMs: 140,
+				dropTargetStyle: {},
+				dropTargetClasses: ['dnd-drop-target'],
+				delayTouchStart: true,
+				centreDraggedOnCursor: true,
+				dragDisabled: store.moving
+			}}
 			onconsider={handleConsider}
 			onfinalize={handleFinalize}
 		>
 			{@render cardList()}
 		</section>
 	{:else}
-		<section class="cards">{@render cardList()}</section>
+		<section class="cards" class:empty={items.length === 0}>{@render cardList()}</section>
 	{/if}
 
 	{#if adding}
@@ -334,9 +390,29 @@
 		display: flex;
 		flex-direction: column;
 		gap: 7px;
-		min-height: 18px;
+		min-height: 48px;
 		overflow-y: auto;
 		padding: 1px;
+		border-radius: 8px;
+		transition:
+			background 120ms ease,
+			outline-color 120ms ease;
+	}
+
+	.cards:global(.dnd-drop-target) {
+		outline: 2px dashed var(--border-focus-color);
+		outline-offset: -2px;
+		background: color-mix(in srgb, var(--element-active-color) 8%, transparent);
+	}
+
+	.cards.empty:global(.dnd-drop-target)::after {
+		content: 'Drop a card here';
+		display: grid;
+		place-items: center;
+		min-height: 46px;
+		color: var(--lacard-muted);
+		font-size: 0.75rem;
+		pointer-events: none;
 	}
 
 	.add-card {

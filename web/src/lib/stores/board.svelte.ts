@@ -28,6 +28,8 @@ export class BoardStore {
 	error = $state<string | null>(null);
 	filters = $state<BoardFilters>({ ...noFilters });
 	saving = $state(false);
+	moving = $state(false);
+	dragging = $state(false);
 	presence = $state<OnlineUser[]>([]);
 
 	private request = 0;
@@ -61,6 +63,8 @@ export class BoardStore {
 			this.filters = { ...noFilters };
 			this.presence = [];
 			this.highestEventVersion = 0;
+			this.dragging = false;
+			this.moving = false;
 		}
 		this.boardId = boardId;
 		this.snapshot = null;
@@ -141,6 +145,8 @@ export class BoardStore {
 		}
 		this.presence = [];
 		this.highestEventVersion = 0;
+		this.dragging = false;
+		this.moving = false;
 	}
 
 	member(userId?: string | null): Member | undefined {
@@ -227,14 +233,19 @@ export class BoardStore {
 	}
 
 	async moveCard(cardId: string, body: MoveCardBody): Promise<Card> {
-		return this.mutate(async () =>
-			unwrap<Card>(
-				await api.POST('/v1/cards/{cardID}/move', {
-					params: { path: { cardID: cardId } },
-					body
-				})
-			)
-		);
+		this.moving = true;
+		try {
+			return await this.mutate(async () =>
+				unwrap<Card>(
+					await api.POST('/v1/cards/{cardID}/move', {
+						params: { path: { cardID: cardId } },
+						body
+					})
+				)
+			);
+		} finally {
+			this.moving = false;
+		}
 	}
 
 	async deleteCard(cardId: string): Promise<void> {

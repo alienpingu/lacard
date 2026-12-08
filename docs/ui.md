@@ -39,9 +39,12 @@ layout checks `/auth/me` and redirects to `/login` when needed.
 
 - Columns are horizontally scrollable; cards are ordered by `position`.
 - Cards can be dragged between columns and reordered with `svelte-dnd-action`.
-  The library provides keyboard support and screen-reader instructions.
+  Pointer drops persist once; keyboard drags commit when drag mode ends. Touch
+  drags use a short start delay so scrolling a column still works. The library
+  provides screen-reader instructions.
 - Dragging is disabled while filters are active, because reordering a filtered
   list would be ambiguous. A hint explains this.
+- Empty columns expose a larger drop target with a visual hint while dragging.
 - Filters: text search, “My cards”, tag, and due (`all`, `overdue`, `today`,
   `week`). Filtering happens client-side against the snapshot.
 - Column actions: rename and delete (delete requires an empty column).
