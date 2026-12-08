@@ -1,0 +1,20 @@
+.git
+.github
+.vscode
+.env
+.env.*
+!.env.example
+README.md
+LICENSE
+docs
+
+# Go tests are not needed to build the image.
+**/*_test.go
+
+# Frontend build artifacts and dependencies.
+web/node_modules
+web/.svelte-kit
+web/build
+
+# Local tooling.
+.DS_Store

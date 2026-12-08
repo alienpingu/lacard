@@ -1,0 +1,96 @@
+name: lacard
+
+x-api-build: &api-build
+  context: .
+  dockerfile: docker/api.Dockerfile
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: lacard
+      POSTGRES_USER: lacard
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lacard}
+    volumes:
+      # PostgreSQL 18+ uses a versioned PGDATA under /var/lib/postgresql.
+      - db-data:/var/lib/postgresql
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lacard -d lacard"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    build: *api-build
+    image: lacard-api:dev
+    command: ["migrate", "up"]
+    environment:
+      LACARD_DATABASE_URL: postgres://lacard:${POSTGRES_PASSWORD:-lacard}@db:5432/lacard?sslmode=disable
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [data]
+    restart: "no"
+
+  centrifugo:
+    image: centrifugo/centrifugo:v6.10.5
+    command: ["centrifugo", "--config=/centrifugo/config.json"]
+    volumes:
+      - ./deploy/centrifugo/config.json:/centrifugo/config.json:ro
+    environment:
+      CENTRIFUGO_HTTP_API_KEY: ${CENTRIFUGO_HTTP_API_KEY:-dev-api-key}
+      CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY: ${CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY:-dev-token-secret}
+      CENTRIFUGO_CLIENT_SUBSCRIPTION_TOKEN_HMAC_SECRET_KEY: ${CENTRIFUGO_CLIENT_SUBSCRIPTION_TOKEN_HMAC_SECRET_KEY:-dev-subscription-secret}
+      CENTRIFUGO_CLIENT_ALLOWED_ORIGINS: ${CENTRIFUGO_CLIENT_ALLOWED_ORIGINS:-http://localhost:5173 http://localhost:8080}
+    networks: [edge]
+    restart: unless-stopped
+
+  api:
+    build: *api-build
+    image: lacard-api:dev
+    environment:
+      LACARD_HTTP_ADDR: ":8080"
+      LACARD_PUBLIC_URL: ${LACARD_PUBLIC_URL:-http://localhost:8080}
+      LACARD_DATABASE_URL: postgres://lacard:${POSTGRES_PASSWORD:-lacard}@db:5432/lacard?sslmode=disable
+      LACARD_CENTRIFUGO_URL: http://centrifugo:8000
+      LACARD_CENTRIFUGO_API_KEY: ${CENTRIFUGO_HTTP_API_KEY:-dev-api-key}
+      LACARD_CENTRIFUGO_TOKEN_HMAC_SECRET: ${CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY:-dev-token-secret}
+      LACARD_CENTRIFUGO_SUBSCRIPTION_HMAC_SECRET: ${CENTRIFUGO_CLIENT_SUBSCRIPTION_TOKEN_HMAC_SECRET_KEY:-dev-subscription-secret}
+      LACARD_COOKIE_SECURE: ${LACARD_COOKIE_SECURE:-false}
+      LACARD_LOG_FORMAT: json
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/lacard", "healthcheck", "--url", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    networks: [edge, data]
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+    image: lacard-web:dev
+    ports:
+      - "${LACARD_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [edge]
+    restart: unless-stopped
+
+volumes:
+  db-data:
+
+networks:
+  edge:
+  data:
+    internal: true

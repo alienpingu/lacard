@@ -1,0 +1,41 @@
+{
+  "http_api": {
+    "key": "dev-api-key"
+  },
+  "client": {
+    "token": {
+      "hmac_secret_key": "dev-token-secret",
+      "audience": "lacard"
+    },
+    "subscription_token": {
+      "enabled": true,
+      "hmac_secret_key": "dev-subscription-secret"
+    },
+    "allowed_origins": [
+      "http://localhost:5173",
+      "http://127.0.0.1:5173",
+      "http://localhost:8080",
+      "http://127.0.0.1:8080"
+    ]
+  },
+  "channel": {
+    "namespaces": [
+      {
+        "name": "board",
+        "presence": true,
+        "join_leave": true,
+        "force_push_join_leave": true,
+        "allow_presence_for_subscriber": true,
+        "allow_subscribe_for_client": false,
+        "allow_publish_for_client": false,
+        "channel_regex": "^[0-9a-fA-F-]{36}$"
+      },
+      {
+        "name": "user",
+        "allow_subscribe_for_client": false,
+        "allow_publish_for_client": false,
+        "channel_regex": "^[0-9a-fA-F-]{36}$"
+      }
+    ]
+  }
+}

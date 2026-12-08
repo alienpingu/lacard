@@ -1,0 +1,10 @@
+# Local development overrides: publish dependencies to the host so the Go API
+# and Vite dev server can run outside Docker.
+services:
+  db:
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  centrifugo:
+    ports:
+      - "127.0.0.1:8000:8000"

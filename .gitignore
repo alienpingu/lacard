@@ -1,0 +1,20 @@
+# Go
+/lacard
+/bin/
+*.test
+coverage.out
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Web
+web/node_modules/
+web/.svelte-kit/
+web/build/
+
+# Tooling
+.DS_Store
+*.log
+/cookies.txt
