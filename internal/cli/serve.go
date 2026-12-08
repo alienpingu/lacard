@@ -1,0 +1,165 @@
+package cli
+
+import (
+	"fmt"
+	"log/slog"
+	"net/url"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/spf13/cobra"
+
+	"github.com/alienpingu/lacard/internal/adapter/centrifugo"
+	"github.com/alienpingu/lacard/internal/adapter/httpapi"
+	"github.com/alienpingu/lacard/internal/adapter/postgres"
+	"github.com/alienpingu/lacard/internal/app"
+	"github.com/alienpingu/lacard/internal/platform/buildinfo"
+	"github.com/alienpingu/lacard/internal/platform/clock"
+	"github.com/alienpingu/lacard/internal/platform/config"
+	"github.com/alienpingu/lacard/internal/platform/httpserver"
+	"github.com/alienpingu/lacard/internal/platform/id"
+	"github.com/alienpingu/lacard/internal/platform/logging"
+	"github.com/alienpingu/lacard/internal/platform/password"
+	"github.com/alienpingu/lacard/internal/platform/token"
+)
+
+func newServeCmd() *cobra.Command {
+	var autoMigrate bool
+
+	cmd := &cobra.Command{
+		Use:   "serve",
+		Short: "Run the HTTP API server",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, err := config.Load()
+			if err != nil {
+				return err
+			}
+
+			log, err := logging.New(cfg.LogLevel, cfg.LogFormat)
+			if err != nil {
+				return err
+			}
+			slog.SetDefault(log)
+
+			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+
+			db, err := postgres.Open(ctx, cfg.DatabaseURL)
+			if err != nil {
+				return err
+			}
+			defer db.Close()
+
+			if autoMigrate || cfg.AutoMigrate {
+				log.Info("applying database migrations")
+				if err := postgres.Migrate(cfg.DatabaseURL, "up"); err != nil {
+					return fmt.Errorf("apply migrations: %w", err)
+				}
+			}
+
+			hasher, err := password.New(password.DefaultParams())
+			if err != nil {
+				return fmt.Errorf("configure password hasher: %w", err)
+			}
+
+			store := postgres.NewStore(db.Pool())
+
+			var publisher app.Publisher
+			if cfg.CentrifugoAPIKey != "" {
+				publisher = centrifugo.NewPublisher(cfg.CentrifugoURL, cfg.CentrifugoAPIKey, log)
+			} else {
+				log.Warn("realtime publishing disabled: Centrifugo API key is not configured")
+			}
+
+			var realtimeService *app.RealtimeService
+			if cfg.CentrifugoTokenHMACSecret != "" && cfg.CentrifugoSubscriptionSecret != "" {
+				realtimeService, err = app.NewRealtimeService(app.RealtimeServiceConfig{
+					Boards:             store,
+					Clock:              clock.System{},
+					ConnectionSecret:   cfg.CentrifugoTokenHMACSecret,
+					SubscriptionSecret: cfg.CentrifugoSubscriptionSecret,
+					Audience:           "lacard",
+				})
+				if err != nil {
+					return err
+				}
+			} else {
+				log.Warn("realtime tokens disabled: Centrifugo token secrets are not configured")
+			}
+
+			authService, err := app.NewAuthService(app.AuthServiceConfig{
+				Users:             store,
+				Sessions:          store,
+				Tokens:            store,
+				Tx:                store,
+				Hasher:            hasher,
+				TokensGen:         token.Generator{},
+				IDs:               id.Generator{},
+				Clock:             clock.System{},
+				SessionTTL:        cfg.SessionTTL,
+				TokenTTL:          cfg.TokenTTL,
+				AllowRegistration: cfg.AllowRegistration,
+			})
+			if err != nil {
+				return err
+			}
+
+			boardService, err := app.NewBoardService(app.BoardServiceConfig{
+				Boards:    store,
+				Users:     store,
+				Tx:        store,
+				IDs:       id.Generator{},
+				Clock:     clock.System{},
+				Publisher: publisher,
+			})
+			if err != nil {
+				return err
+			}
+
+			contentService, err := app.NewContentService(app.ContentServiceConfig{
+				Boards:     store,
+				Columns:    store,
+				Cards:      store,
+				Checklists: store,
+				Tags:       store,
+				CardTags:   store,
+				Tx:         store,
+				IDs:        id.Generator{},
+				Clock:      clock.System{},
+				Publisher:  publisher,
+			})
+			if err != nil {
+				return err
+			}
+
+			publicURL, err := url.Parse(cfg.PublicURL)
+			if err != nil {
+				return fmt.Errorf("parse public url: %w", err)
+			}
+
+			handler := httpapi.NewRouter(httpapi.Deps{
+				Logger:       log,
+				DB:           db,
+				Auth:         authService,
+				Boards:       boardService,
+				Content:      contentService,
+				Realtime:     realtimeService,
+				PublicURL:    publicURL,
+				CookieSecure: cfg.CookieSecure,
+			})
+			server := httpserver.New(cfg.HTTPAddr, handler, log, cfg.ShutdownTimeout)
+
+			log.Info("lacard starting",
+				"version", buildinfo.Version,
+				"commit", buildinfo.Commit,
+				"public_url", cfg.PublicURL,
+			)
+			return server.Run(ctx)
+		},
+	}
+
+	cmd.Flags().BoolVar(&autoMigrate, "auto-migrate", false, "apply pending database migrations before serving")
+
+	return cmd
+}
