@@ -1,0 +1,77 @@
+package domain
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+const MaxBoardNameLength = 100
+
+// Role is a board membership role.
+type Role string
+
+const (
+	RoleOwner  Role = "owner"
+	RoleMember Role = "member"
+)
+
+// Valid reports whether r is a known role.
+func (r Role) Valid() bool {
+	return r == RoleOwner || r == RoleMember
+}
+
+// CanManage reports whether the role may change the board or its members.
+func (r Role) CanManage() bool {
+	return r == RoleOwner
+}
+
+// Board is a collection of columns and cards.
+type Board struct {
+	ID        uuid.UUID
+	Name      string
+	Version   int64
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// Membership links a user to a board with a role.
+type Membership struct {
+	BoardID   uuid.UUID
+	UserID    uuid.UUID
+	Role      Role
+	CreatedAt time.Time
+}
+
+// BoardAccess is a board plus the requesting user's role.
+type BoardAccess struct {
+	Board Board
+	Role  Role
+}
+
+// Member is a board member enriched with user details.
+type Member struct {
+	UserID      uuid.UUID
+	Email       string
+	DisplayName string
+	Role        Role
+	JoinedAt    time.Time
+}
+
+// NormalizeBoardName trims surrounding whitespace.
+func NormalizeBoardName(name string) string {
+	return strings.TrimSpace(name)
+}
+
+// ValidateBoardName enforces a non-empty, reasonable-length board name.
+func ValidateBoardName(name string) error {
+	if strings.TrimSpace(name) == "" {
+		return Invalid("name", "is required")
+	}
+	if len(name) > MaxBoardNameLength {
+		return Invalid("name", fmt.Sprintf("must be at most %d characters", MaxBoardNameLength))
+	}
+	return nil
+}
