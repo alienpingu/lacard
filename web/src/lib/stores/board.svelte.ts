@@ -15,7 +15,8 @@ import type {
 	UpdateTagBody,
 	BoardEvent,
 	OnlineUser,
-	FacilitationState
+	FacilitationState,
+	LiveCursor
 } from '$lib/api/types';
 import { findCardInColumns, noFilters, type BoardFilters } from '$lib/utils/tree';
 
@@ -48,6 +49,7 @@ export class BoardStore {
 	dragging = $state(false);
 	presence = $state<OnlineUser[]>([]);
 	facilitation = $state<FacilitationState>(emptyFacilitation());
+	cursors = $state<Record<string, LiveCursor>>({});
 
 	private request = 0;
 	private syncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -80,6 +82,7 @@ export class BoardStore {
 			this.filters = { ...noFilters };
 			this.view = 'board';
 			this.presence = [];
+			this.cursors = {};
 			this.facilitation = emptyFacilitation(boardId);
 			this.highestEventVersion = 0;
 			this.dragging = false;
@@ -159,11 +162,32 @@ export class BoardStore {
 		await this.controlFacilitation('vote.cast', { card_id: cardId, count });
 	}
 
+	sendCursor(x: number, y: number): void {
+		void fetch(`/api/v1/boards/${this.boardId}/cursor`, {
+			method: 'POST',
+			credentials: 'include',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ x, y })
+		}).catch(() => {
+			// Cursor loss is invisible; no retry needed.
+		});
+	}
+
 	applyEvent(event: BoardEvent): void {
 		if (event.board_id !== this.boardId) return;
 		if (event.type === 'facilitation.updated') {
 			const state = (event.data as { state?: FacilitationState } | undefined)?.state;
-			if (state) this.facilitation = state;
+			if (state) {
+				this.facilitation = state;
+				if (state.private) this.cursors = {};
+			}
+			return;
+		}
+		if (event.type === 'cursor.moved') {
+			const cursor = event.data as unknown as LiveCursor | undefined;
+			if (!cursor || !cursor.user_id) return;
+			if (this.facilitation.private) return;
+			this.cursors = { ...this.cursors, [cursor.user_id]: { ...cursor, ts: Date.now() } };
 			return;
 		}
 		if (event.type === 'board.deleted') {
@@ -202,6 +226,7 @@ export class BoardStore {
 			this.syncTimer = null;
 		}
 		this.presence = [];
+		this.cursors = {};
 		this.highestEventVersion = 0;
 		this.dragging = false;
 		this.moving = false;

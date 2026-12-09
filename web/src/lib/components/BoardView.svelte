@@ -17,6 +17,7 @@
 	import BoardShare from './BoardShare.svelte';
 	import BoardStats from './BoardStats.svelte';
 	import BoardTable from './BoardTable.svelte';
+	import CursorLayer from './CursorLayer.svelte';
 	import FacilitationPanel from './FacilitationPanel.svelte';
 	import Icon from './Icon.svelte';
 	import ObcTabRow from './openbridge/ObcTabRow.svelte';
@@ -98,6 +99,7 @@
 </script>
 
 <div class="board-view" class:private-mode={store.facilitation.private}>
+	<CursorLayer {store} />
 	<header class="board-head">
 		<div class="title-block">
 			<p class="eyebrow">Board</p>

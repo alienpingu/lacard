@@ -78,3 +78,12 @@ export type FacilitationState = {
 	spotlight?: FacilitationSpotlight;
 	updated_at: string;
 };
+
+/** One ephemeral cursor from another board member. */
+export type LiveCursor = {
+	user_id: string;
+	display_name: string;
+	x: number;
+	y: number;
+	ts: number;
+};

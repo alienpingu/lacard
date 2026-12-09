@@ -132,6 +132,16 @@ func newServeCmd() *cobra.Command {
 				return err
 			}
 
+			cursorService, err := app.NewCursorService(app.CursorServiceConfig{
+				Boards:    store,
+				Clock:     clock.System{},
+				Publisher: publisher,
+				Privacy:   facilitationService,
+			})
+			if err != nil {
+				return err
+			}
+
 			contentService, err := app.NewContentService(app.ContentServiceConfig{
 				Boards:     store,
 				Columns:    store,
@@ -163,6 +173,7 @@ func newServeCmd() *cobra.Command {
 				Content:      contentService,
 				Realtime:     realtimeService,
 				Facilitation: facilitationService,
+				Cursors:      cursorService,
 				PublicURL:    publicURL,
 				CookieSecure: cfg.CookieSecure,
 			})

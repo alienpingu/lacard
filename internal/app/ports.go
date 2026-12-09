@@ -67,7 +67,10 @@ type FacilitationStore interface {
 	Delete(ctx context.Context, boardID uuid.UUID)
 }
 
-// CardFilter selects cards for search and list endpoints. The repository always
+// BoardPrivacy reports whether private mode is active for a board.
+type BoardPrivacy interface {
+	Private(ctx context.Context, boardID uuid.UUID) bool
+} // CardFilter selects cards for search and list endpoints. The repository always
 // scopes results to boards the user belongs to.
 type CardFilter struct {
 	BoardID    *uuid.UUID

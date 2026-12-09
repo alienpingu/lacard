@@ -33,6 +33,7 @@ type Deps struct {
 	Content      *app.ContentService
 	Realtime     *app.RealtimeService
 	Facilitation *app.FacilitationService
+	Cursors      *app.CursorService
 	PublicURL    *url.URL
 	CookieSecure bool
 }
@@ -105,6 +106,9 @@ func NewRouter(deps Deps) http.Handler {
 	}
 	if deps.Facilitation != nil {
 		registerFacilitationRoutes(api, deps)
+	}
+	if deps.Cursors != nil {
+		registerCursorRoutes(api, deps)
 	}
 
 	r.Mount("/api", apiRouter)
