@@ -49,6 +49,35 @@ Personal access tokens (PATs) are the credential for CLI and MCP clients.
 rate-limited and does not create a browser session. This is the endpoint a
 future `lacard auth login` command will call.
 
+## Social login
+
+Google and GitHub OAuth 2.0/OIDC sign-in is optional and configured by
+environment:
+
+| Variable | Meaning |
+| --- | --- |
+| `LACARD_OAUTH_GOOGLE_CLIENT_ID` / `_SECRET` | Enable Google when both are set |
+| `LACARD_OAUTH_GITHUB_CLIENT_ID` / `_SECRET` | Enable GitHub when both are set |
+| `LACARD_OAUTH_STATE_SECRET` | HMAC secret for the signed OAuth state |
+
+A provider with only one of its two credentials fails startup. Providers whose
+credentials are absent are disabled and hidden on the login page. The redirect
+URI is `<LACARD_PUBLIC_URL>/api/v1/auth/oauth/{provider}/callback`.
+
+The flow uses Authorization Code with PKCE, a signed state JWT (provider,
+verifier, redirect, 10-minute expiry), and requires a provider-verified email.
+An existing email/password account with the same verified email is linked
+instead of duplicated; otherwise an account is created only when
+`LACARD_ALLOW_REGISTRATION=true`. Linked identities live in `oauth_accounts`.
+
+Endpoints:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/v1/auth/oauth/providers` | Enabled provider names |
+| GET | `/v1/auth/oauth/{provider}/start` | Redirect to the provider |
+| GET | `/v1/auth/oauth/{provider}/callback` | Validate, link, set session, redirect |
+
 ## Rate limits
 
 In-memory fixed-window limits per client IP:

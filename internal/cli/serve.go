@@ -12,6 +12,7 @@ import (
 
 	"github.com/alienpingu/lacard/internal/adapter/centrifugo"
 	"github.com/alienpingu/lacard/internal/adapter/httpapi"
+	oauthadapter "github.com/alienpingu/lacard/internal/adapter/oauth"
 	"github.com/alienpingu/lacard/internal/adapter/postgres"
 	"github.com/alienpingu/lacard/internal/app"
 	"github.com/alienpingu/lacard/internal/platform/buildinfo"
@@ -88,6 +89,20 @@ func newServeCmd() *cobra.Command {
 				log.Warn("realtime tokens disabled: Centrifugo token secrets are not configured")
 			}
 
+			providers := make(map[string]app.OAuthProvider)
+			if cfg.OAuthGoogleClientID != "" {
+				providers["google"] = oauthadapter.NewGoogle(
+					cfg.OAuthGoogleClientID, cfg.OAuthGoogleClientSecret,
+					cfg.PublicURL+"/api/v1/auth/oauth/google/callback",
+				)
+			}
+			if cfg.OAuthGitHubClientID != "" {
+				providers["github"] = oauthadapter.NewGitHub(
+					cfg.OAuthGitHubClientID, cfg.OAuthGitHubClientSecret,
+					cfg.PublicURL+"/api/v1/auth/oauth/github/callback",
+				)
+			}
+
 			authService, err := app.NewAuthService(app.AuthServiceConfig{
 				Users:             store,
 				Sessions:          store,
@@ -103,6 +118,27 @@ func newServeCmd() *cobra.Command {
 			})
 			if err != nil {
 				return err
+			}
+
+			var oauthService *app.OAuthService
+			if len(providers) > 0 {
+				oauthService, err = app.NewOAuthService(app.OAuthServiceConfig{
+					Providers:         providers,
+					Accounts:          store,
+					Users:             store,
+					Sessions:          store,
+					Tx:                store,
+					Hasher:            hasher,
+					TokensGen:         token.Generator{},
+					IDs:               id.Generator{},
+					Clock:             clock.System{},
+					SessionTTL:        cfg.SessionTTL,
+					StateSecret:       cfg.OAuthStateSecret,
+					AllowRegistration: cfg.AllowRegistration,
+				})
+				if err != nil {
+					return err
+				}
 			}
 
 			boardService, err := app.NewBoardService(app.BoardServiceConfig{
@@ -146,6 +182,7 @@ func newServeCmd() *cobra.Command {
 				Boards:       boardService,
 				Content:      contentService,
 				Realtime:     realtimeService,
+				OAuth:        oauthService,
 				PublicURL:    publicURL,
 				CookieSecure: cfg.CookieSecure,
 			})

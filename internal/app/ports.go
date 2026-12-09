@@ -161,6 +161,12 @@ type TokenGenerator interface {
 	Hash(raw string) []byte
 }
 
+// OAuthAccountRepository stores external identities linked to local accounts.
+type OAuthAccountRepository interface {
+	OAuthAccountByProviderID(ctx context.Context, provider, providerUserID string) (domain.OAuthAccount, error)
+	CreateOAuthAccount(ctx context.Context, account domain.OAuthAccount) error
+}
+
 // Clock supplies the current time; tests can use a fixed implementation.
 type Clock interface {
 	Now() time.Time
