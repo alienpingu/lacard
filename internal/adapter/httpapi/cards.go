@@ -61,6 +61,15 @@ type updateCardInput struct {
 	}
 }
 
+type cloneCardInput struct {
+	CardID string `path:"cardID" format:"uuid"`
+	Body   struct {
+		TargetColumnID  *string `json:"target_column_id,omitempty" format:"uuid"`
+		TargetParentID  *string `json:"target_parent_id,omitempty" format:"uuid"`
+		IncludeChildren *bool   `json:"include_children,omitempty" doc:"Defaults to true"`
+	}
+}
+
 type moveCardInput struct {
 	CardID string `path:"cardID" format:"uuid"`
 	Body   struct {

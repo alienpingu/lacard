@@ -322,6 +322,23 @@ func (c *Client) MoveCard(ctx context.Context, cardID string, columnID, beforeID
 	return out, err
 }
 
+// CloneCard duplicates a card and optionally its subtree.
+func (c *Client) CloneCard(ctx context.Context, cardID string, targetColumnID, targetParentID *string, includeChildren *bool) (Card, error) {
+	body := map[string]any{}
+	if targetColumnID != nil {
+		body["target_column_id"] = *targetColumnID
+	}
+	if targetParentID != nil {
+		body["target_parent_id"] = *targetParentID
+	}
+	if includeChildren != nil {
+		body["include_children"] = *includeChildren
+	}
+	var out Card
+	err := c.request(ctx, http.MethodPost, "/api/v1/cards/"+url.PathEscape(cardID)+"/clone", nil, body, &out)
+	return out, err
+}
+
 // DeleteCard removes a card and its subtree.
 func (c *Client) DeleteCard(ctx context.Context, cardID string) error {
 	return c.request(ctx, http.MethodDelete, "/api/v1/cards/"+url.PathEscape(cardID), nil, nil, nil)

@@ -359,6 +359,26 @@ export class BoardStore {
 		}
 	}
 
+	async cloneCard(
+		cardId: string,
+		options: {
+			target_column_id?: string;
+			target_parent_id?: string;
+			include_children?: boolean;
+		} = {}
+	): Promise<Card> {
+		return this.mutate(async () => {
+			const response = await fetch(`/api/v1/cards/${cardId}/clone`, {
+				method: 'POST',
+				credentials: 'include',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(options)
+			});
+			if (!response.ok) throw new Error(`Clone failed (${response.status})`);
+			return (await response.json()) as Card;
+		});
+	}
+
 	async deleteCard(cardId: string): Promise<void> {
 		await this.mutate(async () => {
 			await unwrap(

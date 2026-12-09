@@ -39,6 +39,7 @@
 	let focused = false;
 	let lastVersion = 0;
 	let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+	let duplicating = $state(false);
 
 	const checklist = $derived(card?.checklist ?? []);
 	const children = $derived(card?.children ?? []);
@@ -382,6 +383,19 @@
 		}
 	}
 
+	async function duplicateCard(): Promise<void> {
+		if (!card || duplicating) return;
+		duplicating = true;
+		try {
+			const clone = await store.cloneCard(card.id);
+			await goto(`/b/${store.boardId}/c/${clone.id}`);
+		} catch {
+			// The store reports the error.
+		} finally {
+			duplicating = false;
+		}
+	}
+
 	async function removeCard(): Promise<void> {
 		if (!card) return;
 		if (!confirm(`Delete “${card.title}” and its sub-cards?`)) return;
@@ -714,9 +728,20 @@
 
 					<section class="side-section danger-zone">
 						<span class="label">Danger zone</span>
-						<button type="button" class="danger-button" onclick={removeCard}>
-							<Icon name="trash" size={15} /> Delete card
-						</button>
+						<div class="danger-actions">
+							<button
+								type="button"
+								class="copy-button"
+								disabled={duplicating}
+								onclick={duplicateCard}
+							>
+								<Icon name="copy" size={15} />
+								{duplicating ? 'Duplicating…' : 'Duplicate'}
+							</button>
+							<button type="button" class="danger-button" onclick={removeCard}>
+								<Icon name="trash" size={15} /> Delete card
+							</button>
+						</div>
 					</section>
 				</aside>
 			</div>
@@ -1127,6 +1152,28 @@
 
 	.danger-zone .label {
 		margin: 0;
+	}
+
+	.danger-actions {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+
+	.copy-button {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 7px 10px;
+		border: 1px solid var(--lacard-border);
+		border-radius: 7px;
+		background: transparent;
+		color: inherit;
+		font-size: 0.76rem;
+	}
+
+	.copy-button:hover {
+		background: var(--lacard-hover);
 	}
 
 	.danger-button {
