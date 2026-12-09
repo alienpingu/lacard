@@ -217,23 +217,50 @@ func newCardViewDTO(view *app.CardView) cardDTO {
 	return dto
 }
 
+type memberTagDTO struct {
+	ID        string    `json:"id"`
+	BoardID   string    `json:"board_id"`
+	Name      string    `json:"name"`
+	Color     string    `json:"color"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func newMemberTagDTO(tag domain.MemberTag) memberTagDTO {
+	return memberTagDTO{
+		ID:        tag.ID.String(),
+		BoardID:   tag.BoardID.String(),
+		Name:      tag.Name,
+		Color:     tag.Color,
+		CreatedAt: tag.CreatedAt.UTC(),
+	}
+}
+
+type memberTagAssignmentDTO struct {
+	TagID  string `json:"tag_id"`
+	UserID string `json:"user_id"`
+}
+
 type snapshotDTO struct {
-	Board     boardDTO        `json:"board"`
-	Members   []memberDTO     `json:"members"`
-	Columns   []columnViewDTO `json:"columns"`
-	Tags      []tagDTO        `json:"tags"`
-	CardCount int             `json:"card_count"`
-	Truncated bool            `json:"truncated"`
+	Board                boardDTO                 `json:"board"`
+	Members              []memberDTO              `json:"members"`
+	Columns              []columnViewDTO          `json:"columns"`
+	Tags                 []tagDTO                 `json:"tags"`
+	MemberTags           []memberTagDTO           `json:"member_tags"`
+	MemberTagAssignments []memberTagAssignmentDTO `json:"member_tag_assignments"`
+	CardCount            int                      `json:"card_count"`
+	Truncated            bool                     `json:"truncated"`
 }
 
 func newSnapshotDTO(snapshot app.BoardSnapshot) snapshotDTO {
 	dto := snapshotDTO{
-		Board:     newBoardDTO(snapshot.Board, snapshot.Role),
-		Members:   make([]memberDTO, 0, len(snapshot.Members)),
-		Columns:   make([]columnViewDTO, 0, len(snapshot.Columns)),
-		Tags:      make([]tagDTO, 0, len(snapshot.Tags)),
-		CardCount: snapshot.CardCount,
-		Truncated: snapshot.Truncated,
+		Board:                newBoardDTO(snapshot.Board, snapshot.Role),
+		Members:              make([]memberDTO, 0, len(snapshot.Members)),
+		Columns:              make([]columnViewDTO, 0, len(snapshot.Columns)),
+		Tags:                 make([]tagDTO, 0, len(snapshot.Tags)),
+		MemberTags:           make([]memberTagDTO, 0, len(snapshot.MemberTags)),
+		MemberTagAssignments: make([]memberTagAssignmentDTO, 0, len(snapshot.MemberTagAssignments)),
+		CardCount:            snapshot.CardCount,
+		Truncated:            snapshot.Truncated,
 	}
 	for _, member := range snapshot.Members {
 		dto.Members = append(dto.Members, newMemberDTO(member))
@@ -243,6 +270,15 @@ func newSnapshotDTO(snapshot app.BoardSnapshot) snapshotDTO {
 	}
 	for _, tag := range snapshot.Tags {
 		dto.Tags = append(dto.Tags, newTagDTO(tag))
+	}
+	for _, tag := range snapshot.MemberTags {
+		dto.MemberTags = append(dto.MemberTags, newMemberTagDTO(tag))
+	}
+	for _, assignment := range snapshot.MemberTagAssignments {
+		dto.MemberTagAssignments = append(dto.MemberTagAssignments, memberTagAssignmentDTO{
+			TagID:  assignment.TagID.String(),
+			UserID: assignment.UserID.String(),
+		})
 	}
 	return dto
 }

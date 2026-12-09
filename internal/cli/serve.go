@@ -107,14 +107,25 @@ func newServeCmd() *cobra.Command {
 				return err
 			}
 
+			notificationService, err := app.NewNotificationService(app.NotificationServiceConfig{
+				Notifications: store,
+				IDs:           id.Generator{},
+				Clock:         clock.System{},
+				Publisher:     publisher,
+			})
+			if err != nil {
+				return err
+			}
+
 			boardService, err := app.NewBoardService(app.BoardServiceConfig{
-				Boards:       store,
-				Users:        store,
-				Tx:           store,
-				IDs:          id.Generator{},
-				Clock:        clock.System{},
-				Publisher:    publisher,
-				Facilitation: facilitationStore,
+				Boards:        store,
+				Users:         store,
+				Tx:            store,
+				IDs:           id.Generator{},
+				Clock:         clock.System{},
+				Publisher:     publisher,
+				Facilitation:  facilitationStore,
+				Notifications: notificationService,
 			})
 			if err != nil {
 				return err
@@ -142,19 +153,46 @@ func newServeCmd() *cobra.Command {
 				return err
 			}
 
+			chatService, err := app.NewChatService(app.ChatServiceConfig{
+				Boards:    store,
+				Users:     store,
+				Chats:     store,
+				IDs:       id.Generator{},
+				Clock:     clock.System{},
+				Publisher: publisher,
+			})
+			if err != nil {
+				return err
+			}
+
+			memberTagService, err := app.NewMemberTagService(app.MemberTagServiceConfig{
+				Boards:    store,
+				Tags:      store,
+				Tx:        store,
+				IDs:       id.Generator{},
+				Clock:     clock.System{},
+				Publisher: publisher,
+			})
+			if err != nil {
+				return err
+			}
+
 			contentService, err := app.NewContentService(app.ContentServiceConfig{
-				Boards:     store,
-				Columns:    store,
-				Cards:      store,
-				Checklists: store,
-				Comments:   store,
-				Tags:       store,
-				CardTags:   store,
-				Tx:         store,
-				IDs:        id.Generator{},
-				Clock:      clock.System{},
-				Publisher:  publisher,
-				Gate:       facilitationService,
+				Boards:        store,
+				Columns:       store,
+				Cards:         store,
+				Checklists:    store,
+				Comments:      store,
+				Tags:          store,
+				CardTags:      store,
+				Tx:            store,
+				IDs:           id.Generator{},
+				Clock:         clock.System{},
+				Publisher:     publisher,
+				Gate:          facilitationService,
+				MemberTags:    store,
+				Mentions:      notificationService,
+				Notifications: notificationService,
 			})
 			if err != nil {
 				return err
@@ -166,16 +204,19 @@ func newServeCmd() *cobra.Command {
 			}
 
 			handler := httpapi.NewRouter(httpapi.Deps{
-				Logger:       log,
-				DB:           db,
-				Auth:         authService,
-				Boards:       boardService,
-				Content:      contentService,
-				Realtime:     realtimeService,
-				Facilitation: facilitationService,
-				Cursors:      cursorService,
-				PublicURL:    publicURL,
-				CookieSecure: cfg.CookieSecure,
+				Logger:        log,
+				DB:            db,
+				Auth:          authService,
+				Boards:        boardService,
+				Content:       contentService,
+				Realtime:      realtimeService,
+				Facilitation:  facilitationService,
+				Cursors:       cursorService,
+				Chat:          chatService,
+				MemberTags:    memberTagService,
+				Notifications: notificationService,
+				PublicURL:     publicURL,
+				CookieSecure:  cfg.CookieSecure,
 			})
 			server := httpserver.New(cfg.HTTPAddr, handler, log, cfg.ShutdownTimeout)
 

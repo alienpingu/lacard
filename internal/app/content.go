@@ -28,23 +28,33 @@ type ContentServiceConfig struct {
 	Publisher  Publisher
 	// Gate enforces owner-controlled editing locks. Nil means no lock.
 	Gate BoardGate
+
+	// MemberTags is optional; when set, snapshots include member labels.
+	MemberTags MemberTagRepository
+	// Mentions receives @mention events; nil uses a no-op notifier.
+	Mentions MentionNotifier
+	// Notifications receives assignment, comment, due, and blocking events.
+	Notifications CardNotifications
 }
 
 // ContentService implements columns, cards, checklists, tags, and snapshots.
 type ContentService struct {
-	boards     BoardRepository
-	columns    ColumnRepository
-	cards      CardRepository
-	checklists ChecklistRepository
-	comments   CommentRepository
-	tags       TagRepository
-	cardTags   CardTagRepository
-	tx         TxManager
-	ids        IDGenerator
-	clock      Clock
-	access     Access
-	publisher  Publisher
-	gate       BoardGate
+	boards        BoardRepository
+	columns       ColumnRepository
+	cards         CardRepository
+	checklists    ChecklistRepository
+	comments      CommentRepository
+	tags          TagRepository
+	cardTags      CardTagRepository
+	tx            TxManager
+	ids           IDGenerator
+	clock         Clock
+	access        Access
+	publisher     Publisher
+	gate          BoardGate
+	memberTags    MemberTagRepository
+	mentions      MentionNotifier
+	notifications CardNotifications
 }
 
 // NewContentService validates dependencies.
@@ -54,21 +64,28 @@ func NewContentService(cfg ContentServiceConfig) (*ContentService, error) {
 		cfg.IDs == nil || cfg.Clock == nil {
 		return nil, fmt.Errorf("content service: all dependencies are required")
 	}
-	return &ContentService{
-		boards:     cfg.Boards,
-		columns:    cfg.Columns,
-		cards:      cfg.Cards,
-		checklists: cfg.Checklists,
-		comments:   cfg.Comments,
-		tags:       cfg.Tags,
-		cardTags:   cfg.CardTags,
-		tx:         cfg.Tx,
-		ids:        cfg.IDs,
-		clock:      cfg.Clock,
-		access:     NewAccess(cfg.Boards),
-		publisher:  cfg.Publisher,
-		gate:       cfg.Gate,
-	}, nil
+	service := &ContentService{
+		boards:        cfg.Boards,
+		columns:       cfg.Columns,
+		cards:         cfg.Cards,
+		checklists:    cfg.Checklists,
+		comments:      cfg.Comments,
+		tags:          cfg.Tags,
+		cardTags:      cfg.CardTags,
+		tx:            cfg.Tx,
+		ids:           cfg.IDs,
+		clock:         cfg.Clock,
+		access:        NewAccess(cfg.Boards),
+		publisher:     cfg.Publisher,
+		gate:          cfg.Gate,
+		memberTags:    cfg.MemberTags,
+		mentions:      cfg.Mentions,
+		notifications: cfg.Notifications,
+	}
+	if service.mentions == nil {
+		service.mentions = NoopMentionNotifier{}
+	}
+	return service, nil
 }
 
 // writer authorizes a mutation and rejects member writes while the owner has
@@ -170,13 +187,47 @@ type ColumnView struct {
 
 // BoardSnapshot is the complete board payload used by the UI, CLI, and MCP.
 type BoardSnapshot struct {
-	Board     domain.Board
-	Role      domain.Role
-	Members   []domain.Member
-	Columns   []ColumnView
-	Tags      []domain.Tag
-	CardCount int
-	Truncated bool
+	Board                domain.Board
+	Role                 domain.Role
+	Members              []domain.Member
+	Columns              []ColumnView
+	Tags                 []domain.Tag
+	MemberTags           []domain.MemberTag
+	MemberTagAssignments []domain.MemberTagAssignment
+	CardCount            int
+	Truncated            bool
+}
+
+func (s *ContentService) notifyDue(ctx context.Context, actor Identity, card domain.Card, now time.Time) {
+	if s.notifications == nil || card.DueAt == nil || card.Done || card.AssigneeID == nil {
+		return
+	}
+	due := card.DueAt.UTC()
+	day := now.UTC()
+	overdue := due.Before(day)
+	sameDay := due.Year() == day.Year() && due.YearDay() == day.YearDay()
+	if overdue || sameDay {
+		s.notifications.NotifyDue(ctx, actor, card.BoardID, card.ID, *card.AssigneeID, card.Title, overdue)
+	}
+}
+
+func (s *ContentService) validateMentions(ctx context.Context, boardID uuid.UUID, text string) error {
+	for _, userID := range domain.ExtractMentions(text) {
+		if _, err := s.boards.Role(ctx, boardID, userID); err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return domain.Invalid("mentions", "must reference board members")
+			}
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *ContentService) notifyMentions(ctx context.Context, actor Identity, boardID, cardID uuid.UUID, source, text string, userIDs []uuid.UUID) {
+	if len(userIDs) == 0 {
+		return
+	}
+	_ = s.mentions.NotifyMentions(ctx, actor, boardID, cardID, source, userIDs)
 }
 
 // CreateColumn appends a column to a board.
@@ -365,6 +416,9 @@ func (s *ContentService) CreateCard(ctx context.Context, actor Identity, boardID
 	if err := domain.ValidateCardDescription(cmd.Description); err != nil {
 		return CardView{}, err
 	}
+	if err := s.validateMentions(ctx, boardID, cmd.Description); err != nil {
+		return CardView{}, err
+	}
 	if err := domain.ValidateCardSchedule(cmd.StartAt, cmd.DueAt); err != nil {
 		return CardView{}, err
 	}
@@ -502,6 +556,8 @@ func (s *ContentService) CreateCard(ctx context.Context, actor Identity, boardID
 		data["parent_id"] = cmd.ParentID.String()
 	}
 	s.publishAfterCommit(ctx, actor, boardID, EventCardCreated, data)
+	s.notifyMentions(ctx, actor, boardID, card.ID, "card_description", cmd.Description, domain.ExtractMentions(cmd.Description))
+	s.notifyDue(ctx, actor, card, s.clock.Now())
 
 	return CardView{Card: card, Tags: selectedTags}, nil
 }
@@ -516,6 +572,10 @@ func (s *ContentService) UpdateCard(ctx context.Context, actor Identity, cardID 
 		return domain.Card{}, err
 	}
 
+	previousAssignee := card.AssigneeID
+	previousDue := card.DueAt
+	wasDone := card.Done
+
 	if cmd.Title != nil {
 		title := domain.NormalizeCardTitle(*cmd.Title)
 		if err := domain.ValidateCardTitle(title); err != nil {
@@ -525,6 +585,9 @@ func (s *ContentService) UpdateCard(ctx context.Context, actor Identity, cardID 
 	}
 	if cmd.Description != nil {
 		if err := domain.ValidateCardDescription(*cmd.Description); err != nil {
+			return domain.Card{}, err
+		}
+		if err := s.validateMentions(ctx, card.BoardID, *cmd.Description); err != nil {
 			return domain.Card{}, err
 		}
 		card.Description = *cmd.Description
@@ -625,6 +688,30 @@ func (s *ContentService) UpdateCard(ctx context.Context, actor Identity, cardID 
 	s.publishAfterCommit(ctx, actor, card.BoardID, EventCardUpdated, map[string]any{
 		"card_id": card.ID.String(),
 	})
+	if cmd.Description != nil {
+		s.notifyMentions(ctx, actor, card.BoardID, card.ID, "card_description", *cmd.Description, domain.ExtractMentions(*cmd.Description))
+	}
+	if s.notifications != nil {
+		if updated.AssigneeID != nil && (previousAssignee == nil || *previousAssignee != *updated.AssigneeID) {
+			s.notifications.NotifyAssigned(ctx, actor, card.BoardID, card.ID, *updated.AssigneeID, updated.Title)
+		}
+		if cmd.DueAt != nil && updated.DueAt != nil && !updated.Done && (previousDue == nil || !previousDue.Equal(*updated.DueAt)) {
+			s.notifyDue(ctx, actor, updated, s.clock.Now())
+		}
+		if updated.Done && !wasDone {
+			blocked, err := s.cards.CardsBlockedBy(ctx, card.ID)
+			if err == nil {
+				recipients := make([]uuid.UUID, 0, len(blocked)*2)
+				for _, blockedCard := range blocked {
+					if blockedCard.AssigneeID != nil {
+						recipients = append(recipients, *blockedCard.AssigneeID)
+					}
+					recipients = append(recipients, blockedCard.CreatedBy)
+				}
+				s.notifications.NotifyBlockingCompleted(ctx, actor, card.BoardID, card.ID, recipients, updated.Title)
+			}
+		}
+	}
 	return updated, nil
 }
 
@@ -901,8 +988,20 @@ func (s *ContentService) Snapshot(ctx context.Context, actor Identity, boardID u
 	if err != nil {
 		return BoardSnapshot{}, err
 	}
+	var memberTags []domain.MemberTag
+	var memberTagAssignments []domain.MemberTagAssignment
+	if s.memberTags != nil {
+		memberTags, err = s.memberTags.MemberTagsByBoard(ctx, boardID)
+		if err != nil {
+			return BoardSnapshot{}, err
+		}
+		memberTagAssignments, err = s.memberTags.MemberTagAssignmentsByBoard(ctx, boardID)
+		if err != nil {
+			return BoardSnapshot{}, err
+		}
+	}
 
-	return assembleSnapshot(board, role, members, columns, cards, checklist, commentCounts, tags, links, count, maxCards), nil
+	return assembleSnapshot(board, role, members, columns, cards, checklist, commentCounts, tags, links, memberTags, memberTagAssignments, count, maxCards), nil
 }
 
 // ListChecklist returns a card's checklist.
@@ -1069,6 +1168,9 @@ func (s *ContentService) AddComment(ctx context.Context, actor Identity, cardID 
 	if err := domain.ValidateCommentBody(body); err != nil {
 		return domain.Comment{}, err
 	}
+	if err := s.validateMentions(ctx, card.BoardID, body); err != nil {
+		return domain.Comment{}, err
+	}
 
 	id, err := s.ids.New()
 	if err != nil {
@@ -1100,6 +1202,14 @@ func (s *ContentService) AddComment(ctx context.Context, actor Identity, cardID 
 		"card_id":    card.ID.String(),
 		"comment_id": comment.ID.String(),
 	})
+	s.notifyMentions(ctx, actor, card.BoardID, card.ID, "comment", body, domain.ExtractMentions(body))
+	if s.notifications != nil {
+		recipients := []uuid.UUID{card.CreatedBy}
+		if card.AssigneeID != nil {
+			recipients = append(recipients, *card.AssigneeID)
+		}
+		s.notifications.NotifyComment(ctx, actor, card.BoardID, card.ID, recipients, comment.ID, body)
+	}
 	return comment, nil
 }
 
@@ -1125,6 +1235,9 @@ func (s *ContentService) UpdateComment(ctx context.Context, actor Identity, comm
 	if err := domain.ValidateCommentBody(body); err != nil {
 		return domain.Comment{}, err
 	}
+	if err := s.validateMentions(ctx, card.BoardID, body); err != nil {
+		return domain.Comment{}, err
+	}
 	comment.Body = body
 	comment.UpdatedAt = s.clock.Now()
 
@@ -1145,6 +1258,7 @@ func (s *ContentService) UpdateComment(ctx context.Context, actor Identity, comm
 		"card_id":    card.ID.String(),
 		"comment_id": comment.ID.String(),
 	})
+	s.notifyMentions(ctx, actor, card.BoardID, card.ID, "comment", body, domain.ExtractMentions(body))
 	return updated, nil
 }
 
@@ -1428,6 +1542,8 @@ func assembleSnapshot(
 	commentCounts map[uuid.UUID]int,
 	tags []domain.Tag,
 	links []domain.CardTag,
+	memberTags []domain.MemberTag,
+	memberTagAssignments []domain.MemberTagAssignment,
 	count int,
 	limit int,
 ) BoardSnapshot {
@@ -1514,12 +1630,14 @@ func assembleSnapshot(
 	}
 
 	return BoardSnapshot{
-		Board:     board,
-		Role:      role,
-		Members:   members,
-		Columns:   columnViews,
-		Tags:      tags,
-		CardCount: count,
-		Truncated: count > limit,
+		Board:                board,
+		Role:                 role,
+		Members:              members,
+		Columns:              columnViews,
+		Tags:                 tags,
+		MemberTags:           memberTags,
+		MemberTagAssignments: memberTagAssignments,
+		CardCount:            count,
+		Truncated:            count > limit,
 	}
 }

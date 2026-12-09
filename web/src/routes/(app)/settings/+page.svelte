@@ -3,7 +3,12 @@
 	import { onMount } from 'svelte';
 
 	import { api, errorMessage, unwrap } from '$lib/api/client';
-	import type { Token, TokenCreateResponse, TokenListResponse } from '$lib/api/types';
+	import type {
+		NotificationPreference,
+		Token,
+		TokenCreateResponse,
+		TokenListResponse
+	} from '$lib/api/types';
 	import Icon from '$lib/components/Icon.svelte';
 	import Spinner from '$lib/components/Spinner.svelte';
 	import { cursorSettings } from '$lib/stores/cursorSettings.svelte';
@@ -21,6 +26,17 @@
 	let expires = $state('90');
 	let creating = $state(false);
 	let created = $state<string | null>(null);
+	let preferences = $state<NotificationPreference[]>([]);
+
+	const notificationLabels: Record<string, string> = {
+		assigned: 'Assigned to a card',
+		due_today: 'Card due today',
+		overdue: 'Card overdue',
+		comment: 'New comment on my card',
+		mention: 'Mentioned in a card or comment',
+		board_added: 'Added to a board',
+		blocking_completed: 'Blocking card completed'
+	};
 
 	const dateFormat = new Intl.DateTimeFormat(undefined, {
 		month: 'short',
@@ -31,7 +47,39 @@
 	onMount(() => {
 		cursorSettings.load();
 		void loadTokens();
+		void loadPreferences();
 	});
+
+	async function loadPreferences(): Promise<void> {
+		try {
+			const response = await fetch('/api/v1/notifications/preferences', {
+				credentials: 'include'
+			});
+			if (!response.ok) return;
+			const data = (await response.json()) as { items: NotificationPreference[] };
+			preferences = data.items ?? [];
+		} catch {
+			// Preferences are optional; defaults stay enabled.
+		}
+	}
+
+	async function togglePreference(kind: string, enabled: boolean): Promise<void> {
+		preferences = preferences.map((item) => (item.kind === kind ? { ...item, enabled } : item));
+		try {
+			const response = await fetch('/api/v1/notifications/preferences', {
+				method: 'PUT',
+				credentials: 'include',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ items: [{ kind, enabled }] })
+			});
+			if (response.ok) {
+				const data = (await response.json()) as { items: NotificationPreference[] };
+				preferences = data.items ?? preferences;
+			}
+		} catch {
+			toasts.push('Could not save notification preference', 'error');
+		}
+	}
 
 	async function loadTokens(): Promise<void> {
 		loading = true;
@@ -170,6 +218,25 @@
 				onchange={(event) => cursorSettings.setReceive(event.currentTarget.checked)}
 			/>
 		</label>
+	</section>
+
+	<section class="card">
+		<h2>Notifications</h2>
+		{#if preferences.length === 0}
+			<p class="help">Notification preferences are unavailable.</p>
+		{:else}
+			{#each preferences as preference (preference.kind)}
+				<label class="field row-field">
+					<span>{notificationLabels[preference.kind] ?? preference.kind}</span>
+					<input
+						type="checkbox"
+						checked={preference.enabled}
+						onchange={(event) =>
+							void togglePreference(preference.kind, event.currentTarget.checked)}
+					/>
+				</label>
+			{/each}
+		{/if}
 	</section>
 
 	<section class="card">

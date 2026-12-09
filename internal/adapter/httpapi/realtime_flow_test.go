@@ -20,14 +20,22 @@ type realtimeTokenResponse struct {
 
 // fakePublisher records events published by the service layer.
 type fakePublisher struct {
-	mu     sync.Mutex
-	events []app.BoardEvent
+	mu         sync.Mutex
+	events     []app.BoardEvent
+	userEvents []app.UserEvent
 }
 
 func (p *fakePublisher) PublishBoard(_ context.Context, event app.BoardEvent) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.events = append(p.events, event)
+	return nil
+}
+
+func (p *fakePublisher) PublishUser(_ context.Context, event app.UserEvent) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.userEvents = append(p.userEvents, event)
 	return nil
 }
 

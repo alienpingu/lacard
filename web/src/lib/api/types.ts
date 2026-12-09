@@ -4,7 +4,23 @@ type Schemas = components['schemas'];
 
 export type User = Schemas['UserDTO'];
 export type Board = Schemas['BoardDTO'];
-export type Snapshot = Schemas['SnapshotDTO'];
+export type MemberTag = {
+	id: string;
+	board_id: string;
+	name: string;
+	color: string;
+	created_at: string;
+};
+
+export type MemberTagAssignment = {
+	tag_id: string;
+	user_id: string;
+};
+
+export type Snapshot = Schemas['SnapshotDTO'] & {
+	member_tags?: MemberTag[];
+	member_tag_assignments?: MemberTagAssignment[];
+};
 export type Column = Schemas['ColumnDTO'];
 export type ColumnView = Schemas['ColumnViewDTO'];
 export type Card = Schemas['CardDTO'];
@@ -86,4 +102,63 @@ export type LiveCursor = {
 	x: number;
 	y: number;
 	ts: number;
+};
+
+/** One plain-text message in board chat or a direct conversation. */
+export type ChatMessage = {
+	id: string;
+	board_id?: string;
+	conversation_id?: string;
+	author_id: string;
+	author_name: string;
+	author_email: string;
+	body: string;
+	created_at: string;
+};
+
+export type ChatPage = {
+	messages: ChatMessage[];
+	has_more: boolean;
+	unread: number;
+};
+
+export type DMConversation = {
+	id: string;
+	peer_id: string;
+	peer_name: string;
+	peer_email: string;
+	unread: number;
+	updated_at: string;
+};
+
+/** Envelope published to user:<id>. */
+export type UserEvent = {
+	v: number;
+	type: string;
+	user_id: string;
+	actor_id: string;
+	at: string;
+	data?: Record<string, unknown>;
+};
+
+export type NotificationKind =
+	| 'assigned'
+	| 'due_today'
+	| 'overdue'
+	| 'comment'
+	| 'mention'
+	| 'board_added'
+	| 'blocking_completed';
+
+export type Notification = {
+	id: string;
+	kind: NotificationKind;
+	payload: Record<string, unknown>;
+	read_at?: string;
+	created_at: string;
+};
+
+export type NotificationPreference = {
+	kind: NotificationKind;
+	enabled: boolean;
 };

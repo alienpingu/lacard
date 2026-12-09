@@ -40,6 +40,10 @@ const (
 	// bump boards.version, so clients handle them before version gating.
 	EventFacilitationUpdated = "facilitation.updated"
 	EventCursorMoved         = "cursor.moved"
+
+	EventChatMessage         = "chat.message"
+	EventDMMessage           = "dm.message"
+	EventNotificationCreated = "notification.created"
 )
 
 // BoardEvent is the realtime envelope published to board:<id>.
@@ -53,8 +57,20 @@ type BoardEvent struct {
 	Data         map[string]any `json:"data,omitempty"`
 }
 
-// Publisher fans board events out to connected clients. Implementations must
-// be best-effort: a publish failure never fails the business write.
+// UserEvent is the realtime envelope published to user:<id>.
+type UserEvent struct {
+	V       int            `json:"v"`
+	Type    string         `json:"type"`
+	UserID  uuid.UUID      `json:"user_id"`
+	ActorID uuid.UUID      `json:"actor_id"`
+	At      time.Time      `json:"at"`
+	Data    map[string]any `json:"data,omitempty"`
+}
+
+// Publisher fans board and user events out to connected clients.
+// Implementations must be best-effort: a publish failure never fails the
+// business write.
 type Publisher interface {
 	PublishBoard(ctx context.Context, event BoardEvent) error
+	PublishUser(ctx context.Context, event UserEvent) error
 }

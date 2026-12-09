@@ -8,6 +8,8 @@
 
 	import Avatar from './Avatar.svelte';
 	import Icon from './Icon.svelte';
+	import MentionText from './MentionText.svelte';
+	import MentionTextarea from './MentionTextarea.svelte';
 
 	let {
 		card,
@@ -132,15 +134,19 @@
 								void saveEdit(comment);
 							}}
 						>
-							<textarea bind:value={draft} rows="3" maxlength="10000" aria-label="Edit comment"
-							></textarea>
+							<MentionTextarea
+								bind:value={draft}
+								rows={3}
+								maxlength={10000}
+								ariaLabel="Edit comment"
+							/>
 							<div class="edit-actions">
 								<button type="submit" class="small primary" disabled={submitting}>Save</button>
 								<button type="button" class="small" onclick={cancelEdit}>Cancel</button>
 							</div>
 						</form>
 					{:else}
-						<p class="body">{comment.body}</p>
+						<p class="body"><MentionText text={comment.body} /></p>
 					{/if}
 				</div>
 			</li>
@@ -152,12 +158,13 @@
 	{/if}
 
 	<form class="composer" onsubmit={addComment}>
-		<textarea
+		<MentionTextarea
 			bind:value={newBody}
-			rows="3"
-			maxlength="10000"
+			rows={3}
+			maxlength={10000}
 			placeholder="Write a comment…"
-			aria-label="New comment"></textarea>
+			ariaLabel="New comment"
+		/>
 		<div class="composer-actions">
 			<span class="hint">Plain text · {newBody.length}/10000</span>
 			<button type="submit" class="small primary" disabled={submitting || newBody.trim() === ''}>

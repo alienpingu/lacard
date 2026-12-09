@@ -16,7 +16,9 @@ import type {
 	BoardEvent,
 	OnlineUser,
 	FacilitationState,
-	LiveCursor
+	LiveCursor,
+	ChatMessage,
+	MemberTag
 } from '$lib/api/types';
 import { findCardInColumns, noFilters, type BoardFilters } from '$lib/utils/tree';
 
@@ -50,6 +52,7 @@ export class BoardStore {
 	presence = $state<OnlineUser[]>([]);
 	facilitation = $state<FacilitationState>(emptyFacilitation());
 	cursors = $state<Record<string, LiveCursor>>({});
+	lastChatMessage = $state<ChatMessage | null>(null);
 
 	private request = 0;
 	private syncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -74,6 +77,14 @@ export class BoardStore {
 
 	get tags(): Tag[] {
 		return this.snapshot?.tags ?? [];
+	}
+
+	get memberTags(): MemberTag[] {
+		return this.snapshot?.member_tags ?? [];
+	}
+
+	get memberTagAssignments() {
+		return this.snapshot?.member_tag_assignments ?? [];
 	}
 
 	async open(boardId: string): Promise<void> {
@@ -190,6 +201,11 @@ export class BoardStore {
 			this.cursors = { ...this.cursors, [cursor.user_id]: { ...cursor, ts: Date.now() } };
 			return;
 		}
+		if (event.type === 'chat.message') {
+			const message = (event.data as { message?: ChatMessage } | undefined)?.message;
+			if (message) this.lastChatMessage = message;
+			return;
+		}
 		if (event.type === 'board.deleted') {
 			this.snapshot = null;
 			this.error = 'This board was deleted.';
@@ -227,6 +243,7 @@ export class BoardStore {
 		}
 		this.presence = [];
 		this.cursors = {};
+		this.lastChatMessage = null;
 		this.highestEventVersion = 0;
 		this.dragging = false;
 		this.moving = false;
@@ -451,6 +468,42 @@ export class BoardStore {
 		await this.mutate(async () => {
 			await unwrap(await api.DELETE('/v1/tags/{tagID}', { params: { path: { tagID: tagId } } }));
 		});
+	}
+
+	async createMemberTag(name: string, color: string): Promise<void> {
+		await this.mutate(async () => {
+			await this.sendHttp(`/api/v1/boards/${this.boardId}/member-tags`, 'POST', { name, color });
+		});
+	}
+
+	async updateMemberTag(tagId: string, name: string, color: string): Promise<void> {
+		await this.mutate(async () => {
+			await this.sendHttp(`/api/v1/member-tags/${tagId}`, 'PATCH', { name, color });
+		});
+	}
+
+	async deleteMemberTag(tagId: string): Promise<void> {
+		await this.mutate(async () => {
+			await this.sendHttp(`/api/v1/member-tags/${tagId}`, 'DELETE');
+		});
+	}
+
+	async setMemberTags(userId: string, tagIds: string[]): Promise<void> {
+		await this.mutate(async () => {
+			await this.sendHttp(`/api/v1/boards/${this.boardId}/members/${userId}/member-tags`, 'PUT', {
+				tag_ids: tagIds
+			});
+		});
+	}
+
+	private async sendHttp(path: string, method: string, body?: unknown): Promise<void> {
+		const response = await fetch(path, {
+			method,
+			credentials: 'include',
+			headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+			body: body === undefined ? undefined : JSON.stringify(body)
+		});
+		if (!response.ok) throw new Error(`Request failed (${response.status})`);
 	}
 
 	private async mutate<T>(action: () => Promise<T>): Promise<T> {
