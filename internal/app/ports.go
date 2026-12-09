@@ -108,6 +108,7 @@ type CardRepository interface {
 	CardDepth(ctx context.Context, id uuid.UUID) (int, error)
 	CardDescendantSummary(ctx context.Context, id uuid.UUID) (estimate float64, count int, err error)
 	BlockingChainContains(ctx context.Context, startID, targetID uuid.UUID) (bool, error)
+	CardsBlockedBy(ctx context.Context, blockerID uuid.UUID) ([]domain.Card, error)
 }
 
 // ChecklistRepository stores checklist items.
@@ -185,6 +186,17 @@ type MemberTagRepository interface {
 	DeleteMemberTag(ctx context.Context, id uuid.UUID) error
 	MemberTagAssignmentsByBoard(ctx context.Context, boardID uuid.UUID) ([]domain.MemberTagAssignment, error)
 	ReplaceMemberTags(ctx context.Context, boardID, userID uuid.UUID, tagIDs []uuid.UUID) error
+}
+
+// NotificationRepository stores per-recipient in-app notifications.
+type NotificationRepository interface {
+	CreateNotification(ctx context.Context, notification domain.Notification) error
+	NotificationsByUser(ctx context.Context, userID uuid.UUID, limit, offset int) ([]domain.Notification, error)
+	UnreadNotificationCount(ctx context.Context, userID uuid.UUID) (int, error)
+	MarkNotificationRead(ctx context.Context, userID, id uuid.UUID, at time.Time) error
+	MarkAllNotificationsRead(ctx context.Context, userID uuid.UUID, at time.Time) error
+	NotificationPreferences(ctx context.Context, userID uuid.UUID) (map[string]bool, error)
+	SetNotificationPreference(ctx context.Context, userID uuid.UUID, kind string, enabled bool, at time.Time) error
 }
 
 // Clock supplies the current time; tests can use a fixed implementation.

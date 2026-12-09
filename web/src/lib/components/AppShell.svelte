@@ -12,6 +12,7 @@
 
 	import Avatar from './Avatar.svelte';
 	import Icon from './Icon.svelte';
+	import NotificationBell from './NotificationBell.svelte';
 
 	let { children }: { children: Snippet } = $props();
 
@@ -120,6 +121,8 @@
 		{/if}
 
 		<div class="spacer"></div>
+
+		<NotificationBell />
 
 		<a class="top-link" href="/messages">
 			<Icon name="comment" size={16} />

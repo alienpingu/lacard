@@ -101,3 +101,25 @@ export type UserEvent = {
 	at: string;
 	data?: Record<string, unknown>;
 };
+
+export type NotificationKind =
+	| 'assigned'
+	| 'due_today'
+	| 'overdue'
+	| 'comment'
+	| 'mention'
+	| 'board_added'
+	| 'blocking_completed';
+
+export type Notification = {
+	id: string;
+	kind: NotificationKind;
+	payload: Record<string, unknown>;
+	read_at?: string;
+	created_at: string;
+};
+
+export type NotificationPreference = {
+	kind: NotificationKind;
+	enabled: boolean;
+};

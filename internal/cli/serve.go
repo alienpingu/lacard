@@ -105,13 +105,24 @@ func newServeCmd() *cobra.Command {
 				return err
 			}
 
+			notificationService, err := app.NewNotificationService(app.NotificationServiceConfig{
+				Notifications: store,
+				IDs:           id.Generator{},
+				Clock:         clock.System{},
+				Publisher:     publisher,
+			})
+			if err != nil {
+				return err
+			}
+
 			boardService, err := app.NewBoardService(app.BoardServiceConfig{
-				Boards:    store,
-				Users:     store,
-				Tx:        store,
-				IDs:       id.Generator{},
-				Clock:     clock.System{},
-				Publisher: publisher,
+				Boards:        store,
+				Users:         store,
+				Tx:            store,
+				IDs:           id.Generator{},
+				Clock:         clock.System{},
+				Publisher:     publisher,
+				Notifications: notificationService,
 			})
 			if err != nil {
 				return err
@@ -142,18 +153,20 @@ func newServeCmd() *cobra.Command {
 			}
 
 			contentService, err := app.NewContentService(app.ContentServiceConfig{
-				Boards:     store,
-				Columns:    store,
-				Cards:      store,
-				Checklists: store,
-				Comments:   store,
-				Tags:       store,
-				CardTags:   store,
-				Tx:         store,
-				IDs:        id.Generator{},
-				Clock:      clock.System{},
-				Publisher:  publisher,
-				MemberTags: store,
+				Boards:        store,
+				Columns:       store,
+				Cards:         store,
+				Checklists:    store,
+				Comments:      store,
+				Tags:          store,
+				CardTags:      store,
+				Tx:            store,
+				IDs:           id.Generator{},
+				Clock:         clock.System{},
+				Publisher:     publisher,
+				MemberTags:    store,
+				Mentions:      notificationService,
+				Notifications: notificationService,
 			})
 			if err != nil {
 				return err
@@ -165,16 +178,17 @@ func newServeCmd() *cobra.Command {
 			}
 
 			handler := httpapi.NewRouter(httpapi.Deps{
-				Logger:       log,
-				DB:           db,
-				Auth:         authService,
-				Boards:       boardService,
-				Content:      contentService,
-				Realtime:     realtimeService,
-				Chat:         chatService,
-				MemberTags:   memberTagService,
-				PublicURL:    publicURL,
-				CookieSecure: cfg.CookieSecure,
+				Logger:        log,
+				DB:            db,
+				Auth:          authService,
+				Boards:        boardService,
+				Content:       contentService,
+				Realtime:      realtimeService,
+				Chat:          chatService,
+				MemberTags:    memberTagService,
+				Notifications: notificationService,
+				PublicURL:     publicURL,
+				CookieSecure:  cfg.CookieSecure,
 			})
 			server := httpserver.New(cfg.HTTPAddr, handler, log, cfg.ShutdownTimeout)
 

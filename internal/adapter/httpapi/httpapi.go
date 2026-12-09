@@ -26,16 +26,17 @@ type Pinger interface {
 
 // Deps contains the dependencies of the HTTP adapter.
 type Deps struct {
-	Logger       *slog.Logger
-	DB           Pinger
-	Auth         *app.AuthService
-	Boards       *app.BoardService
-	Content      *app.ContentService
-	Realtime     *app.RealtimeService
-	Chat         *app.ChatService
-	MemberTags   *app.MemberTagService
-	PublicURL    *url.URL
-	CookieSecure bool
+	Logger        *slog.Logger
+	DB            Pinger
+	Auth          *app.AuthService
+	Boards        *app.BoardService
+	Content       *app.ContentService
+	Realtime      *app.RealtimeService
+	Chat          *app.ChatService
+	MemberTags    *app.MemberTagService
+	Notifications *app.NotificationService
+	PublicURL     *url.URL
+	CookieSecure  bool
 }
 
 // NewRouter builds the complete HTTP handler. Application endpoints live under
@@ -109,6 +110,9 @@ func NewRouter(deps Deps) http.Handler {
 	}
 	if deps.MemberTags != nil {
 		registerMemberTagRoutes(api, deps)
+	}
+	if deps.Notifications != nil {
+		registerNotificationRoutes(api, deps)
 	}
 
 	r.Mount("/api", apiRouter)

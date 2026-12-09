@@ -38,6 +38,8 @@ const (
 
 	EventChatMessage = "chat.message"
 	EventDMMessage   = "dm.message"
+
+	EventNotificationCreated = "notification.created"
 )
 
 // BoardEvent is the realtime envelope published to board:<id>.

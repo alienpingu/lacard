@@ -18,17 +18,20 @@ type BoardServiceConfig struct {
 	IDs       IDGenerator
 	Clock     Clock
 	Publisher Publisher
+	// Notifications receives membership events; nil disables them.
+	Notifications BoardNotifications
 }
 
 // BoardService implements board lifecycle and membership.
 type BoardService struct {
-	boards    BoardRepository
-	users     UserRepository
-	tx        TxManager
-	ids       IDGenerator
-	clock     Clock
-	access    Access
-	publisher Publisher
+	boards        BoardRepository
+	users         UserRepository
+	tx            TxManager
+	ids           IDGenerator
+	clock         Clock
+	access        Access
+	publisher     Publisher
+	notifications BoardNotifications
 }
 
 // BoardView is a board, the caller's role, and its members.
@@ -44,13 +47,14 @@ func NewBoardService(cfg BoardServiceConfig) (*BoardService, error) {
 		return nil, fmt.Errorf("board service: all dependencies are required")
 	}
 	return &BoardService{
-		boards:    cfg.Boards,
-		users:     cfg.Users,
-		tx:        cfg.Tx,
-		ids:       cfg.IDs,
-		clock:     cfg.Clock,
-		access:    NewAccess(cfg.Boards),
-		publisher: cfg.Publisher,
+		boards:        cfg.Boards,
+		users:         cfg.Users,
+		tx:            cfg.Tx,
+		ids:           cfg.IDs,
+		clock:         cfg.Clock,
+		access:        NewAccess(cfg.Boards),
+		publisher:     cfg.Publisher,
+		notifications: cfg.Notifications,
 	}, nil
 }
 
@@ -229,6 +233,9 @@ func (s *BoardService) AddMember(ctx context.Context, actor Identity, boardID uu
 		s.publishBoardEvent(ctx, actor, board, EventBoardMembersUpdated, map[string]any{
 			"user_id": member.UserID.String(),
 		})
+		if s.notifications != nil {
+			s.notifications.NotifyBoardAdded(ctx, actor, boardID, member.UserID, board.Name)
+		}
 	}
 	return member, nil
 }
