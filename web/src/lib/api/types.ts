@@ -48,3 +48,33 @@ export type OnlineUser = {
 	id: string;
 	name: string;
 };
+
+/** Live facilitation state broadcast on the board channel. */
+export type FacilitationTimer = {
+	running: boolean;
+	duration_seconds: number;
+	ends_at?: string;
+	remaining_seconds?: number;
+};
+
+export type FacilitationVoting = {
+	active: boolean;
+	votes_per_member: number;
+	votes: Record<string, Record<string, number>>;
+	used?: Record<string, number>;
+};
+
+export type FacilitationSpotlight = {
+	card_id?: string;
+	column_id?: string;
+};
+
+export type FacilitationState = {
+	board_id: string;
+	timer: FacilitationTimer;
+	voting: FacilitationVoting;
+	locked: boolean;
+	private: boolean;
+	spotlight?: FacilitationSpotlight;
+	updated_at: string;
+};

@@ -35,6 +35,10 @@ const (
 	EventTagCreated = "tag.created"
 	EventTagUpdated = "tag.updated"
 	EventTagDeleted = "tag.deleted"
+
+	// Live-session events are ephemeral or board-session scoped. They never
+	// bump boards.version, so clients handle them before version gating.
+	EventFacilitationUpdated = "facilitation.updated"
 )
 
 // BoardEvent is the realtime envelope published to board:<id>.

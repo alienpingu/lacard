@@ -32,6 +32,7 @@ type Deps struct {
 	Boards       *app.BoardService
 	Content      *app.ContentService
 	Realtime     *app.RealtimeService
+	Facilitation *app.FacilitationService
 	PublicURL    *url.URL
 	CookieSecure bool
 }
@@ -101,6 +102,9 @@ func NewRouter(deps Deps) http.Handler {
 	}
 	if deps.Realtime != nil {
 		registerRealtimeRoutes(api, deps)
+	}
+	if deps.Facilitation != nil {
+		registerFacilitationRoutes(api, deps)
 	}
 
 	r.Mount("/api", apiRouter)
