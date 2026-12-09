@@ -54,7 +54,23 @@ type TxManager interface {
 	WithinTx(ctx context.Context, fn func(ctx context.Context) error) error
 }
 
-// CardFilter selects cards for search and list endpoints. The repository always
+// BoardGate reports whether the owner has locked board editing for members.
+type BoardGate interface {
+	Locked(ctx context.Context, boardID uuid.UUID) (bool, error)
+}
+
+// FacilitationStore persists the live facilitation state of a board session.
+// The state is intentionally ephemeral: losing it on restart is acceptable.
+type FacilitationStore interface {
+	Get(ctx context.Context, boardID uuid.UUID) (domain.FacilitationState, bool)
+	Set(ctx context.Context, state domain.FacilitationState)
+	Delete(ctx context.Context, boardID uuid.UUID)
+}
+
+// BoardPrivacy reports whether private mode is active for a board.
+type BoardPrivacy interface {
+	Private(ctx context.Context, boardID uuid.UUID) bool
+} // CardFilter selects cards for search and list endpoints. The repository always
 // scopes results to boards the user belongs to.
 type CardFilter struct {
 	BoardID    *uuid.UUID
@@ -108,6 +124,7 @@ type CardRepository interface {
 	CardDepth(ctx context.Context, id uuid.UUID) (int, error)
 	CardDescendantSummary(ctx context.Context, id uuid.UUID) (estimate float64, count int, err error)
 	BlockingChainContains(ctx context.Context, startID, targetID uuid.UUID) (bool, error)
+	CardsBlockedBy(ctx context.Context, blockerID uuid.UUID) ([]domain.Card, error)
 }
 
 // ChecklistRepository stores checklist items.
@@ -159,6 +176,49 @@ type TokenGenerator interface {
 	NewAPIToken() (raw string, hash []byte, prefix string, err error)
 	Kind(raw string) string
 	Hash(raw string) []byte
+}
+
+// ChatRepository stores board chat, direct conversations, and read cursors.
+type ChatRepository interface {
+	BoardMessages(ctx context.Context, boardID uuid.UUID, beforeID *uuid.UUID, limit int) ([]domain.ChatMessage, error)
+	CreateBoardMessage(ctx context.Context, message domain.ChatMessage) error
+	Conversation(ctx context.Context, id uuid.UUID) (domain.DMConversation, error)
+	ConversationBetween(ctx context.Context, userA, userB uuid.UUID) (domain.DMConversation, error)
+	CreateConversation(ctx context.Context, conversation domain.DMConversation) error
+	ConversationsForUser(ctx context.Context, userID uuid.UUID) ([]domain.DMConversation, error)
+	DMMessages(ctx context.Context, conversationID uuid.UUID, beforeID *uuid.UUID, limit int) ([]domain.ChatMessage, error)
+	CreateDMMessage(ctx context.Context, message domain.ChatMessage) error
+	MarkRead(ctx context.Context, userID uuid.UUID, kind string, conversationID uuid.UUID, at time.Time) error
+	LastRead(ctx context.Context, userID uuid.UUID, kind string, conversationID uuid.UUID) (time.Time, error)
+	CountUnread(ctx context.Context, userID uuid.UUID, kind string, conversationID uuid.UUID, since time.Time) (int, error)
+}
+
+// MemberTagRepository stores board-scoped member labels and assignments.
+type MemberTagRepository interface {
+	MemberTagsByBoard(ctx context.Context, boardID uuid.UUID) ([]domain.MemberTag, error)
+	MemberTagByID(ctx context.Context, id uuid.UUID) (domain.MemberTag, error)
+	CreateMemberTag(ctx context.Context, tag domain.MemberTag) error
+	UpdateMemberTag(ctx context.Context, id uuid.UUID, name, color string) (domain.MemberTag, error)
+	DeleteMemberTag(ctx context.Context, id uuid.UUID) error
+	MemberTagAssignmentsByBoard(ctx context.Context, boardID uuid.UUID) ([]domain.MemberTagAssignment, error)
+	ReplaceMemberTags(ctx context.Context, boardID, userID uuid.UUID, tagIDs []uuid.UUID) error
+}
+
+// NotificationRepository stores per-recipient in-app notifications.
+type NotificationRepository interface {
+	CreateNotification(ctx context.Context, notification domain.Notification) error
+	NotificationsByUser(ctx context.Context, userID uuid.UUID, limit, offset int) ([]domain.Notification, error)
+	UnreadNotificationCount(ctx context.Context, userID uuid.UUID) (int, error)
+	MarkNotificationRead(ctx context.Context, userID, id uuid.UUID, at time.Time) error
+	MarkAllNotificationsRead(ctx context.Context, userID uuid.UUID, at time.Time) error
+	NotificationPreferences(ctx context.Context, userID uuid.UUID) (map[string]bool, error)
+	SetNotificationPreference(ctx context.Context, userID uuid.UUID, kind string, enabled bool, at time.Time) error
+}
+
+// OAuthAccountRepository stores external identities linked to local accounts.
+type OAuthAccountRepository interface {
+	OAuthAccountByProviderID(ctx context.Context, provider, providerUserID string) (domain.OAuthAccount, error)
+	CreateOAuthAccount(ctx context.Context, account domain.OAuthAccount) error
 }
 
 // Clock supplies the current time; tests can use a fixed implementation.

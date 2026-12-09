@@ -361,3 +361,27 @@ func (s *Store) BlockingChainContains(ctx context.Context, startID, targetID uui
 	`, startID, targetID).Scan(&found)
 	return found, err
 }
+
+// CardsBlockedBy returns cards that point at blockerID as their blocker.
+func (s *Store) CardsBlockedBy(ctx context.Context, blockerID uuid.UUID) ([]domain.Card, error) {
+	rows, err := s.q(ctx).Query(ctx, `
+		SELECT `+cardColumns("cards")+`
+		FROM cards
+		WHERE blocked_by_card_id = $1
+		ORDER BY position, id
+	`, blockerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var cards []domain.Card
+	for rows.Next() {
+		card, err := scanCardRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		cards = append(cards, card)
+	}
+	return cards, rows.Err()
+}

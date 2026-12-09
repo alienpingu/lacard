@@ -12,6 +12,8 @@ import (
 
 	"github.com/alienpingu/lacard/internal/adapter/centrifugo"
 	"github.com/alienpingu/lacard/internal/adapter/httpapi"
+	"github.com/alienpingu/lacard/internal/adapter/memory"
+	oauthadapter "github.com/alienpingu/lacard/internal/adapter/oauth"
 	"github.com/alienpingu/lacard/internal/adapter/postgres"
 	"github.com/alienpingu/lacard/internal/app"
 	"github.com/alienpingu/lacard/internal/platform/buildinfo"
@@ -64,6 +66,7 @@ func newServeCmd() *cobra.Command {
 			}
 
 			store := postgres.NewStore(db.Pool())
+			facilitationStore := memory.NewFacilitationStore()
 
 			var publisher app.Publisher
 			if cfg.CentrifugoAPIKey != "" {
@@ -88,6 +91,20 @@ func newServeCmd() *cobra.Command {
 				log.Warn("realtime tokens disabled: Centrifugo token secrets are not configured")
 			}
 
+			providers := make(map[string]app.OAuthProvider)
+			if cfg.OAuthGoogleClientID != "" {
+				providers["google"] = oauthadapter.NewGoogle(
+					cfg.OAuthGoogleClientID, cfg.OAuthGoogleClientSecret,
+					cfg.PublicURL+"/api/v1/auth/oauth/google/callback",
+				)
+			}
+			if cfg.OAuthGitHubClientID != "" {
+				providers["github"] = oauthadapter.NewGitHub(
+					cfg.OAuthGitHubClientID, cfg.OAuthGitHubClientSecret,
+					cfg.PublicURL+"/api/v1/auth/oauth/github/callback",
+				)
+			}
+
 			authService, err := app.NewAuthService(app.AuthServiceConfig{
 				Users:             store,
 				Sessions:          store,
@@ -105,9 +122,88 @@ func newServeCmd() *cobra.Command {
 				return err
 			}
 
+			notificationService, err := app.NewNotificationService(app.NotificationServiceConfig{
+				Notifications: store,
+				IDs:           id.Generator{},
+				Clock:         clock.System{},
+				Publisher:     publisher,
+			})
+			if err != nil {
+				return err
+			}
+
+			var oauthService *app.OAuthService
+			if len(providers) > 0 {
+				oauthService, err = app.NewOAuthService(app.OAuthServiceConfig{
+					Providers:         providers,
+					Accounts:          store,
+					Users:             store,
+					Sessions:          store,
+					Tx:                store,
+					Hasher:            hasher,
+					TokensGen:         token.Generator{},
+					IDs:               id.Generator{},
+					Clock:             clock.System{},
+					SessionTTL:        cfg.SessionTTL,
+					StateSecret:       cfg.OAuthStateSecret,
+					AllowRegistration: cfg.AllowRegistration,
+				})
+				if err != nil {
+					return err
+				}
+			}
+
 			boardService, err := app.NewBoardService(app.BoardServiceConfig{
+				Boards:        store,
+				Users:         store,
+				Tx:            store,
+				IDs:           id.Generator{},
+				Clock:         clock.System{},
+				Publisher:     publisher,
+				Facilitation:  facilitationStore,
+				Notifications: notificationService,
+			})
+			if err != nil {
+				return err
+			}
+
+			facilitationService, err := app.NewFacilitationService(app.FacilitationServiceConfig{
+				Boards:    store,
+				Columns:   store,
+				Cards:     store,
+				Store:     facilitationStore,
+				Publisher: publisher,
+				Clock:     clock.System{},
+			})
+			if err != nil {
+				return err
+			}
+
+			cursorService, err := app.NewCursorService(app.CursorServiceConfig{
+				Boards:    store,
+				Clock:     clock.System{},
+				Publisher: publisher,
+				Privacy:   facilitationService,
+			})
+			if err != nil {
+				return err
+			}
+
+			chatService, err := app.NewChatService(app.ChatServiceConfig{
 				Boards:    store,
 				Users:     store,
+				Chats:     store,
+				IDs:       id.Generator{},
+				Clock:     clock.System{},
+				Publisher: publisher,
+			})
+			if err != nil {
+				return err
+			}
+
+			memberTagService, err := app.NewMemberTagService(app.MemberTagServiceConfig{
+				Boards:    store,
+				Tags:      store,
 				Tx:        store,
 				IDs:       id.Generator{},
 				Clock:     clock.System{},
@@ -118,17 +214,21 @@ func newServeCmd() *cobra.Command {
 			}
 
 			contentService, err := app.NewContentService(app.ContentServiceConfig{
-				Boards:     store,
-				Columns:    store,
-				Cards:      store,
-				Checklists: store,
-				Comments:   store,
-				Tags:       store,
-				CardTags:   store,
-				Tx:         store,
-				IDs:        id.Generator{},
-				Clock:      clock.System{},
-				Publisher:  publisher,
+				Boards:        store,
+				Columns:       store,
+				Cards:         store,
+				Checklists:    store,
+				Comments:      store,
+				Tags:          store,
+				CardTags:      store,
+				Tx:            store,
+				IDs:           id.Generator{},
+				Clock:         clock.System{},
+				Publisher:     publisher,
+				Gate:          facilitationService,
+				MemberTags:    store,
+				Mentions:      notificationService,
+				Notifications: notificationService,
 			})
 			if err != nil {
 				return err
@@ -140,14 +240,20 @@ func newServeCmd() *cobra.Command {
 			}
 
 			handler := httpapi.NewRouter(httpapi.Deps{
-				Logger:       log,
-				DB:           db,
-				Auth:         authService,
-				Boards:       boardService,
-				Content:      contentService,
-				Realtime:     realtimeService,
-				PublicURL:    publicURL,
-				CookieSecure: cfg.CookieSecure,
+				Logger:        log,
+				DB:            db,
+				Auth:          authService,
+				Boards:        boardService,
+				Content:       contentService,
+				Realtime:      realtimeService,
+				Facilitation:  facilitationService,
+				Cursors:       cursorService,
+				Chat:          chatService,
+				MemberTags:    memberTagService,
+				Notifications: notificationService,
+				OAuth:         oauthService,
+				PublicURL:     publicURL,
+				CookieSecure:  cfg.CookieSecure,
 			})
 			server := httpserver.New(cfg.HTTPAddr, handler, log, cfg.ShutdownTimeout)
 

@@ -51,6 +51,22 @@ func (p *Publisher) PublishBoard(ctx context.Context, event app.BoardEvent) erro
 	return nil
 }
 
+// PublishUser publishes an event to user:<id>.
+func (p *Publisher) PublishUser(ctx context.Context, event app.UserEvent) error {
+	channel := "user:" + event.UserID.String()
+	if err := p.publish(ctx, channel, event); err != nil {
+		if p.log != nil {
+			p.log.Warn("centrifugo publish failed",
+				"channel", channel,
+				"type", event.Type,
+				"error", err,
+			)
+		}
+		return err
+	}
+	return nil
+}
+
 func (p *Publisher) publish(ctx context.Context, channel string, data any) error {
 	payload, err := json.Marshal(map[string]any{
 		"method": "publish",

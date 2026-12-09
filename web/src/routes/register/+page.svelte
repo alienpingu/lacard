@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { errorMessage } from '$lib/api/client';
+	import OAuthButtons from '$lib/components/OAuthButtons.svelte';
 	import { session } from '$lib/stores/session.svelte';
 	import { onMount } from 'svelte';
 
@@ -112,6 +113,8 @@
 				{submitting ? 'Creating…' : 'Create account'}
 			</button>
 		</form>
+
+		<OAuthButtons />
 
 		<p class="switch">Already have an account? <a href="/login">Sign in</a></p>
 		<a class="back" href="/">← Back to home</a>

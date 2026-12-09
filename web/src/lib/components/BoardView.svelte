@@ -17,7 +17,11 @@
 	import BoardShare from './BoardShare.svelte';
 	import BoardStats from './BoardStats.svelte';
 	import BoardTable from './BoardTable.svelte';
+	import ChatPanel from './ChatPanel.svelte';
+	import CursorLayer from './CursorLayer.svelte';
+	import FacilitationPanel from './FacilitationPanel.svelte';
 	import Icon from './Icon.svelte';
+	import MemberLabels from './MemberLabels.svelte';
 	import ObcTabRow from './openbridge/ObcTabRow.svelte';
 
 	const store = getContext<BoardStore>('board');
@@ -41,10 +45,52 @@
 	];
 	const filters = $derived(store.filters);
 	const mine = $derived(filters.assignee !== '' && filters.assignee === session.user?.id);
-	const visibleColumns = $derived(filterColumns(store.columns, filters));
+	const baseColumns = $derived(filterColumns(store.columns, filters));
+	let memberTagFilter = $state('');
+	const taggedUsers = $derived(
+		new Set(
+			memberTagFilter
+				? store.memberTagAssignments
+						.filter((assignment) => assignment.tag_id === memberTagFilter)
+						.map((assignment) => assignment.user_id)
+				: []
+		)
+	);
+	const visibleColumns = $derived(
+		taggedUsers.size === 0
+			? baseColumns
+			: baseColumns.map((column) => ({
+					...column,
+					cards: (column.cards ?? []).filter(
+						(card) => card.assignee_id && taggedUsers.has(card.assignee_id)
+					)
+				}))
+	);
+
+	function memberTagsFor(userId: string) {
+		const ids = store.memberTagAssignments
+			.filter((assignment) => assignment.user_id === userId)
+			.map((assignment) => assignment.tag_id);
+		return store.memberTags.filter((tag) => ids.includes(tag.id));
+	}
+
 	const filtering = $derived(hasActiveFilters(filters));
 	const totalCards = $derived(countCards(store.columns));
 	const view = $derived(store.view);
+	const spotlight = $derived(store.facilitation.spotlight);
+
+	$effect(() => {
+		const target = spotlight;
+		if (!target) return;
+		const selector = target.card_id
+			? `[data-card-id="${target.card_id}"]`
+			: `[data-column-id="${target.column_id}"]`;
+		document.querySelector(selector)?.scrollIntoView({
+			behavior: 'smooth',
+			block: 'center',
+			inline: 'center'
+		});
+	});
 
 	async function startAddColumn(): Promise<void> {
 		addingColumn = true;
@@ -82,7 +128,8 @@
 	}
 </script>
 
-<div class="board-view">
+<div class="board-view" class:private-mode={store.facilitation.private}>
+	<CursorLayer {store} />
 	<header class="board-head">
 		<div class="title-block">
 			<p class="eyebrow">Board</p>
@@ -97,18 +144,24 @@
 		<div class="people">
 			<div class="members" aria-label="Board members">
 				{#each store.members.slice(0, 6) as member (member.user_id)}
-					<Avatar
-						name={member.display_name}
-						size={30}
-						title={`${member.display_name} · ${member.email}`}
-					/>
+					<span class="member-avatar">
+						<Avatar
+							name={member.display_name}
+							size={30}
+							title={`${member.display_name} · ${member.email}`}
+						/>
+						{#each memberTagsFor(member.user_id) as tag (tag.id)}
+							<span class="member-tag" style={`--tag:${tag.color}`} title={tag.name}></span>
+						{/each}
+					</span>
 				{/each}
 				{#if store.members.length > 6}
 					<span class="more-members">+{store.members.length - 6}</span>
 				{/if}
 			</div>
+			<MemberLabels {store} />
 			<BoardShare />
-			{#if store.presence.length > 0}
+			{#if store.presence.length > 0 && !store.facilitation.private}
 				<div class="online" title="Online now">
 					{#each store.presence.slice(0, 5) as user (user.id)}
 						<span class="online-person">
@@ -127,6 +180,13 @@
 			<Icon name="alert" size={16} />
 			<span>{store.error}</span>
 			<button type="button" onclick={() => store.load()}>Retry</button>
+		</div>
+	{/if}
+
+	{#if store.locked}
+		<div class="banner lock-banner" role="status">
+			<Icon name="lock" size={16} />
+			<span>The owner has locked editing. You can still browse the board.</span>
 		</div>
 	{/if}
 
@@ -171,6 +231,20 @@
 			{/each}
 		</div>
 
+		{#if store.memberTags.length > 0}
+			<select
+				value={memberTagFilter}
+				aria-label="Filter by member label"
+				class="tag-filter"
+				onchange={(event) => (memberTagFilter = event.currentTarget.value)}
+			>
+				<option value="">All member labels</option>
+				{#each store.memberTags as memberTag (memberTag.id)}
+					<option value={memberTag.id}>{memberTag.name}</option>
+				{/each}
+			</select>
+		{/if}
+
 		{#if store.tags.length > 0}
 			<select
 				value={filters.tag}
@@ -188,6 +262,11 @@
 		{#if filtering}
 			<button type="button" class="clear" onclick={clearFilters}>Clear filters</button>
 		{/if}
+
+		<div class="toolbar-end">
+			<ChatPanel {store} />
+			<FacilitationPanel {store} />
+		</div>
 	</div>
 
 	{#if filtering && view === 'board'}
@@ -230,12 +309,12 @@
 				{/if}
 			</div>
 		{:else}
-			<div class="board">
+			<div class="board" class:spotlighting={Boolean(spotlight)}>
 				{#each visibleColumns as column (column.id)}
-					<BoardColumn {column} dragEnabled={!filtering} onMoveCard={handleMove} />
+					<BoardColumn {column} dragEnabled={!filtering && !store.locked} onMoveCard={handleMove} />
 				{/each}
 
-				<div class="add-column">
+				<div class="add-column" hidden={store.locked}>
 					{#if addingColumn}
 						<form class="column-form" onsubmit={addColumn}>
 							<input
@@ -258,7 +337,7 @@
 								</button>
 							</div>
 						</form>
-					{:else}
+					{:else if !store.locked}
 						<button type="button" class="add-column-trigger" onclick={startAddColumn}>
 							<Icon name="plus" size={16} /> Add column
 						</button>
@@ -277,6 +356,7 @@
 
 <style>
 	.board-view {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
@@ -334,6 +414,22 @@
 		display: flex;
 		align-items: center;
 		gap: 0;
+	}
+
+	.member-avatar {
+		position: relative;
+		display: inline-flex;
+	}
+
+	.member-tag {
+		position: absolute;
+		right: -1px;
+		bottom: -1px;
+		width: 8px;
+		height: 8px;
+		border: 1px solid var(--container-backdrop-color);
+		border-radius: 50%;
+		background: var(--tag);
 	}
 
 	.online {
@@ -414,6 +510,15 @@
 		text-decoration: underline;
 	}
 
+	.lock-banner {
+		border-color: color-mix(in srgb, var(--element-active-color) 35%, transparent);
+		background: color-mix(in srgb, var(--element-active-color) 8%, transparent);
+	}
+
+	.toolbar-end {
+		margin-left: auto;
+	}
+
 	.view-tabs {
 		min-width: 0;
 		overflow-x: auto;
@@ -486,6 +591,10 @@
 		font-size: 0.76rem;
 	}
 
+	.toolbar-end {
+		margin-left: auto;
+	}
+
 	.clear {
 		border: 0;
 		background: transparent;
@@ -510,6 +619,14 @@
 		gap: 12px;
 		overflow-x: auto;
 		padding-bottom: 8px;
+	}
+
+	.board.spotlighting :global(.card:not(.spotlighted)) {
+		opacity: 0.4;
+	}
+
+	.board.spotlighting :global(.column.spotlighted) :global(.card) {
+		opacity: 1;
 	}
 
 	.add-column {

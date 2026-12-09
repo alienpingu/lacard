@@ -22,6 +22,7 @@ func newCardsCmd(opts *globalOptions) *cobra.Command {
 		newCardsUpdateCmd(opts),
 		newCardsMoveCmd(opts),
 		newCardsTagCmd(opts),
+		newCardsCloneCmd(opts),
 		newCardsDeleteCmd(opts),
 	)
 	return cmd
@@ -565,6 +566,39 @@ func newCardsTagCmd(opts *globalOptions) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&clear, "clear", false, "Remove all tags from the card")
+	return cmd
+}
+
+func newCardsCloneCmd(opts *globalOptions) *cobra.Command {
+	var column, parent string
+	var noChildren bool
+	cmd := &cobra.Command{
+		Use:   "clone <card>",
+		Short: "Duplicate a card and its sub-cards",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if column != "" && parent != "" {
+				return fmt.Errorf("use only one of --column or --parent")
+			}
+			client, err := opts.requireClient()
+			if err != nil {
+				return err
+			}
+			includeChildren := !noChildren
+			card, err := client.CloneCard(cmd.Context(), args[0], optional(column), optional(parent), &includeChildren)
+			if err != nil {
+				return err
+			}
+			if opts.json {
+				return jsonOutput(cmd, card)
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "Cloned card %s → %s (%s).\n", args[0], card.Title, card.ID)
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&column, "column", "", "Target column ID (default: same column)")
+	cmd.Flags().StringVar(&parent, "parent", "", "Target parent card ID")
+	cmd.Flags().BoolVar(&noChildren, "no-children", false, "Clone only the card, not its sub-cards")
 	return cmd
 }
 

@@ -6,6 +6,7 @@
 	import AppShell from '$lib/components/AppShell.svelte';
 	import Spinner from '$lib/components/Spinner.svelte';
 	import { startRealtime, stopRealtime } from '$lib/realtime/client';
+	import { startUserChannel, stopUserChannel } from '$lib/realtime/user';
 	import { boards } from '$lib/stores/boards.svelte';
 	import { session } from '$lib/stores/session.svelte';
 
@@ -21,10 +22,14 @@
 			}
 			await boards.load();
 			startRealtime();
+			if (session.user) startUserChannel(session.user.id);
 			booted = true;
 		})();
 
-		return () => stopRealtime();
+		return () => {
+			stopUserChannel();
+			stopRealtime();
+		};
 	});
 </script>
 

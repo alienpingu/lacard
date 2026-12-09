@@ -1,0 +1,127 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+
+	import type { BoardStore } from '$lib/stores/board.svelte';
+	import { cursorSettings } from '$lib/stores/cursorSettings.svelte';
+	import { session } from '$lib/stores/session.svelte';
+
+	let { store }: { store: BoardStore } = $props();
+
+	let layer: HTMLDivElement | undefined = $state();
+	let now = $state(Date.now());
+	let lastSent = 0;
+	let hidden = false;
+
+	const colors = ['#ff8b00', '#36b37e', '#6554c0', '#ff5630', '#00a3bf', '#c14fa1'];
+
+	const visible = $derived(
+		cursorSettings.receive && !store.facilitation.private
+			? Object.values(store.cursors).filter(
+					(cursor) =>
+						cursor.user_id !== session.user?.id &&
+						now - cursor.ts < 5000 &&
+						Number.isFinite(cursor.x) &&
+						Number.isFinite(cursor.y)
+				)
+			: []
+	);
+
+	function colorFor(id: string): string {
+		let hash = 0;
+		for (let i = 0; i < id.length; i += 1) hash = (hash * 31 + id.charCodeAt(i)) | 0;
+		return colors[Math.abs(hash) % colors.length];
+	}
+
+	function handlePointer(event: PointerEvent): void {
+		if (hidden || !cursorSettings.send || !layer) return;
+		const timestamp = Date.now();
+		if (timestamp - lastSent < 100) return;
+		const rect = layer.getBoundingClientRect();
+		if (rect.width === 0 || rect.height === 0) return;
+		const x = (event.clientX - rect.left) / rect.width;
+		const y = (event.clientY - rect.top) / rect.height;
+		if (x < 0 || x > 1 || y < 0 || y > 1) return;
+		lastSent = timestamp;
+		store.sendCursor(Number(x.toFixed(4)), Number(y.toFixed(4)));
+	}
+
+	function clearLocal(): void {
+		store.cursors = {};
+	}
+
+	onMount(() => {
+		cursorSettings.load();
+		const ticker = window.setInterval(() => (now = Date.now()), 1000);
+		function visibility(): void {
+			hidden = document.visibilityState === 'hidden';
+			if (hidden) clearLocal();
+		}
+		document.addEventListener('visibilitychange', visibility);
+		window.addEventListener('pointermove', handlePointer, { passive: true });
+		return () => {
+			window.clearInterval(ticker);
+			document.removeEventListener('visibilitychange', visibility);
+			window.removeEventListener('pointermove', handlePointer);
+			clearLocal();
+		};
+	});
+</script>
+
+<div class="cursor-layer" bind:this={layer} aria-hidden="true">
+	{#each visible as cursor (cursor.user_id)}
+		<div
+			class="cursor"
+			style={`left:${cursor.x * 100}%;top:${cursor.y * 100}%;--cursor-color:${colorFor(cursor.user_id)}`}
+		>
+			<svg viewBox="0 0 16 16" width="16" height="16">
+				<path
+					d="M1 1l5.2 13.2 2.1-5.9 5.9-2.1L1 1z"
+					fill="var(--cursor-color)"
+					stroke="white"
+					stroke-width="1"
+				/>
+			</svg>
+			<span class="label">{cursor.display_name || 'Someone'}</span>
+		</div>
+	{/each}
+</div>
+
+<style>
+	.cursor-layer {
+		position: absolute;
+		inset: 0;
+		z-index: 15;
+		pointer-events: none;
+		overflow: hidden;
+	}
+
+	.cursor {
+		position: absolute;
+		display: flex;
+		align-items: flex-start;
+		gap: 2px;
+		transform: translate(-2px, -2px);
+		transition:
+			left 90ms linear,
+			top 90ms linear;
+		will-change: left, top;
+	}
+
+	.label {
+		margin-top: 10px;
+		padding: 1px 6px;
+		border-radius: 5px;
+		background: var(--cursor-color);
+		color: #fff;
+		font-size: 0.64rem;
+		font-weight: 600;
+		white-space: nowrap;
+		box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.cursor {
+			transition: none;
+		}
+	}
+</style>
