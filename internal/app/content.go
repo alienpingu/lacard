@@ -26,6 +26,8 @@ type ContentServiceConfig struct {
 	IDs        IDGenerator
 	Clock      Clock
 	Publisher  Publisher
+	// Gate enforces owner-controlled editing locks. Nil means no lock.
+	Gate BoardGate
 }
 
 // ContentService implements columns, cards, checklists, tags, and snapshots.
@@ -42,6 +44,7 @@ type ContentService struct {
 	clock      Clock
 	access     Access
 	publisher  Publisher
+	gate       BoardGate
 }
 
 // NewContentService validates dependencies.
@@ -64,7 +67,27 @@ func NewContentService(cfg ContentServiceConfig) (*ContentService, error) {
 		clock:      cfg.Clock,
 		access:     NewAccess(cfg.Boards),
 		publisher:  cfg.Publisher,
+		gate:       cfg.Gate,
 	}, nil
+}
+
+// writer authorizes a mutation and rejects member writes while the owner has
+// locked the board. Owners can always edit.
+func (s *ContentService) writer(ctx context.Context, actor Identity, boardID uuid.UUID) (domain.Role, error) {
+	role, err := s.access.Writer(ctx, actor, boardID)
+	if err != nil {
+		return "", err
+	}
+	if s.gate != nil && !role.CanManage() {
+		locked, err := s.gate.Locked(ctx, boardID)
+		if err != nil {
+			return "", err
+		}
+		if locked {
+			return "", fmt.Errorf("%w: board editing is locked by the owner", domain.ErrForbidden)
+		}
+	}
+	return role, nil
 }
 
 func (s *ContentService) publishAfterCommit(ctx context.Context, actor Identity, boardID uuid.UUID, eventType string, data map[string]any) {
@@ -158,7 +181,7 @@ type BoardSnapshot struct {
 
 // CreateColumn appends a column to a board.
 func (s *ContentService) CreateColumn(ctx context.Context, actor Identity, boardID uuid.UUID, title string) (domain.Column, error) {
-	if _, err := s.access.Writer(ctx, actor, boardID); err != nil {
+	if _, err := s.writer(ctx, actor, boardID); err != nil {
 		return domain.Column{}, err
 	}
 
@@ -216,7 +239,7 @@ func (s *ContentService) RenameColumn(ctx context.Context, actor Identity, colum
 	if err != nil {
 		return domain.Column{}, err
 	}
-	if _, err := s.access.Writer(ctx, actor, column.BoardID); err != nil {
+	if _, err := s.writer(ctx, actor, column.BoardID); err != nil {
 		return domain.Column{}, err
 	}
 
@@ -249,7 +272,7 @@ func (s *ContentService) MoveColumn(ctx context.Context, actor Identity, columnI
 	if err != nil {
 		return domain.Column{}, err
 	}
-	if _, err := s.access.Writer(ctx, actor, column.BoardID); err != nil {
+	if _, err := s.writer(ctx, actor, column.BoardID); err != nil {
 		return domain.Column{}, err
 	}
 
@@ -299,7 +322,7 @@ func (s *ContentService) DeleteColumn(ctx context.Context, actor Identity, colum
 	if err != nil {
 		return err
 	}
-	if _, err := s.access.Writer(ctx, actor, column.BoardID); err != nil {
+	if _, err := s.writer(ctx, actor, column.BoardID); err != nil {
 		return err
 	}
 
@@ -331,7 +354,7 @@ func (s *ContentService) DeleteColumn(ctx context.Context, actor Identity, colum
 
 // CreateCard creates a top-level card or a sub-card.
 func (s *ContentService) CreateCard(ctx context.Context, actor Identity, boardID uuid.UUID, cmd CreateCardCommand) (CardView, error) {
-	if _, err := s.access.Writer(ctx, actor, boardID); err != nil {
+	if _, err := s.writer(ctx, actor, boardID); err != nil {
 		return CardView{}, err
 	}
 
@@ -489,7 +512,7 @@ func (s *ContentService) UpdateCard(ctx context.Context, actor Identity, cardID 
 	if err != nil {
 		return domain.Card{}, err
 	}
-	if _, err := s.access.Writer(ctx, actor, card.BoardID); err != nil {
+	if _, err := s.writer(ctx, actor, card.BoardID); err != nil {
 		return domain.Card{}, err
 	}
 
@@ -611,7 +634,7 @@ func (s *ContentService) MoveCard(ctx context.Context, actor Identity, cardID uu
 	if err != nil {
 		return domain.Card{}, err
 	}
-	if _, err := s.access.Writer(ctx, actor, card.BoardID); err != nil {
+	if _, err := s.writer(ctx, actor, card.BoardID); err != nil {
 		return domain.Card{}, err
 	}
 
@@ -710,7 +733,7 @@ func (s *ContentService) DeleteCard(ctx context.Context, actor Identity, cardID 
 	if err != nil {
 		return err
 	}
-	if _, err := s.access.Writer(ctx, actor, card.BoardID); err != nil {
+	if _, err := s.writer(ctx, actor, card.BoardID); err != nil {
 		return err
 	}
 
@@ -900,7 +923,7 @@ func (s *ContentService) AddChecklistItem(ctx context.Context, actor Identity, c
 	if err != nil {
 		return domain.ChecklistItem{}, err
 	}
-	if _, err := s.access.Writer(ctx, actor, card.BoardID); err != nil {
+	if _, err := s.writer(ctx, actor, card.BoardID); err != nil {
 		return domain.ChecklistItem{}, err
 	}
 
@@ -954,7 +977,7 @@ func (s *ContentService) UpdateChecklistItem(ctx context.Context, actor Identity
 	if err != nil {
 		return domain.ChecklistItem{}, err
 	}
-	if _, err := s.access.Writer(ctx, actor, card.BoardID); err != nil {
+	if _, err := s.writer(ctx, actor, card.BoardID); err != nil {
 		return domain.ChecklistItem{}, err
 	}
 
@@ -999,7 +1022,7 @@ func (s *ContentService) DeleteChecklistItem(ctx context.Context, actor Identity
 	if err != nil {
 		return err
 	}
-	if _, err := s.access.Writer(ctx, actor, card.BoardID); err != nil {
+	if _, err := s.writer(ctx, actor, card.BoardID); err != nil {
 		return err
 	}
 
@@ -1038,7 +1061,7 @@ func (s *ContentService) AddComment(ctx context.Context, actor Identity, cardID 
 	if err != nil {
 		return domain.Comment{}, err
 	}
-	if _, err := s.access.Writer(ctx, actor, card.BoardID); err != nil {
+	if _, err := s.writer(ctx, actor, card.BoardID); err != nil {
 		return domain.Comment{}, err
 	}
 
@@ -1090,7 +1113,7 @@ func (s *ContentService) UpdateComment(ctx context.Context, actor Identity, comm
 	if err != nil {
 		return domain.Comment{}, err
 	}
-	role, err := s.access.Writer(ctx, actor, card.BoardID)
+	role, err := s.writer(ctx, actor, card.BoardID)
 	if err != nil {
 		return domain.Comment{}, err
 	}
@@ -1135,7 +1158,7 @@ func (s *ContentService) DeleteComment(ctx context.Context, actor Identity, comm
 	if err != nil {
 		return err
 	}
-	role, err := s.access.Writer(ctx, actor, card.BoardID)
+	role, err := s.writer(ctx, actor, card.BoardID)
 	if err != nil {
 		return err
 	}
@@ -1170,7 +1193,7 @@ func (s *ContentService) ListTags(ctx context.Context, actor Identity, boardID u
 
 // CreateTag adds a tag to a board.
 func (s *ContentService) CreateTag(ctx context.Context, actor Identity, boardID uuid.UUID, name, color string) (domain.Tag, error) {
-	if _, err := s.access.Writer(ctx, actor, boardID); err != nil {
+	if _, err := s.writer(ctx, actor, boardID); err != nil {
 		return domain.Tag{}, err
 	}
 
@@ -1210,7 +1233,7 @@ func (s *ContentService) UpdateTag(ctx context.Context, actor Identity, tagID uu
 	if err != nil {
 		return domain.Tag{}, err
 	}
-	if _, err := s.access.Writer(ctx, actor, tag.BoardID); err != nil {
+	if _, err := s.writer(ctx, actor, tag.BoardID); err != nil {
 		return domain.Tag{}, err
 	}
 
@@ -1253,7 +1276,7 @@ func (s *ContentService) DeleteTag(ctx context.Context, actor Identity, tagID uu
 	if err != nil {
 		return err
 	}
-	if _, err := s.access.Writer(ctx, actor, tag.BoardID); err != nil {
+	if _, err := s.writer(ctx, actor, tag.BoardID); err != nil {
 		return err
 	}
 
@@ -1279,7 +1302,7 @@ func (s *ContentService) SetCardTags(ctx context.Context, actor Identity, cardID
 	if err != nil {
 		return err
 	}
-	if _, err := s.access.Writer(ctx, actor, card.BoardID); err != nil {
+	if _, err := s.writer(ctx, actor, card.BoardID); err != nil {
 		return err
 	}
 

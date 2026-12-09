@@ -6,6 +6,7 @@
 	import type { Token, TokenCreateResponse, TokenListResponse } from '$lib/api/types';
 	import Icon from '$lib/components/Icon.svelte';
 	import Spinner from '$lib/components/Spinner.svelte';
+	import { cursorSettings } from '$lib/stores/cursorSettings.svelte';
 	import { session } from '$lib/stores/session.svelte';
 	import { theme, type Theme } from '$lib/stores/theme.svelte';
 	import { toasts } from '$lib/stores/toast.svelte';
@@ -28,6 +29,7 @@
 	});
 
 	onMount(() => {
+		cursorSettings.load();
 		void loadTokens();
 	});
 
@@ -148,6 +150,26 @@
 			</select>
 		</label>
 		<p class="help">OpenBridge palettes: bright and day for light, dusk and night for dark.</p>
+	</section>
+
+	<section class="card">
+		<h2>Live cursors</h2>
+		<label class="field row-field">
+			<span>Send my cursor to other members</span>
+			<input
+				type="checkbox"
+				checked={cursorSettings.send}
+				onchange={(event) => cursorSettings.setSend(event.currentTarget.checked)}
+			/>
+		</label>
+		<label class="field row-field">
+			<span>Show other members' cursors</span>
+			<input
+				type="checkbox"
+				checked={cursorSettings.receive}
+				onchange={(event) => cursorSettings.setReceive(event.currentTarget.checked)}
+			/>
+		</label>
 	</section>
 
 	<section class="card">
@@ -300,6 +322,18 @@
 		flex-direction: column;
 		gap: 6px;
 		font-size: 0.76rem;
+	}
+
+	.row-field {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+	}
+
+	.row-field input[type='checkbox'] {
+		width: auto;
+		height: 18px;
+		accent-color: var(--element-active-color);
 	}
 
 	.field > span {

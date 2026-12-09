@@ -54,7 +54,23 @@ type TxManager interface {
 	WithinTx(ctx context.Context, fn func(ctx context.Context) error) error
 }
 
-// CardFilter selects cards for search and list endpoints. The repository always
+// BoardGate reports whether the owner has locked board editing for members.
+type BoardGate interface {
+	Locked(ctx context.Context, boardID uuid.UUID) (bool, error)
+}
+
+// FacilitationStore persists the live facilitation state of a board session.
+// The state is intentionally ephemeral: losing it on restart is acceptable.
+type FacilitationStore interface {
+	Get(ctx context.Context, boardID uuid.UUID) (domain.FacilitationState, bool)
+	Set(ctx context.Context, state domain.FacilitationState)
+	Delete(ctx context.Context, boardID uuid.UUID)
+}
+
+// BoardPrivacy reports whether private mode is active for a board.
+type BoardPrivacy interface {
+	Private(ctx context.Context, boardID uuid.UUID) bool
+} // CardFilter selects cards for search and list endpoints. The repository always
 // scopes results to boards the user belongs to.
 type CardFilter struct {
 	BoardID    *uuid.UUID

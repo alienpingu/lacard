@@ -17,6 +17,8 @@
 	import BoardShare from './BoardShare.svelte';
 	import BoardStats from './BoardStats.svelte';
 	import BoardTable from './BoardTable.svelte';
+	import CursorLayer from './CursorLayer.svelte';
+	import FacilitationPanel from './FacilitationPanel.svelte';
 	import Icon from './Icon.svelte';
 	import ObcTabRow from './openbridge/ObcTabRow.svelte';
 
@@ -45,6 +47,20 @@
 	const filtering = $derived(hasActiveFilters(filters));
 	const totalCards = $derived(countCards(store.columns));
 	const view = $derived(store.view);
+	const spotlight = $derived(store.facilitation.spotlight);
+
+	$effect(() => {
+		const target = spotlight;
+		if (!target) return;
+		const selector = target.card_id
+			? `[data-card-id="${target.card_id}"]`
+			: `[data-column-id="${target.column_id}"]`;
+		document.querySelector(selector)?.scrollIntoView({
+			behavior: 'smooth',
+			block: 'center',
+			inline: 'center'
+		});
+	});
 
 	async function startAddColumn(): Promise<void> {
 		addingColumn = true;
@@ -82,7 +98,8 @@
 	}
 </script>
 
-<div class="board-view">
+<div class="board-view" class:private-mode={store.facilitation.private}>
+	<CursorLayer {store} />
 	<header class="board-head">
 		<div class="title-block">
 			<p class="eyebrow">Board</p>
@@ -108,7 +125,7 @@
 				{/if}
 			</div>
 			<BoardShare />
-			{#if store.presence.length > 0}
+			{#if store.presence.length > 0 && !store.facilitation.private}
 				<div class="online" title="Online now">
 					{#each store.presence.slice(0, 5) as user (user.id)}
 						<span class="online-person">
@@ -127,6 +144,13 @@
 			<Icon name="alert" size={16} />
 			<span>{store.error}</span>
 			<button type="button" onclick={() => store.load()}>Retry</button>
+		</div>
+	{/if}
+
+	{#if store.locked}
+		<div class="banner lock-banner" role="status">
+			<Icon name="lock" size={16} />
+			<span>The owner has locked editing. You can still browse the board.</span>
 		</div>
 	{/if}
 
@@ -188,6 +212,10 @@
 		{#if filtering}
 			<button type="button" class="clear" onclick={clearFilters}>Clear filters</button>
 		{/if}
+
+		<div class="toolbar-end">
+			<FacilitationPanel {store} />
+		</div>
 	</div>
 
 	{#if filtering && view === 'board'}
@@ -230,12 +258,12 @@
 				{/if}
 			</div>
 		{:else}
-			<div class="board">
+			<div class="board" class:spotlighting={Boolean(spotlight)}>
 				{#each visibleColumns as column (column.id)}
-					<BoardColumn {column} dragEnabled={!filtering} onMoveCard={handleMove} />
+					<BoardColumn {column} dragEnabled={!filtering && !store.locked} onMoveCard={handleMove} />
 				{/each}
 
-				<div class="add-column">
+				<div class="add-column" hidden={store.locked}>
 					{#if addingColumn}
 						<form class="column-form" onsubmit={addColumn}>
 							<input
@@ -258,7 +286,7 @@
 								</button>
 							</div>
 						</form>
-					{:else}
+					{:else if !store.locked}
 						<button type="button" class="add-column-trigger" onclick={startAddColumn}>
 							<Icon name="plus" size={16} /> Add column
 						</button>
@@ -277,6 +305,7 @@
 
 <style>
 	.board-view {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
@@ -414,6 +443,15 @@
 		text-decoration: underline;
 	}
 
+	.lock-banner {
+		border-color: color-mix(in srgb, var(--element-active-color) 35%, transparent);
+		background: color-mix(in srgb, var(--element-active-color) 8%, transparent);
+	}
+
+	.toolbar-end {
+		margin-left: auto;
+	}
+
 	.view-tabs {
 		min-width: 0;
 		overflow-x: auto;
@@ -510,6 +548,14 @@
 		gap: 12px;
 		overflow-x: auto;
 		padding-bottom: 8px;
+	}
+
+	.board.spotlighting :global(.card:not(.spotlighted)) {
+		opacity: 0.4;
+	}
+
+	.board.spotlighting :global(.column.spotlighted) :global(.card) {
+		opacity: 1;
 	}
 
 	.add-column {
