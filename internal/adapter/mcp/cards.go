@@ -79,6 +79,13 @@ type updateCardInput struct {
 	Done            *bool    `json:"done,omitempty" jsonschema:"mark the card complete (true) or incomplete (false)"`
 }
 
+type cloneCardInput struct {
+	CardID          string  `json:"card_id" jsonschema:"the card UUID to duplicate"`
+	TargetColumnID  *string `json:"target_column_id,omitempty" jsonschema:"destination column UUID; defaults to the source column"`
+	TargetParentID  *string `json:"target_parent_id,omitempty" jsonschema:"destination parent card UUID for a sub-card clone"`
+	IncludeChildren *bool   `json:"include_children,omitempty" jsonschema:"clone the whole subtree; defaults to true"`
+}
+
 type moveCardInput struct {
 	CardID   string  `json:"card_id" jsonschema:"the card UUID"`
 	ColumnID *string `json:"column_id,omitempty" jsonschema:"destination column UUID"`
@@ -271,6 +278,21 @@ func registerCardTools(server *mcpsdk.Server, api *apiclient.Client) {
 			return nil, fmt.Errorf("use only one of before_id or after_id")
 		}
 		return api.MoveCard(ctx, input.CardID, input.ColumnID, input.BeforeID, input.AfterID)
+	})
+
+	addTool(server, &mcpsdk.Tool{
+		Name:        "clone_card",
+		Title:       "Clone card",
+		Description: "Duplicate a card and, by default, its entire descendant subtree. Copies description, tags, dates, estimate, assignee, checklist, and completion; comments are not copied.",
+		Annotations: additiveTool("Clone card"),
+	}, func(ctx context.Context, input cloneCardInput) (any, error) {
+		if err := requireValue("card_id", input.CardID); err != nil {
+			return nil, err
+		}
+		if input.TargetColumnID != nil && input.TargetParentID != nil {
+			return nil, fmt.Errorf("use only one of target_column_id or target_parent_id")
+		}
+		return api.CloneCard(ctx, input.CardID, input.TargetColumnID, input.TargetParentID, input.IncludeChildren)
 	})
 
 	addTool(server, &mcpsdk.Tool{
