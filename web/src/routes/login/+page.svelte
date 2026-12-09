@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { errorMessage } from '$lib/api/client';
+	import OAuthButtons from '$lib/components/OAuthButtons.svelte';
 	import { session } from '$lib/stores/session.svelte';
 	import { onMount } from 'svelte';
 
@@ -52,6 +54,8 @@
 
 		{#if error}
 			<div class="error" role="alert">{error}</div>
+		{:else if page.url.searchParams.get('oauth_error')}
+			<div class="error" role="alert">{page.url.searchParams.get('oauth_error')}</div>
 		{/if}
 
 		<form onsubmit={submit}>
@@ -79,6 +83,8 @@
 				{submitting ? 'Signing in…' : 'Sign in'}
 			</button>
 		</form>
+
+		<OAuthButtons />
 
 		<p class="switch">New here? <a href="/register">Create an account</a></p>
 		<a class="back" href="/">← Back to home</a>

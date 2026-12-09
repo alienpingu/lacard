@@ -57,6 +57,8 @@ func (p *recordingPublisher) PublishBoard(_ context.Context, event BoardEvent) e
 	return nil
 }
 
+func (p *recordingPublisher) PublishUser(context.Context, UserEvent) error { return nil }
+
 type fixtureClock func() time.Time
 
 func (f fixtureClock) Now() time.Time { return f() }

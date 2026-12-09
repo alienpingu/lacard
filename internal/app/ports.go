@@ -215,6 +215,12 @@ type NotificationRepository interface {
 	SetNotificationPreference(ctx context.Context, userID uuid.UUID, kind string, enabled bool, at time.Time) error
 }
 
+// OAuthAccountRepository stores external identities linked to local accounts.
+type OAuthAccountRepository interface {
+	OAuthAccountByProviderID(ctx context.Context, provider, providerUserID string) (domain.OAuthAccount, error)
+	CreateOAuthAccount(ctx context.Context, account domain.OAuthAccount) error
+}
+
 // Clock supplies the current time; tests can use a fixed implementation.
 type Clock interface {
 	Now() time.Time
