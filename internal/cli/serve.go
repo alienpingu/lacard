@@ -117,6 +117,18 @@ func newServeCmd() *cobra.Command {
 				return err
 			}
 
+			chatService, err := app.NewChatService(app.ChatServiceConfig{
+				Boards:    store,
+				Users:     store,
+				Chats:     store,
+				IDs:       id.Generator{},
+				Clock:     clock.System{},
+				Publisher: publisher,
+			})
+			if err != nil {
+				return err
+			}
+
 			contentService, err := app.NewContentService(app.ContentServiceConfig{
 				Boards:     store,
 				Columns:    store,
@@ -146,6 +158,7 @@ func newServeCmd() *cobra.Command {
 				Boards:       boardService,
 				Content:      contentService,
 				Realtime:     realtimeService,
+				Chat:         chatService,
 				PublicURL:    publicURL,
 				CookieSecure: cfg.CookieSecure,
 			})

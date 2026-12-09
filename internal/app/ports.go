@@ -161,6 +161,21 @@ type TokenGenerator interface {
 	Hash(raw string) []byte
 }
 
+// ChatRepository stores board chat, direct conversations, and read cursors.
+type ChatRepository interface {
+	BoardMessages(ctx context.Context, boardID uuid.UUID, beforeID *uuid.UUID, limit int) ([]domain.ChatMessage, error)
+	CreateBoardMessage(ctx context.Context, message domain.ChatMessage) error
+	Conversation(ctx context.Context, id uuid.UUID) (domain.DMConversation, error)
+	ConversationBetween(ctx context.Context, userA, userB uuid.UUID) (domain.DMConversation, error)
+	CreateConversation(ctx context.Context, conversation domain.DMConversation) error
+	ConversationsForUser(ctx context.Context, userID uuid.UUID) ([]domain.DMConversation, error)
+	DMMessages(ctx context.Context, conversationID uuid.UUID, beforeID *uuid.UUID, limit int) ([]domain.ChatMessage, error)
+	CreateDMMessage(ctx context.Context, message domain.ChatMessage) error
+	MarkRead(ctx context.Context, userID uuid.UUID, kind string, conversationID uuid.UUID, at time.Time) error
+	LastRead(ctx context.Context, userID uuid.UUID, kind string, conversationID uuid.UUID) (time.Time, error)
+	CountUnread(ctx context.Context, userID uuid.UUID, kind string, conversationID uuid.UUID, since time.Time) (int, error)
+}
+
 // Clock supplies the current time; tests can use a fixed implementation.
 type Clock interface {
 	Now() time.Time

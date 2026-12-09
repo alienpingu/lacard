@@ -17,6 +17,7 @@
 	import BoardShare from './BoardShare.svelte';
 	import BoardStats from './BoardStats.svelte';
 	import BoardTable from './BoardTable.svelte';
+	import ChatPanel from './ChatPanel.svelte';
 	import Icon from './Icon.svelte';
 	import ObcTabRow from './openbridge/ObcTabRow.svelte';
 
@@ -188,6 +189,10 @@
 		{#if filtering}
 			<button type="button" class="clear" onclick={clearFilters}>Clear filters</button>
 		{/if}
+
+		<div class="toolbar-end">
+			<ChatPanel {store} />
+		</div>
 	</div>
 
 	{#if filtering && view === 'board'}
@@ -484,6 +489,10 @@
 		min-height: 32px;
 		padding: 4px 9px;
 		font-size: 0.76rem;
+	}
+
+	.toolbar-end {
+		margin-left: auto;
 	}
 
 	.clear {

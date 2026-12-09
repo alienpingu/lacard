@@ -48,3 +48,40 @@ export type OnlineUser = {
 	id: string;
 	name: string;
 };
+
+/** One plain-text message in board chat or a direct conversation. */
+export type ChatMessage = {
+	id: string;
+	board_id?: string;
+	conversation_id?: string;
+	author_id: string;
+	author_name: string;
+	author_email: string;
+	body: string;
+	created_at: string;
+};
+
+export type ChatPage = {
+	messages: ChatMessage[];
+	has_more: boolean;
+	unread: number;
+};
+
+export type DMConversation = {
+	id: string;
+	peer_id: string;
+	peer_name: string;
+	peer_email: string;
+	unread: number;
+	updated_at: string;
+};
+
+/** Envelope published to user:<id>. */
+export type UserEvent = {
+	v: number;
+	type: string;
+	user_id: string;
+	actor_id: string;
+	at: string;
+	data?: Record<string, unknown>;
+};

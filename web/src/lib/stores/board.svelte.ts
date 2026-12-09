@@ -14,7 +14,8 @@ import type {
 	UpdateCommentBody,
 	UpdateTagBody,
 	BoardEvent,
-	OnlineUser
+	OnlineUser,
+	ChatMessage
 } from '$lib/api/types';
 import { findCardInColumns, noFilters, type BoardFilters } from '$lib/utils/tree';
 
@@ -35,6 +36,7 @@ export class BoardStore {
 	moving = $state(false);
 	dragging = $state(false);
 	presence = $state<OnlineUser[]>([]);
+	lastChatMessage = $state<ChatMessage | null>(null);
 
 	private request = 0;
 	private syncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -113,6 +115,11 @@ export class BoardStore {
 
 	applyEvent(event: BoardEvent): void {
 		if (event.board_id !== this.boardId) return;
+		if (event.type === 'chat.message') {
+			const message = (event.data as { message?: ChatMessage } | undefined)?.message;
+			if (message) this.lastChatMessage = message;
+			return;
+		}
 		if (event.type === 'board.deleted') {
 			this.snapshot = null;
 			this.error = 'This board was deleted.';
@@ -149,6 +156,7 @@ export class BoardStore {
 			this.syncTimer = null;
 		}
 		this.presence = [];
+		this.lastChatMessage = null;
 		this.highestEventVersion = 0;
 		this.dragging = false;
 		this.moving = false;
