@@ -129,6 +129,18 @@ func newServeCmd() *cobra.Command {
 				return err
 			}
 
+			memberTagService, err := app.NewMemberTagService(app.MemberTagServiceConfig{
+				Boards:    store,
+				Tags:      store,
+				Tx:        store,
+				IDs:       id.Generator{},
+				Clock:     clock.System{},
+				Publisher: publisher,
+			})
+			if err != nil {
+				return err
+			}
+
 			contentService, err := app.NewContentService(app.ContentServiceConfig{
 				Boards:     store,
 				Columns:    store,
@@ -141,6 +153,7 @@ func newServeCmd() *cobra.Command {
 				IDs:        id.Generator{},
 				Clock:      clock.System{},
 				Publisher:  publisher,
+				MemberTags: store,
 			})
 			if err != nil {
 				return err
@@ -159,6 +172,7 @@ func newServeCmd() *cobra.Command {
 				Content:      contentService,
 				Realtime:     realtimeService,
 				Chat:         chatService,
+				MemberTags:   memberTagService,
 				PublicURL:    publicURL,
 				CookieSecure: cfg.CookieSecure,
 			})

@@ -176,6 +176,17 @@ type ChatRepository interface {
 	CountUnread(ctx context.Context, userID uuid.UUID, kind string, conversationID uuid.UUID, since time.Time) (int, error)
 }
 
+// MemberTagRepository stores board-scoped member labels and assignments.
+type MemberTagRepository interface {
+	MemberTagsByBoard(ctx context.Context, boardID uuid.UUID) ([]domain.MemberTag, error)
+	MemberTagByID(ctx context.Context, id uuid.UUID) (domain.MemberTag, error)
+	CreateMemberTag(ctx context.Context, tag domain.MemberTag) error
+	UpdateMemberTag(ctx context.Context, id uuid.UUID, name, color string) (domain.MemberTag, error)
+	DeleteMemberTag(ctx context.Context, id uuid.UUID) error
+	MemberTagAssignmentsByBoard(ctx context.Context, boardID uuid.UUID) ([]domain.MemberTagAssignment, error)
+	ReplaceMemberTags(ctx context.Context, boardID, userID uuid.UUID, tagIDs []uuid.UUID) error
+}
+
 // Clock supplies the current time; tests can use a fixed implementation.
 type Clock interface {
 	Now() time.Time

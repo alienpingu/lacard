@@ -33,6 +33,7 @@ type Deps struct {
 	Content      *app.ContentService
 	Realtime     *app.RealtimeService
 	Chat         *app.ChatService
+	MemberTags   *app.MemberTagService
 	PublicURL    *url.URL
 	CookieSecure bool
 }
@@ -105,6 +106,9 @@ func NewRouter(deps Deps) http.Handler {
 	}
 	if deps.Chat != nil {
 		registerChatRoutes(api, deps)
+	}
+	if deps.MemberTags != nil {
+		registerMemberTagRoutes(api, deps)
 	}
 
 	r.Mount("/api", apiRouter)

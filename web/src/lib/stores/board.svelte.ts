@@ -15,7 +15,8 @@ import type {
 	UpdateTagBody,
 	BoardEvent,
 	OnlineUser,
-	ChatMessage
+	ChatMessage,
+	MemberTag
 } from '$lib/api/types';
 import { findCardInColumns, noFilters, type BoardFilters } from '$lib/utils/tree';
 
@@ -61,6 +62,14 @@ export class BoardStore {
 
 	get tags(): Tag[] {
 		return this.snapshot?.tags ?? [];
+	}
+
+	get memberTags(): MemberTag[] {
+		return this.snapshot?.member_tags ?? [];
+	}
+
+	get memberTagAssignments() {
+		return this.snapshot?.member_tag_assignments ?? [];
 	}
 
 	async open(boardId: string): Promise<void> {
@@ -381,6 +390,42 @@ export class BoardStore {
 		await this.mutate(async () => {
 			await unwrap(await api.DELETE('/v1/tags/{tagID}', { params: { path: { tagID: tagId } } }));
 		});
+	}
+
+	async createMemberTag(name: string, color: string): Promise<void> {
+		await this.mutate(async () => {
+			await this.sendHttp(`/api/v1/boards/${this.boardId}/member-tags`, 'POST', { name, color });
+		});
+	}
+
+	async updateMemberTag(tagId: string, name: string, color: string): Promise<void> {
+		await this.mutate(async () => {
+			await this.sendHttp(`/api/v1/member-tags/${tagId}`, 'PATCH', { name, color });
+		});
+	}
+
+	async deleteMemberTag(tagId: string): Promise<void> {
+		await this.mutate(async () => {
+			await this.sendHttp(`/api/v1/member-tags/${tagId}`, 'DELETE');
+		});
+	}
+
+	async setMemberTags(userId: string, tagIds: string[]): Promise<void> {
+		await this.mutate(async () => {
+			await this.sendHttp(`/api/v1/boards/${this.boardId}/members/${userId}/member-tags`, 'PUT', {
+				tag_ids: tagIds
+			});
+		});
+	}
+
+	private async sendHttp(path: string, method: string, body?: unknown): Promise<void> {
+		const response = await fetch(path, {
+			method,
+			credentials: 'include',
+			headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+			body: body === undefined ? undefined : JSON.stringify(body)
+		});
+		if (!response.ok) throw new Error(`Request failed (${response.status})`);
 	}
 
 	private async mutate<T>(action: () => Promise<T>): Promise<T> {

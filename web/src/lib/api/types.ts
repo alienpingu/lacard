@@ -4,7 +4,23 @@ type Schemas = components['schemas'];
 
 export type User = Schemas['UserDTO'];
 export type Board = Schemas['BoardDTO'];
-export type Snapshot = Schemas['SnapshotDTO'];
+export type MemberTag = {
+	id: string;
+	board_id: string;
+	name: string;
+	color: string;
+	created_at: string;
+};
+
+export type MemberTagAssignment = {
+	tag_id: string;
+	user_id: string;
+};
+
+export type Snapshot = Schemas['SnapshotDTO'] & {
+	member_tags?: MemberTag[];
+	member_tag_assignments?: MemberTagAssignment[];
+};
 export type Column = Schemas['ColumnDTO'];
 export type ColumnView = Schemas['ColumnViewDTO'];
 export type Card = Schemas['CardDTO'];

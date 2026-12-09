@@ -11,6 +11,7 @@
 	import CardComments from './CardComments.svelte';
 	import DueBadge from './DueBadge.svelte';
 	import Icon from './Icon.svelte';
+	import MentionTextarea from './MentionTextarea.svelte';
 	import Spinner from './Spinner.svelte';
 	import TagChip from './TagChip.svelte';
 
@@ -457,13 +458,14 @@
 				<main class="main-column">
 					<section class="section description-section">
 						<label class="label" for="card-description">Description</label>
-						<textarea
-							id="card-description"
+						<MentionTextarea
 							bind:value={description}
-							rows="5"
-							maxlength="20000"
+							rows={5}
+							maxlength={20000}
 							placeholder="Add more detail…"
-							onblur={commitDescription}></textarea>
+							ariaLabel="Card description"
+							onblur={commitDescription}
+						/>
 					</section>
 
 					<section class="section">
