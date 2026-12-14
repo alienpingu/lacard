@@ -4,10 +4,13 @@ All notable changes to LaCard are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions use
 semantic versioning.
 
-## Unreleased
+## v0.1.3 — 2026-12-14
 
 ### Added
 
+- **Multi-view board calendar** (`release/v0.1.3`) — month, week, and day views
+  with start→due duration bars, an overlap-aware timed grid, an all-day lane,
+  `+N more` day popovers, a current-time line, and direct links to cards.
 - **Card templates** (`release/v0.1.3`) — save a card and its subtree as a
   board template and create cards from it, in REST and the web UI. Refs #10.
 - **Push notifications and PWA** (`release/v0.1.3`) — VAPID web push hooked into
@@ -33,6 +36,10 @@ semantic versioning.
 - **Database pool saturation** (`release/v0.1.3`) — larger pool, shorter
   connection lifetime, and fail-fast connect timeout to reduce sporadic 500s.
   Refs #9.
+
+### Changed
+
+- Bumped the web package version to 0.1.3.
 
 ## v0.1.2 — 2026-12-09
 
