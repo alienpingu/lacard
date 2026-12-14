@@ -1,26 +1,19 @@
 <script lang="ts">
+	import { tokenizeText } from '$lib/utils/links';
+
 	let { text }: { text: string } = $props();
 
-	type Part = { text: string; mention?: boolean };
-
-	const MENTION = /@\[([^\]]*)\]\(([0-9a-fA-F-]{36})\)/g;
-
-	const parts = $derived.by(() => {
-		const result: Part[] = [];
-		let last = 0;
-		for (const match of text.matchAll(MENTION)) {
-			const index = match.index ?? 0;
-			if (index > last) result.push({ text: text.slice(last, index) });
-			result.push({ text: match[1], mention: true });
-			last = index + match[0].length;
-		}
-		if (last < text.length) result.push({ text: text.slice(last) });
-		return result;
-	});
+	const tokens = $derived(tokenizeText(text));
 </script>
 
-{#each parts as part, index (index)}
-	{#if part.mention}<span class="mention">@{part.text}</span>{:else}{part.text}{/if}
+{#each tokens as token, index (index)}
+	{#if token.kind === 'mention'}
+		<span class="mention">@{token.text}</span>
+	{:else if token.kind === 'link'}
+		<a class="link" href={token.href} target="_blank" rel="noopener noreferrer external"
+			>{token.text}</a
+		>
+	{:else}{token.text}{/if}
 {/each}
 
 <style>
@@ -29,5 +22,12 @@
 		border-radius: 4px;
 		background: color-mix(in srgb, var(--element-active-color) 14%, transparent);
 		font-weight: 600;
+	}
+
+	.link {
+		color: inherit;
+		text-decoration: underline;
+		text-underline-offset: 2px;
+		overflow-wrap: anywhere;
 	}
 </style>

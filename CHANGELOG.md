@@ -4,6 +4,36 @@ All notable changes to LaCard are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions use
 semantic versioning.
 
+## Unreleased
+
+### Added
+
+- **Card templates** (`release/v0.1.3`) — save a card and its subtree as a
+  board template and create cards from it, in REST and the web UI. Refs #10.
+- **Push notifications and PWA** (`release/v0.1.3`) — VAPID web push hooked into
+  the notification service, per-device subscriptions, an installable manifest,
+  a service worker, and a settings toggle. Refs #11.
+- **Board chat side panel** (`release/v0.1.3`) — full-height right overlay with
+  backdrop, `Esc`, focus restore, and per-board drafts. Refs #12.
+- **Shared facilitation focus** (`release/v0.1.3`) — opening a card during a
+  session opens it for every member instead of dimming the board. Refs #13.
+- **Board ordering and rename** (`release/v0.1.3`) — per-user drag-and-drop
+  sidebar order and hover rename in the sidebar and board header. Refs #14,
+  #15.
+- **Tag management** (`release/v0.1.3`) — rename, recolor, delete, and detach a
+  label from every card. Refs #16.
+- **Clickable links** (`release/v0.1.3`) — URLs in card descriptions, checklist,
+  comments, and chat render as safe links. Refs #17.
+
+### Fixed
+
+- **Request ids and retries** (`release/v0.1.3`) — `X-Request-Id` on every
+  response, request ids in 5xx logs and problem bodies, GET retry with backoff,
+  and 504/499/503 mappings for transient failures. Refs #18.
+- **Database pool saturation** (`release/v0.1.3`) — larger pool, shorter
+  connection lifetime, and fail-fast connect timeout to reduce sporadic 500s.
+  Refs #9.
+
 ## v0.1.2 — 2026-12-09
 
 ### Added

@@ -6,11 +6,13 @@
 	import type { Card, ChecklistItem, Tag, UpdateCardBody } from '$lib/api/types';
 	import type { BoardStore } from '$lib/stores/board.svelte';
 	import { formatEstimate, fromDateTimeLocal, toDateTimeLocal } from '$lib/utils/date';
+	import { tokenizeText } from '$lib/utils/links';
 	import { blockingCandidates } from '$lib/utils/tree';
 
 	import CardComments from './CardComments.svelte';
 	import DueBadge from './DueBadge.svelte';
 	import Icon from './Icon.svelte';
+	import MentionText from './MentionText.svelte';
 	import MentionTextarea from './MentionTextarea.svelte';
 	import Spinner from './Spinner.svelte';
 	import TagChip from './TagChip.svelte';
@@ -29,6 +31,9 @@
 	let estimateValue = $state<number | undefined>(undefined);
 	let blockedByValue = $state('');
 	let fieldError = $state<string | null>(null);
+	let templateName = $state('');
+	let savingTemplate = $state(false);
+	let templateMessage = $state<string | null>(null);
 	let newChecklist = $state('');
 	let newSubCard = $state('');
 	let newTagName = $state('');
@@ -44,6 +49,11 @@
 	const checklist = $derived(card?.checklist ?? []);
 	const children = $derived(card?.children ?? []);
 	const checklistDone = $derived(checklist.filter((item) => item.done).length);
+	const descriptionLinks = $derived(
+		tokenizeText(description).flatMap((token) =>
+			token.kind === 'link' ? [{ text: token.text, href: token.href }] : []
+		)
+	);
 	const isSubCard = $derived(Boolean(card?.parent_id));
 	const columnTitle = $derived(
 		store.columns.find((column) => column.id === card?.column_id)?.title ?? '—'
@@ -407,6 +417,24 @@
 		}
 	}
 
+	async function saveTemplate(event: SubmitEvent): Promise<void> {
+		event.preventDefault();
+		if (!card || savingTemplate) return;
+		const name = templateName.trim() || card.title;
+		savingTemplate = true;
+		templateMessage = null;
+		fieldError = null;
+		try {
+			await store.saveCardTemplate(card.id, name);
+			templateName = '';
+			templateMessage = `Saved “${name}”.`;
+		} catch (err) {
+			fieldError = err instanceof Error ? err.message : 'Could not save the template';
+		} finally {
+			savingTemplate = false;
+		}
+	}
+
 	function close(): void {
 		// Replace the card entry so Back returns to the previous page instead
 		// of immediately reopening the modal.
@@ -480,6 +508,15 @@
 							ariaLabel="Card description"
 							onblur={commitDescription}
 						/>
+						{#if descriptionLinks.length > 0}
+							<p class="description-links">
+								{#each descriptionLinks as link, index (index)}
+									<a href={link.href} target="_blank" rel="noopener noreferrer external"
+										>{link.text}</a
+									>
+								{/each}
+							</p>
+						{/if}
 					</section>
 
 					<section class="section">
@@ -503,7 +540,7 @@
 										onchange={() => toggleChecklist(item)}
 										aria-label={`Toggle ${item.text}`}
 									/>
-									<span>{item.text}</span>
+									<span><MentionText text={item.text} /></span>
 									<button
 										type="button"
 										class="icon-button tiny"
@@ -724,6 +761,22 @@
 							<input bind:value={newTagName} placeholder="New tag name" maxlength="40" />
 							<button type="submit" class="small">Add tag</button>
 						</form>
+					</section>
+
+					<section class="side-section">
+						<span class="label">Template</span>
+						<form class="tag-form" onsubmit={saveTemplate}>
+							<input
+								bind:value={templateName}
+								placeholder="Template name"
+								maxlength="80"
+								aria-label="Template name"
+							/>
+							<button type="submit" class="small" disabled={savingTemplate}>
+								{savingTemplate ? 'Saving…' : 'Save as template'}
+							</button>
+						</form>
+						{#if templateMessage}<p class="muted">{templateMessage}</p>{/if}
 					</section>
 
 					<section class="side-section danger-zone">
@@ -1258,5 +1311,17 @@
 		.modal-grid {
 			padding: 0 12px 18px;
 		}
+	}
+
+	.description-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 12px;
+		margin: 6px 0 0;
+		font-size: 0.72rem;
+	}
+
+	.description-links a {
+		overflow-wrap: anywhere;
 	}
 </style>

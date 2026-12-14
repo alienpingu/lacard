@@ -37,6 +37,7 @@ type Deps struct {
 	Chat          *app.ChatService
 	MemberTags    *app.MemberTagService
 	Notifications *app.NotificationService
+	Push          *app.PushService
 	OAuth         *app.OAuthService
 	PublicURL     *url.URL
 	CookieSecure  bool
@@ -101,6 +102,7 @@ func NewRouter(deps Deps) http.Handler {
 	if deps.Content != nil {
 		registerColumnRoutes(api, deps)
 		registerCardRoutes(api, deps)
+		registerCardTemplateRoutes(api, deps)
 		registerChecklistRoutes(api, deps)
 		registerCommentRoutes(api, deps)
 		registerTagRoutes(api, deps)
@@ -122,6 +124,7 @@ func NewRouter(deps Deps) http.Handler {
 	}
 	if deps.Notifications != nil {
 		registerNotificationRoutes(api, deps)
+		registerPushRoutes(api, deps)
 	}
 	if deps.OAuth != nil {
 		registerOAuthRoutes(api, deps)
@@ -154,6 +157,10 @@ func requestLogger(log *slog.Logger) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
 			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+			requestID := middleware.GetReqID(r.Context())
+			if requestID != "" {
+				ww.Header().Set("X-Request-Id", requestID)
+			}
 
 			next.ServeHTTP(ww, r)
 
@@ -163,7 +170,7 @@ func requestLogger(log *slog.Logger) func(http.Handler) http.Handler {
 				"status", ww.Status(),
 				"bytes", ww.BytesWritten(),
 				"duration_ms", time.Since(start).Milliseconds(),
-				"request_id", middleware.GetReqID(r.Context()),
+				"request_id", requestID,
 				"remote", r.RemoteAddr,
 			)
 		})

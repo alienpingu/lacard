@@ -50,7 +50,7 @@ func registerCommentRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *commentsCardInput) (*commentListOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		cardID, err := parseUUID(in.CardID)
 		if err != nil {
@@ -59,7 +59,7 @@ func registerCommentRoutes(api huma.API, deps Deps) {
 
 		comments, err := deps.Content.ListComments(ctx, identity, cardID)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		out := &commentListOutput{}
 		out.Body.Items = make([]commentDTO, 0, len(comments))
@@ -80,7 +80,7 @@ func registerCommentRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *createCommentInput) (*commentOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		cardID, err := parseUUID(in.CardID)
 		if err != nil {
@@ -89,7 +89,7 @@ func registerCommentRoutes(api huma.API, deps Deps) {
 
 		comment, err := deps.Content.AddComment(ctx, identity, cardID, in.Body.Body)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &commentOutput{Body: newCommentDTO(comment)}, nil
 	})
@@ -105,7 +105,7 @@ func registerCommentRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *updateCommentInput) (*commentOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		commentID, err := parseUUID(in.CommentID)
 		if err != nil {
@@ -114,7 +114,7 @@ func registerCommentRoutes(api huma.API, deps Deps) {
 
 		comment, err := deps.Content.UpdateComment(ctx, identity, commentID, in.Body.Body)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &commentOutput{Body: newCommentDTO(comment)}, nil
 	})
@@ -131,7 +131,7 @@ func registerCommentRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *commentPathInput) (*emptyOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		commentID, err := parseUUID(in.CommentID)
 		if err != nil {
@@ -139,7 +139,7 @@ func registerCommentRoutes(api huma.API, deps Deps) {
 		}
 
 		if err := deps.Content.DeleteComment(ctx, identity, commentID); err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &emptyOutput{}, nil
 	})

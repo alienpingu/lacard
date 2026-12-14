@@ -52,10 +52,10 @@ func registerOAuthRoutes(api huma.API, deps Deps) {
 		Tags:          []string{"Auth"},
 		DefaultStatus: http.StatusFound,
 		Errors:        []int{http.StatusNotFound, http.StatusUnprocessableEntity},
-	}, func(_ context.Context, in *oauthStartInput) (*oauthRedirectOutput, error) {
+	}, func(ctx context.Context, in *oauthStartInput) (*oauthRedirectOutput, error) {
 		location, err := deps.OAuth.Start(in.Provider, in.Redirect)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &oauthRedirectOutput{Location: location}, nil
 	})

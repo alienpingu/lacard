@@ -51,7 +51,7 @@ func registerChecklistRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *checklistCardInput) (*checklistListOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		cardID, err := parseUUID(in.CardID)
 		if err != nil {
@@ -60,7 +60,7 @@ func registerChecklistRoutes(api huma.API, deps Deps) {
 
 		items, err := deps.Content.ListChecklist(ctx, identity, cardID)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		out := &checklistListOutput{}
 		out.Body.Items = make([]checklistItemDTO, 0, len(items))
@@ -81,7 +81,7 @@ func registerChecklistRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *createChecklistInput) (*checklistItemOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		cardID, err := parseUUID(in.CardID)
 		if err != nil {
@@ -90,7 +90,7 @@ func registerChecklistRoutes(api huma.API, deps Deps) {
 
 		item, err := deps.Content.AddChecklistItem(ctx, identity, cardID, in.Body.Text)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &checklistItemOutput{Body: newChecklistItemDTO(item)}, nil
 	})
@@ -105,7 +105,7 @@ func registerChecklistRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *updateChecklistInput) (*checklistItemOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		itemID, err := parseUUID(in.ItemID)
 		if err != nil {
@@ -114,7 +114,7 @@ func registerChecklistRoutes(api huma.API, deps Deps) {
 
 		item, err := deps.Content.UpdateChecklistItem(ctx, identity, itemID, in.Body.Text, in.Body.Done)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &checklistItemOutput{Body: newChecklistItemDTO(item)}, nil
 	})
@@ -130,14 +130,14 @@ func registerChecklistRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *checklistItemPathInput) (*emptyOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		itemID, err := parseUUID(in.ItemID)
 		if err != nil {
 			return nil, err
 		}
 		if err := deps.Content.DeleteChecklistItem(ctx, identity, itemID); err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &emptyOutput{}, nil
 	})

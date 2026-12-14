@@ -13,6 +13,8 @@ import (
 
 	"github.com/alienpingu/lacard/internal/app"
 	"github.com/alienpingu/lacard/internal/domain"
+	"github.com/go-chi/chi/v5/middleware"
+
 	"github.com/alienpingu/lacard/internal/platform/ratelimit"
 )
 
@@ -62,14 +64,14 @@ func authMiddleware(log *slog.Logger, auth *app.AuthService, publicURL *url.URL)
 					return
 				}
 				log.Error("authentication lookup failed", "error", err)
-				writeProblem(w, http.StatusInternalServerError, "internal server error")
+				writeProblem(r.Context(), w, http.StatusInternalServerError, "internal server error")
 				return
 			}
 
 			// CSRF defense for cookie-authenticated state changes. SameSite=Lax
 			// already blocks most cases; this covers explicit cross-origin calls.
 			if identity.Kind == domain.AuthKindSession && isUnsafeMethod(r.Method) && !sameOrigin(r, publicURL) {
-				writeProblem(w, http.StatusForbidden, "cross-origin request rejected")
+				writeProblem(r.Context(), w, http.StatusForbidden, "cross-origin request rejected")
 				return
 			}
 
@@ -85,7 +87,7 @@ func rateLimitMiddleware(limiters map[string]*ratelimit.Limiter) func(http.Handl
 			if limiter, ok := limiters[r.Method+" "+r.URL.Path]; ok {
 				if !limiter.Allow(clientIP(r)) {
 					w.Header().Set("Retry-After", "60")
-					writeProblem(w, http.StatusTooManyRequests, "too many requests; try again shortly")
+					writeProblem(r.Context(), w, http.StatusTooManyRequests, "too many requests; try again shortly")
 					return
 				}
 			}
@@ -144,14 +146,18 @@ func clientIP(r *http.Request) string {
 	return r.RemoteAddr
 }
 
-func writeProblem(w http.ResponseWriter, status int, detail string) {
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]any{
+func writeProblem(ctx context.Context, w http.ResponseWriter, status int, detail string) {
+	body := map[string]any{
 		"title":  http.StatusText(status),
 		"status": status,
 		"detail": detail,
-	})
+	}
+	if id := middleware.GetReqID(ctx); id != "" {
+		body["request_id"] = id
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
 }
 
 func sessionCookie(raw string, expires time.Time, secure bool) http.Cookie {

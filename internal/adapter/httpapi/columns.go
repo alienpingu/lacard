@@ -56,7 +56,7 @@ func registerColumnRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *createColumnInput) (*columnOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		boardID, err := parseUUID(in.BoardID)
 		if err != nil {
@@ -65,7 +65,7 @@ func registerColumnRoutes(api huma.API, deps Deps) {
 
 		column, err := deps.Content.CreateColumn(ctx, identity, boardID, in.Body.Title)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &columnOutput{Body: newColumnDTO(column)}, nil
 	})
@@ -80,7 +80,7 @@ func registerColumnRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *boardPathInput) (*columnListOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		boardID, err := parseUUID(in.BoardID)
 		if err != nil {
@@ -89,7 +89,7 @@ func registerColumnRoutes(api huma.API, deps Deps) {
 
 		columns, err := deps.Content.ListColumns(ctx, identity, boardID)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		out := &columnListOutput{}
 		out.Body.Items = make([]columnDTO, 0, len(columns))
@@ -109,7 +109,7 @@ func registerColumnRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *updateColumnInput) (*columnOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		columnID, err := parseUUID(in.ColumnID)
 		if err != nil {
@@ -118,7 +118,7 @@ func registerColumnRoutes(api huma.API, deps Deps) {
 
 		column, err := deps.Content.RenameColumn(ctx, identity, columnID, in.Body.Title)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &columnOutput{Body: newColumnDTO(column)}, nil
 	})
@@ -134,7 +134,7 @@ func registerColumnRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *moveColumnInput) (*columnOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		columnID, err := parseUUID(in.ColumnID)
 		if err != nil {
@@ -151,7 +151,7 @@ func registerColumnRoutes(api huma.API, deps Deps) {
 
 		column, err := deps.Content.MoveColumn(ctx, identity, columnID, beforeID, afterID)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &columnOutput{Body: newColumnDTO(column)}, nil
 	})
@@ -168,14 +168,14 @@ func registerColumnRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *columnPathInput) (*emptyOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		columnID, err := parseUUID(in.ColumnID)
 		if err != nil {
 			return nil, err
 		}
 		if err := deps.Content.DeleteColumn(ctx, identity, columnID); err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &emptyOutput{}, nil
 	})

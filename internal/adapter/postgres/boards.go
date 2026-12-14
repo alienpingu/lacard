@@ -56,7 +56,7 @@ func (s *Store) ListBoards(ctx context.Context, userID uuid.UUID) ([]domain.Boar
 		FROM boards b
 		JOIN board_members m ON m.board_id = b.id
 		WHERE m.user_id = $1
-		ORDER BY b.created_at DESC, b.id
+		ORDER BY m.position, b.created_at DESC, b.id
 	`, userID)
 	if err != nil {
 		return nil, err
@@ -79,6 +79,22 @@ func (s *Store) ListBoards(ctx context.Context, userID uuid.UUID) ([]domain.Boar
 		boards = append(boards, access)
 	}
 	return boards, rows.Err()
+}
+
+// ReorderBoards writes the caller's sidebar order in one statement.
+func (s *Store) ReorderBoards(ctx context.Context, userID uuid.UUID, boardIDs []uuid.UUID) error {
+	positions := make([]int64, len(boardIDs))
+	for index := range boardIDs {
+		positions[index] = int64(index+1) * 1024
+	}
+
+	_, err := s.q(ctx).Exec(ctx, `
+		UPDATE board_members m
+		SET position = data.position
+		FROM unnest($2::uuid[], $3::bigint[]) AS data(board_id, position)
+		WHERE m.user_id = $1 AND m.board_id = data.board_id
+	`, userID, boardIDs, positions)
+	return writeError(err)
 }
 
 // BoardByID loads one board.

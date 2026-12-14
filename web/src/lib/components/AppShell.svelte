@@ -3,10 +3,12 @@
 	import { page } from '$app/state';
 	import { errorMessage } from '$lib/api/client';
 	import { SOURCE_URL } from '$lib/app';
+	import type { Board } from '$lib/api/types';
 	import { boards } from '$lib/stores/boards.svelte';
 	import { session } from '$lib/stores/session.svelte';
 	import { theme, type Theme } from '$lib/stores/theme.svelte';
 	import { toasts } from '$lib/stores/toast.svelte';
+	import { dndzone, TRIGGERS, type DndEvent } from 'svelte-dnd-action';
 	import { onMount, tick } from 'svelte';
 	import type { Snippet } from 'svelte';
 
@@ -22,6 +24,12 @@
 	let creating = $state(false);
 	let newName = $state('');
 	let newInput: HTMLInputElement | undefined = $state();
+	let editingId = $state<string | null>(null);
+	let editName = $state('');
+	let renameInput: HTMLInputElement | undefined = $state();
+	/** Local copy because svelte-dnd-action owns the reordered array. */
+	let sidebarItems = $state<Board[]>([]);
+	let syncedItems: Board[] | null = null;
 
 	const activeBoard = $derived(boards.items.find((board) => board.id === page.params.boardId));
 	const displayName = $derived(session.user?.display_name ?? 'Account');
@@ -33,6 +41,29 @@
 			collapsed = false;
 		}
 	});
+
+	$effect(() => {
+		const next = boards.items;
+		if (next === syncedItems) return;
+		syncedItems = next;
+		sidebarItems = next;
+	});
+
+	function handleConsider(event: CustomEvent<DndEvent<Board>>): void {
+		sidebarItems = event.detail.items;
+		if (event.detail.info.trigger === TRIGGERS.DRAG_STARTED) return;
+	}
+
+	function handleFinalize(event: CustomEvent<DndEvent<Board>>): void {
+		sidebarItems = event.detail.items;
+		if (event.detail.info.trigger === TRIGGERS.DROPPED_OUTSIDE_OF_ANY) return;
+		const ids = sidebarItems.map((board) => board.id);
+		if (ids.join() === boards.items.map((board) => board.id).join()) return;
+		void boards.reorder(ids).catch((err) => {
+			sidebarItems = boards.items;
+			toasts.push(errorMessage(err), 'error');
+		});
+	}
 
 	function setCollapsed(value: boolean): void {
 		collapsed = value;
@@ -75,6 +106,35 @@
 			creating = false;
 			sidebarOpen = false;
 			await goto(`/b/${board.id}`);
+		} catch (err) {
+			toasts.push(errorMessage(err), 'error');
+		}
+	}
+
+	async function startRename(board: { id: string; name: string }): Promise<void> {
+		editingId = board.id;
+		editName = board.name;
+		await tick();
+		renameInput?.focus();
+		renameInput?.select();
+	}
+
+	function cancelRename(): void {
+		editingId = null;
+		editName = '';
+	}
+
+	async function saveRename(): Promise<void> {
+		const id = editingId;
+		const name = editName.trim();
+		if (!id) return;
+		if (!name) {
+			toasts.push('A board name is required', 'error');
+			return;
+		}
+		try {
+			await boards.update(id, name);
+			cancelRename();
 		} catch (err) {
 			toasts.push(errorMessage(err), 'error');
 		}
@@ -195,23 +255,70 @@
 				</form>
 			{/if}
 
-			<nav class="boards" aria-label="Boards">
-				{#each boards.items as board (board.id)}
-					<a
-						class="board-link"
-						class:active={board.id === page.params.boardId}
-						href={`/b/${board.id}`}
-						title={board.name}
-						aria-label={board.name}
-						aria-current={board.id === page.params.boardId ? 'page' : undefined}
-						onclick={() => (sidebarOpen = false)}
-					>
-						<span class="board-mark" aria-hidden="true">
-							<span class="board-initials">{boardInitials(board.name)}</span>
-						</span>
-						<span class="board-name">{board.name}</span>
-						{#if board.role === 'owner'}<span class="owner" title="Owner">owner</span>{/if}
-					</a>
+			<nav
+				class="boards"
+				aria-label="Boards"
+				use:dndzone={{
+					items: sidebarItems,
+					type: 'board',
+					flipDurationMs: 120,
+					dropTargetStyle: {},
+					dropTargetClasses: ['dnd-drop-target'],
+					dragDisabled: editingId !== null
+				}}
+				onconsider={handleConsider}
+				onfinalize={handleFinalize}
+			>
+				{#each sidebarItems as board (board.id)}
+					{#if editingId === board.id}
+						<form
+							class="board-row editing"
+							onsubmit={(event) => {
+								event.preventDefault();
+								void saveRename();
+							}}
+						>
+							<input
+								bind:this={renameInput}
+								bind:value={editName}
+								maxlength="100"
+								aria-label={`Rename ${board.name}`}
+								onblur={() => void saveRename()}
+								onkeydown={(event) => {
+									if (event.key === 'Escape') cancelRename();
+								}}
+							/>
+						</form>
+					{:else}
+						<div class="board-row">
+							<a
+								class="board-link"
+								class:active={board.id === page.params.boardId}
+								href={`/b/${board.id}`}
+								title={board.name}
+								aria-label={board.name}
+								aria-current={board.id === page.params.boardId ? 'page' : undefined}
+								onclick={() => (sidebarOpen = false)}
+							>
+								<span class="board-mark" aria-hidden="true">
+									<span class="board-initials">{boardInitials(board.name)}</span>
+								</span>
+								<span class="board-name">{board.name}</span>
+								{#if board.role === 'owner'}<span class="owner" title="Owner">owner</span>{/if}
+							</a>
+							{#if board.role === 'owner'}
+								<button
+									type="button"
+									class="board-rename"
+									aria-label={`Rename ${board.name}`}
+									title="Rename board"
+									onclick={() => void startRename(board)}
+								>
+									<Icon name="edit" size={13} />
+								</button>
+							{/if}
+						</div>
+					{/if}
 				{/each}
 				{#if boards.items.length === 0 && !boards.loading}
 					<p class="muted">No boards yet. Create one to start.</p>
@@ -568,6 +675,68 @@
 		gap: 2px;
 		overflow-y: auto;
 		min-height: 0;
+	}
+
+	.board-row {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		min-width: 0;
+		border-radius: 8px;
+	}
+
+	.boards :global(.dnd-drop-target) {
+		box-shadow: inset 0 2px 0 var(--element-active-color);
+	}
+
+	.board-row .board-link {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.board-rename {
+		opacity: 0;
+		display: inline-grid;
+		place-items: center;
+		width: 26px;
+		height: 26px;
+		padding: 0;
+		border: 0;
+		border-radius: 6px;
+		background: transparent;
+		color: inherit;
+		flex: none;
+		transition: opacity 120ms ease;
+	}
+
+	.board-row:hover .board-rename,
+	.board-row:focus-within .board-rename {
+		opacity: 0.6;
+	}
+
+	.board-rename:hover,
+	.board-rename:focus-visible {
+		opacity: 1;
+		background: var(--lacard-hover);
+	}
+
+	.board-row.editing {
+		padding: 2px 4px;
+		border: 1px solid var(--lacard-border-strong);
+	}
+
+	.board-row.editing input {
+		width: 100%;
+		min-width: 0;
+		padding: 5px 7px;
+		border: 0;
+		background: transparent;
+		color: inherit;
+		font: inherit;
+	}
+
+	.body.collapsed .board-rename {
+		display: none;
 	}
 
 	.board-link,

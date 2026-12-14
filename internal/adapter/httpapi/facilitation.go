@@ -67,7 +67,7 @@ func registerFacilitationRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *boardPathInput) (*facilitationOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		boardID, err := parseUUID(in.BoardID)
 		if err != nil {
@@ -75,7 +75,7 @@ func registerFacilitationRoutes(api huma.API, deps Deps) {
 		}
 		state, err := deps.Facilitation.Get(ctx, identity, boardID)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &facilitationOutput{Body: newFacilitationDTO(state)}, nil
 	})
@@ -91,7 +91,7 @@ func registerFacilitationRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *facilitationInput) (*facilitationOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		boardID, err := parseUUID(in.BoardID)
 		if err != nil {
@@ -114,7 +114,7 @@ func registerFacilitationRoutes(api huma.API, deps Deps) {
 			Count:           in.Body.Count,
 		})
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &facilitationOutput{Body: newFacilitationDTO(state)}, nil
 	})

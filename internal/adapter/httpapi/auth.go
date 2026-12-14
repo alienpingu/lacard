@@ -109,7 +109,7 @@ func registerAuthRoutes(api huma.API, deps Deps) {
 			DisplayName: in.Body.DisplayName,
 		})
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 
 		out := &sessionOutput{
@@ -133,7 +133,7 @@ func registerAuthRoutes(api huma.API, deps Deps) {
 			Password: in.Body.Password,
 		})
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 
 		out := &sessionOutput{
@@ -154,7 +154,7 @@ func registerAuthRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, _ *emptyInput) (*logoutOutput, error) {
 		if identity, ok := identityFrom(ctx); ok && identity.SessionID != nil {
 			if err := deps.Auth.Logout(ctx, *identity.SessionID); err != nil {
-				return nil, apiError(deps.Logger, err)
+				return nil, apiError(ctx, deps.Logger, err)
 			}
 		}
 		return &logoutOutput{
@@ -173,12 +173,12 @@ func registerAuthRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, _ *emptyInput) (*meOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 
 		user, err := deps.Auth.User(ctx, identity.UserID)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 
 		out := &meOutput{}
@@ -209,7 +209,7 @@ func registerAuthRoutes(api huma.API, deps Deps) {
 			ExpiresInDays: in.Body.ExpiresInDays,
 		})
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return tokenOutputFrom(result), nil
 	})
@@ -226,7 +226,7 @@ func registerAuthRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *createTokenInput) (*tokenOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 
 		result, err := deps.Auth.CreateToken(ctx, identity, app.CreateTokenCommand{
@@ -235,7 +235,7 @@ func registerAuthRoutes(api huma.API, deps Deps) {
 			ExpiresInDays: in.Body.ExpiresInDays,
 		})
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return tokenOutputFrom(result), nil
 	})
@@ -250,12 +250,12 @@ func registerAuthRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, _ *emptyInput) (*tokensOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 
 		tokens, err := deps.Auth.ListTokens(ctx, identity)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 
 		items := make([]tokenDTO, 0, len(tokens))
@@ -278,7 +278,7 @@ func registerAuthRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *tokenPathInput) (*emptyOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 
 		tokenID, err := parseUUID(in.TokenID)
@@ -286,7 +286,7 @@ func registerAuthRoutes(api huma.API, deps Deps) {
 			return nil, err
 		}
 		if err := deps.Auth.RevokeToken(ctx, identity, tokenID); err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &emptyOutput{}, nil
 	})

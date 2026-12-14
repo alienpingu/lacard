@@ -215,7 +215,8 @@ func newCloneFixture(t *testing.T) (*ContentService, *cloneStore, uuid.UUID, uui
 	service, err := NewContentService(ContentServiceConfig{
 		Boards: store, Columns: store, Cards: store, Checklists: store, Comments: store,
 		Tags: store, CardTags: store, Tx: cloneTx{}, IDs: cloneIDs{},
-		Clock: cloneClock(time.Unix(1_800_000_000, 0)),
+		Clock:     cloneClock(time.Unix(1_800_000_000, 0)),
+		Templates: cloneTemplates{},
 	})
 	if err != nil {
 		t.Fatalf("new content service: %v", err)

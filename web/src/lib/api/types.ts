@@ -18,9 +18,12 @@ export type MemberTagAssignment = {
 };
 
 export type Snapshot = Schemas['SnapshotDTO'] & {
-	member_tags?: MemberTag[];
-	member_tag_assignments?: MemberTagAssignment[];
+	member_tags?: MemberTag[] | null;
+	member_tag_assignments?: MemberTagAssignment[] | null;
 };
+export type CardTemplate = Schemas['CardTemplateDTO'];
+export type CardTemplateNode = Schemas['TemplateNodeDTO'];
+export type CardTemplateListResponse = Schemas['CardTemplateListOutputBody'];
 export type Column = Schemas['ColumnDTO'];
 export type ColumnView = Schemas['ColumnViewDTO'];
 export type Card = Schemas['CardDTO'];
@@ -38,6 +41,7 @@ export type BoardListResponse = Schemas['BoardListOutputBody'];
 export type CardListResponse = Schemas['CardListOutputBody'];
 
 export type CreateCardBody = Schemas['CreateCardInputBody'];
+export type UpdateBoardBody = Schemas['UpdateBoardInputBody'];
 export type UpdateCardBody = Schemas['UpdateCardInputBody'];
 export type MoveCardBody = Schemas['MoveCardInputBody'];
 export type MoveColumnBody = Schemas['MoveColumnInputBody'];

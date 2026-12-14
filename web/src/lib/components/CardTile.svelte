@@ -10,6 +10,7 @@
 	import DueBadge from './DueBadge.svelte';
 	import EstimateBadge from './EstimateBadge.svelte';
 	import Icon from './Icon.svelte';
+	import MentionText from './MentionText.svelte';
 	import StartBadge from './StartBadge.svelte';
 
 	let { card }: { card: Card } = $props();
@@ -64,10 +65,12 @@
 		{/if}
 	</div>
 
-	<a class="card-body" {href}>
-		<h3>{card.title}</h3>
+	<div class="card-body">
+		<a class="card-title" {href}>
+			<h3>{card.title}</h3>
+		</a>
 		{#if card.description}
-			<p class="description">{card.description}</p>
+			<p class="description"><MentionText text={card.description} /></p>
 		{/if}
 		<div class="meta">
 			<StartBadge {card} />
@@ -93,7 +96,7 @@
 				</span>
 			{/if}
 		</div>
-	</a>
+	</div>
 
 	{#if children.length > 0}
 		<div class="children-block">
@@ -185,12 +188,30 @@
 	}
 
 	.card-body {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
 		padding: 7px 10px 10px;
 		color: inherit;
 		text-decoration: none;
+	}
+
+	.card-title {
+		color: inherit;
+		text-decoration: none;
+	}
+
+	/* Stretched link: the whole body opens the card, except real links inside. */
+	.card-title::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+	}
+
+	.description :global(.link) {
+		position: relative;
+		z-index: 1;
 	}
 
 	h3 {

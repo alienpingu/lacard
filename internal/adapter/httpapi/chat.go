@@ -147,7 +147,7 @@ func registerChatRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *chatHistoryInput) (*chatPageOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		boardID, err := parseUUID(in.BoardID)
 		if err != nil {
@@ -159,7 +159,7 @@ func registerChatRoutes(api huma.API, deps Deps) {
 		}
 		page, err := deps.Chat.BoardHistory(ctx, identity, boardID, before, in.Limit)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &chatPageOutput{Body: newChatPageDTO(page)}, nil
 	})
@@ -175,7 +175,7 @@ func registerChatRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *chatPostInput) (*chatMessageOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		boardID, err := parseUUID(in.BoardID)
 		if err != nil {
@@ -183,7 +183,7 @@ func registerChatRoutes(api huma.API, deps Deps) {
 		}
 		message, err := deps.Chat.PostBoard(ctx, identity, boardID, in.Body.Body)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &chatMessageOutput{Body: newChatMessageDTO(message)}, nil
 	})
@@ -199,14 +199,14 @@ func registerChatRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *boardPathInput) (*emptyOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		boardID, err := parseUUID(in.BoardID)
 		if err != nil {
 			return nil, err
 		}
 		if err := deps.Chat.MarkBoardRead(ctx, identity, boardID); err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &emptyOutput{}, nil
 	})
@@ -221,11 +221,11 @@ func registerChatRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, _ *emptyInput) (*dmListOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		conversations, err := deps.Chat.ListDMs(ctx, identity)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		out := &dmListOutput{}
 		out.Body.Items = make([]dmConversationDTO, 0, len(conversations))
@@ -247,7 +247,7 @@ func registerChatRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *openDMInput) (*dmConversationOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		var conversation domain.DMConversation
 		switch {
@@ -258,12 +258,12 @@ func registerChatRoutes(api huma.API, deps Deps) {
 			}
 			conversation, err = deps.Chat.OpenDM(ctx, identity, peerID)
 			if err != nil {
-				return nil, apiError(deps.Logger, err)
+				return nil, apiError(ctx, deps.Logger, err)
 			}
 		case in.Body.Email != "":
 			conversation, err = deps.Chat.OpenDMByEmail(ctx, identity, in.Body.Email)
 			if err != nil {
-				return nil, apiError(deps.Logger, err)
+				return nil, apiError(ctx, deps.Logger, err)
 			}
 		default:
 			return nil, huma.Error422UnprocessableEntity("provide user_id or email")
@@ -281,7 +281,7 @@ func registerChatRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *dmHistoryInput) (*chatPageOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		conversationID, err := parseUUID(in.ConversationID)
 		if err != nil {
@@ -293,7 +293,7 @@ func registerChatRoutes(api huma.API, deps Deps) {
 		}
 		page, err := deps.Chat.DMHistory(ctx, identity, conversationID, before, in.Limit)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &chatPageOutput{Body: newChatPageDTO(page)}, nil
 	})
@@ -309,7 +309,7 @@ func registerChatRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *dmPostInput) (*chatMessageOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		conversationID, err := parseUUID(in.ConversationID)
 		if err != nil {
@@ -317,7 +317,7 @@ func registerChatRoutes(api huma.API, deps Deps) {
 		}
 		message, err := deps.Chat.PostDM(ctx, identity, conversationID, in.Body.Body)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &chatMessageOutput{Body: newChatMessageDTO(message)}, nil
 	})
@@ -333,14 +333,14 @@ func registerChatRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *dmPathInput) (*emptyOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		conversationID, err := parseUUID(in.ConversationID)
 		if err != nil {
 			return nil, err
 		}
 		if err := deps.Chat.MarkDMRead(ctx, identity, conversationID); err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &emptyOutput{}, nil
 	})
