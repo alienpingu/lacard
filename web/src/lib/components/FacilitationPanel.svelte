@@ -213,9 +213,9 @@
 				</section>
 
 				<section>
-					<span class="label">Spotlight</span>
+					<span class="label">Open for everyone</span>
 					<div class="row">
-						<select bind:value={spotCard} aria-label="Spotlight card">
+						<select bind:value={spotCard} aria-label="Card to open for everyone">
 							<option value="">Card…</option>
 							{#each cards as card (card.id)}
 								<option value={card.id}>{card.title}</option>
@@ -226,11 +226,11 @@
 							disabled={busy || !spotCard}
 							onclick={() => run('spotlight.set', { card_id: spotCard })}
 						>
-							Show
+							Open
 						</button>
 					</div>
 					<div class="row">
-						<select bind:value={spotColumn} aria-label="Spotlight column">
+						<select bind:value={spotColumn} aria-label="Column to focus for everyone">
 							<option value="">Column…</option>
 							{#each store.columns as column (column.id)}
 								<option value={column.id}>{column.title}</option>
@@ -241,7 +241,7 @@
 							disabled={busy || !spotColumn}
 							onclick={() => run('spotlight.set', { column_id: spotColumn })}
 						>
-							Show
+							Focus
 						</button>
 					</div>
 					{#if live.spotlight}
@@ -251,7 +251,7 @@
 							disabled={busy}
 							onclick={() => run('spotlight.clear')}
 						>
-							Clear spotlight
+							Clear focus
 						</button>
 					{/if}
 				</section>

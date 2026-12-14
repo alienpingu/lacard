@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { getContext, tick } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 
 	import { session } from '$lib/stores/session.svelte';
 	import type { BoardStore, BoardViewMode } from '$lib/stores/board.svelte';
@@ -119,14 +121,25 @@
 	$effect(() => {
 		const target = spotlight;
 		if (!target) return;
-		const selector = target.card_id
-			? `[data-card-id="${target.card_id}"]`
-			: `[data-column-id="${target.column_id}"]`;
-		document.querySelector(selector)?.scrollIntoView({
-			behavior: 'smooth',
-			block: 'center',
-			inline: 'center'
-		});
+		// Each facilitation update navigates once per tab, so closing the card
+		// does not immediately reopen it.
+		const seenKey = `lacard-focus-seen:${store.boardId}`;
+		const version = store.facilitation.updated_at;
+		try {
+			if (sessionStorage.getItem(seenKey) === version) return;
+			sessionStorage.setItem(seenKey, version);
+		} catch {
+			// Storage can be unavailable in private mode.
+		}
+		if (target.card_id) {
+			if (page.params.cardId !== target.card_id) {
+				void goto(`/b/${store.boardId}/c/${target.card_id}`, { replaceState: true });
+			}
+			return;
+		}
+		document
+			.querySelector(`[data-column-id="${target.column_id}"]`)
+			?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
 	});
 
 	async function startAddColumn(): Promise<void> {
@@ -381,7 +394,7 @@
 				{/if}
 			</div>
 		{:else}
-			<div class="board" class:spotlighting={Boolean(spotlight)}>
+			<div class="board">
 				{#each visibleColumns as column (column.id)}
 					<BoardColumn {column} dragEnabled={!filtering && !store.locked} onMoveCard={handleMove} />
 				{/each}
@@ -744,14 +757,6 @@
 		gap: 12px;
 		overflow-x: auto;
 		padding-bottom: 8px;
-	}
-
-	.board.spotlighting :global(.card:not(.spotlighted)) {
-		opacity: 0.4;
-	}
-
-	.board.spotlighting :global(.column.spotlighted) :global(.card) {
-		opacity: 1;
 	}
 
 	.add-column {
