@@ -23,6 +23,7 @@
 	import Icon from './Icon.svelte';
 	import MemberLabels from './MemberLabels.svelte';
 	import ObcTabRow from './openbridge/ObcTabRow.svelte';
+	import TagManager from './TagManager.svelte';
 
 	const store = getContext<BoardStore>('board');
 
@@ -230,6 +231,7 @@
 				{/if}
 			</div>
 			<MemberLabels {store} />
+			<TagManager {store} />
 			<BoardShare />
 			{#if store.presence.length > 0 && !store.facilitation.private}
 				<div class="online" title="Online now">

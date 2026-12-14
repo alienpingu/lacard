@@ -22,7 +22,7 @@ import type {
 	ChatMessage,
 	MemberTag
 } from '$lib/api/types';
-import { findCardInColumns, noFilters, type BoardFilters } from '$lib/utils/tree';
+import { findCardInColumns, flattenCards, noFilters, type BoardFilters } from '$lib/utils/tree';
 
 import { boards } from './boards.svelte';
 import { toasts } from './toast.svelte';
@@ -503,6 +503,25 @@ export class BoardStore {
 		await this.mutate(async () => {
 			await unwrap(await api.DELETE('/v1/tags/{tagID}', { params: { path: { tagID: tagId } } }));
 		});
+		if (this.filters.tag === tagId) this.filters = { ...this.filters, tag: '' };
+	}
+
+	/** Detaches a tag from every card on the board, keeping the tag itself. */
+	async removeTagFromAllCards(tagId: string): Promise<number> {
+		const affected = flattenCards(this.columns).filter(({ card }) =>
+			(card.tags ?? []).some((tag) => tag.id === tagId)
+		);
+		for (const { card } of affected) {
+			const remaining = (card.tags ?? []).map((tag) => tag.id).filter((id) => id !== tagId);
+			await unwrap(
+				await api.PUT('/v1/cards/{cardID}/tags', {
+					params: { path: { cardID: card.id } },
+					body: { tag_ids: remaining }
+				})
+			);
+		}
+		await this.load();
+		return affected.length;
 	}
 
 	async createMemberTag(name: string, color: string): Promise<void> {
