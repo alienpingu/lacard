@@ -4,6 +4,8 @@ import type {
 	Card,
 	Column,
 	ColumnView,
+	CardTemplate,
+	CardTemplateListResponse,
 	CreateCardBody,
 	Member,
 	MoveCardBody,
@@ -56,6 +58,8 @@ export class BoardStore {
 	facilitation = $state<FacilitationState>(emptyFacilitation());
 	cursors = $state<Record<string, LiveCursor>>({});
 	lastChatMessage = $state<ChatMessage | null>(null);
+	templates = $state<CardTemplate[]>([]);
+	templatesLoading = $state(false);
 
 	private request = 0;
 	private syncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -289,6 +293,56 @@ export class BoardStore {
 			)
 		);
 		await boards.load(true);
+	}
+
+	async loadTemplates(force = false): Promise<void> {
+		if (this.templates.length > 0 && !force) return;
+		this.templatesLoading = true;
+		try {
+			const data = await unwrap<CardTemplateListResponse>(
+				await api.GET('/v1/boards/{boardID}/templates', {
+					params: { path: { boardID: this.boardId } }
+				})
+			);
+			this.templates = data.items ?? [];
+		} catch (err) {
+			toasts.push(errorMessage(err), 'error');
+		} finally {
+			this.templatesLoading = false;
+		}
+	}
+
+	async saveCardTemplate(cardId: string, name: string): Promise<CardTemplate> {
+		const template = await unwrap<CardTemplate>(
+			await api.POST('/v1/cards/{cardID}/templates', {
+				params: { path: { cardID: cardId } },
+				body: { name }
+			})
+		);
+		this.templates = [...this.templates.filter((item) => item.id !== template.id), template].sort(
+			(a, b) => a.name.localeCompare(b.name)
+		);
+		return template;
+	}
+
+	async instantiateTemplate(templateId: string, columnId: string): Promise<Card> {
+		const card = await unwrap<Card>(
+			await api.POST('/v1/templates/{templateID}/cards', {
+				params: { path: { templateID: templateId } },
+				body: { column_id: columnId }
+			})
+		);
+		await this.load();
+		return card;
+	}
+
+	async deleteTemplate(templateId: string): Promise<void> {
+		await unwrap(
+			await api.DELETE('/v1/templates/{templateID}', {
+				params: { path: { templateID: templateId } }
+			})
+		);
+		this.templates = this.templates.filter((item) => item.id !== templateId);
 	}
 
 	async renameColumn(columnId: string, title: string): Promise<void> {

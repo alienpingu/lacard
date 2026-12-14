@@ -31,6 +31,9 @@
 	let estimateValue = $state<number | undefined>(undefined);
 	let blockedByValue = $state('');
 	let fieldError = $state<string | null>(null);
+	let templateName = $state('');
+	let savingTemplate = $state(false);
+	let templateMessage = $state<string | null>(null);
 	let newChecklist = $state('');
 	let newSubCard = $state('');
 	let newTagName = $state('');
@@ -414,6 +417,24 @@
 		}
 	}
 
+	async function saveTemplate(event: SubmitEvent): Promise<void> {
+		event.preventDefault();
+		if (!card || savingTemplate) return;
+		const name = templateName.trim() || card.title;
+		savingTemplate = true;
+		templateMessage = null;
+		fieldError = null;
+		try {
+			await store.saveCardTemplate(card.id, name);
+			templateName = '';
+			templateMessage = `Saved “${name}”.`;
+		} catch (err) {
+			fieldError = err instanceof Error ? err.message : 'Could not save the template';
+		} finally {
+			savingTemplate = false;
+		}
+	}
+
 	function close(): void {
 		// Replace the card entry so Back returns to the previous page instead
 		// of immediately reopening the modal.
@@ -740,6 +761,22 @@
 							<input bind:value={newTagName} placeholder="New tag name" maxlength="40" />
 							<button type="submit" class="small">Add tag</button>
 						</form>
+					</section>
+
+					<section class="side-section">
+						<span class="label">Template</span>
+						<form class="tag-form" onsubmit={saveTemplate}>
+							<input
+								bind:value={templateName}
+								placeholder="Template name"
+								maxlength="80"
+								aria-label="Template name"
+							/>
+							<button type="submit" class="small" disabled={savingTemplate}>
+								{savingTemplate ? 'Saving…' : 'Save as template'}
+							</button>
+						</form>
+						{#if templateMessage}<p class="muted">{templateMessage}</p>{/if}
 					</section>
 
 					<section class="side-section danger-zone">

@@ -229,6 +229,7 @@ func newServeCmd() *cobra.Command {
 				MemberTags:    store,
 				Mentions:      notificationService,
 				Notifications: notificationService,
+				Templates:     store,
 			})
 			if err != nil {
 				return err

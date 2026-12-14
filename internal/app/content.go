@@ -35,6 +35,8 @@ type ContentServiceConfig struct {
 	Mentions MentionNotifier
 	// Notifications receives assignment, comment, due, and blocking events.
 	Notifications CardNotifications
+	// Templates stores reusable card blueprints.
+	Templates CardTemplateRepository
 }
 
 // ContentService implements columns, cards, checklists, tags, and snapshots.
@@ -55,13 +57,14 @@ type ContentService struct {
 	memberTags    MemberTagRepository
 	mentions      MentionNotifier
 	notifications CardNotifications
+	templates     CardTemplateRepository
 }
 
 // NewContentService validates dependencies.
 func NewContentService(cfg ContentServiceConfig) (*ContentService, error) {
 	if cfg.Boards == nil || cfg.Columns == nil || cfg.Cards == nil || cfg.Checklists == nil ||
-		cfg.Comments == nil || cfg.Tags == nil || cfg.CardTags == nil || cfg.Tx == nil ||
-		cfg.IDs == nil || cfg.Clock == nil {
+		cfg.Comments == nil || cfg.Tags == nil || cfg.CardTags == nil || cfg.Templates == nil ||
+		cfg.Tx == nil || cfg.IDs == nil || cfg.Clock == nil {
 		return nil, fmt.Errorf("content service: all dependencies are required")
 	}
 	service := &ContentService{
@@ -81,6 +84,7 @@ func NewContentService(cfg ContentServiceConfig) (*ContentService, error) {
 		memberTags:    cfg.MemberTags,
 		mentions:      cfg.Mentions,
 		notifications: cfg.Notifications,
+		templates:     cfg.Templates,
 	}
 	if service.mentions == nil {
 		service.mentions = NoopMentionNotifier{}

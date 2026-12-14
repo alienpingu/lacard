@@ -21,6 +21,9 @@ export type Snapshot = Schemas['SnapshotDTO'] & {
 	member_tags?: MemberTag[] | null;
 	member_tag_assignments?: MemberTagAssignment[] | null;
 };
+export type CardTemplate = Schemas['CardTemplateDTO'];
+export type CardTemplateNode = Schemas['TemplateNodeDTO'];
+export type CardTemplateListResponse = Schemas['CardTemplateListOutputBody'];
 export type Column = Schemas['ColumnDTO'];
 export type ColumnView = Schemas['ColumnViewDTO'];
 export type Card = Schemas['CardDTO'];

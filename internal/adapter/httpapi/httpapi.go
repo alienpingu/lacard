@@ -101,6 +101,7 @@ func NewRouter(deps Deps) http.Handler {
 	if deps.Content != nil {
 		registerColumnRoutes(api, deps)
 		registerCardRoutes(api, deps)
+		registerCardTemplateRoutes(api, deps)
 		registerChecklistRoutes(api, deps)
 		registerCommentRoutes(api, deps)
 		registerTagRoutes(api, deps)
