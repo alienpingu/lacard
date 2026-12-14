@@ -22,6 +22,9 @@
 	let creating = $state(false);
 	let newName = $state('');
 	let newInput: HTMLInputElement | undefined = $state();
+	let editingId = $state<string | null>(null);
+	let editName = $state('');
+	let renameInput: HTMLInputElement | undefined = $state();
 
 	const activeBoard = $derived(boards.items.find((board) => board.id === page.params.boardId));
 	const displayName = $derived(session.user?.display_name ?? 'Account');
@@ -75,6 +78,35 @@
 			creating = false;
 			sidebarOpen = false;
 			await goto(`/b/${board.id}`);
+		} catch (err) {
+			toasts.push(errorMessage(err), 'error');
+		}
+	}
+
+	async function startRename(board: { id: string; name: string }): Promise<void> {
+		editingId = board.id;
+		editName = board.name;
+		await tick();
+		renameInput?.focus();
+		renameInput?.select();
+	}
+
+	function cancelRename(): void {
+		editingId = null;
+		editName = '';
+	}
+
+	async function saveRename(): Promise<void> {
+		const id = editingId;
+		const name = editName.trim();
+		if (!id) return;
+		if (!name) {
+			toasts.push('A board name is required', 'error');
+			return;
+		}
+		try {
+			await boards.update(id, name);
+			cancelRename();
 		} catch (err) {
 			toasts.push(errorMessage(err), 'error');
 		}
@@ -197,21 +229,55 @@
 
 			<nav class="boards" aria-label="Boards">
 				{#each boards.items as board (board.id)}
-					<a
-						class="board-link"
-						class:active={board.id === page.params.boardId}
-						href={`/b/${board.id}`}
-						title={board.name}
-						aria-label={board.name}
-						aria-current={board.id === page.params.boardId ? 'page' : undefined}
-						onclick={() => (sidebarOpen = false)}
-					>
-						<span class="board-mark" aria-hidden="true">
-							<span class="board-initials">{boardInitials(board.name)}</span>
-						</span>
-						<span class="board-name">{board.name}</span>
-						{#if board.role === 'owner'}<span class="owner" title="Owner">owner</span>{/if}
-					</a>
+					{#if editingId === board.id}
+						<form
+							class="board-row editing"
+							onsubmit={(event) => {
+								event.preventDefault();
+								void saveRename();
+							}}
+						>
+							<input
+								bind:this={renameInput}
+								bind:value={editName}
+								maxlength="100"
+								aria-label={`Rename ${board.name}`}
+								onblur={() => void saveRename()}
+								onkeydown={(event) => {
+									if (event.key === 'Escape') cancelRename();
+								}}
+							/>
+						</form>
+					{:else}
+						<div class="board-row">
+							<a
+								class="board-link"
+								class:active={board.id === page.params.boardId}
+								href={`/b/${board.id}`}
+								title={board.name}
+								aria-label={board.name}
+								aria-current={board.id === page.params.boardId ? 'page' : undefined}
+								onclick={() => (sidebarOpen = false)}
+							>
+								<span class="board-mark" aria-hidden="true">
+									<span class="board-initials">{boardInitials(board.name)}</span>
+								</span>
+								<span class="board-name">{board.name}</span>
+								{#if board.role === 'owner'}<span class="owner" title="Owner">owner</span>{/if}
+							</a>
+							{#if board.role === 'owner'}
+								<button
+									type="button"
+									class="board-rename"
+									aria-label={`Rename ${board.name}`}
+									title="Rename board"
+									onclick={() => void startRename(board)}
+								>
+									<Icon name="edit" size={13} />
+								</button>
+							{/if}
+						</div>
+					{/if}
 				{/each}
 				{#if boards.items.length === 0 && !boards.loading}
 					<p class="muted">No boards yet. Create one to start.</p>
@@ -568,6 +634,64 @@
 		gap: 2px;
 		overflow-y: auto;
 		min-height: 0;
+	}
+
+	.board-row {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		min-width: 0;
+		border-radius: 8px;
+	}
+
+	.board-row .board-link {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.board-rename {
+		opacity: 0;
+		display: inline-grid;
+		place-items: center;
+		width: 26px;
+		height: 26px;
+		padding: 0;
+		border: 0;
+		border-radius: 6px;
+		background: transparent;
+		color: inherit;
+		flex: none;
+		transition: opacity 120ms ease;
+	}
+
+	.board-row:hover .board-rename,
+	.board-row:focus-within .board-rename {
+		opacity: 0.6;
+	}
+
+	.board-rename:hover,
+	.board-rename:focus-visible {
+		opacity: 1;
+		background: var(--lacard-hover);
+	}
+
+	.board-row.editing {
+		padding: 2px 4px;
+		border: 1px solid var(--lacard-border-strong);
+	}
+
+	.board-row.editing input {
+		width: 100%;
+		min-width: 0;
+		padding: 5px 7px;
+		border: 0;
+		background: transparent;
+		color: inherit;
+		font: inherit;
+	}
+
+	.body.collapsed .board-rename {
+		display: none;
 	}
 
 	.board-link,

@@ -29,6 +29,19 @@ async function create(name: string): Promise<Board> {
 	return board;
 }
 
+async function update(id: string, name: string): Promise<Board> {
+	const board = await unwrap<Board>(
+		await api.PATCH('/v1/boards/{boardID}', {
+			params: { path: { boardID: id } },
+			body: { name }
+		})
+	);
+	items = items.map((item) =>
+		item.id === board.id ? { ...item, name: board.name, version: board.version } : item
+	);
+	return board;
+}
+
 function clear(): void {
 	items = [];
 	loaded = false;
@@ -47,5 +60,6 @@ export const boards = {
 	},
 	load,
 	create,
+	update,
 	clear
 };

@@ -79,6 +79,42 @@
 	const view = $derived(store.view);
 	const spotlight = $derived(store.facilitation.spotlight);
 
+	let renaming = $state(false);
+	let boardNameDraft = $state('');
+	let boardNameInput: HTMLInputElement | undefined = $state();
+
+	async function startBoardRename(): Promise<void> {
+		boardNameDraft = store.board?.name ?? '';
+		renaming = true;
+		await tick();
+		boardNameInput?.focus();
+		boardNameInput?.select();
+	}
+
+	function cancelBoardRename(): void {
+		renaming = false;
+		boardNameDraft = '';
+	}
+
+	async function saveBoardName(): Promise<void> {
+		const name = boardNameDraft.trim();
+		if (!renaming) return;
+		if (!name) {
+			cancelBoardRename();
+			return;
+		}
+		if (name === store.board?.name) {
+			cancelBoardRename();
+			return;
+		}
+		try {
+			await store.renameBoard(name);
+			cancelBoardRename();
+		} catch {
+			// The store reports the error.
+		}
+	}
+
 	$effect(() => {
 		const target = spotlight;
 		if (!target) return;
@@ -133,7 +169,41 @@
 	<header class="board-head">
 		<div class="title-block">
 			<p class="eyebrow">Board</p>
-			<h1>{store.board?.name}</h1>
+			{#if renaming}
+				<form
+					class="rename-board"
+					onsubmit={(event) => {
+						event.preventDefault();
+						void saveBoardName();
+					}}
+				>
+					<input
+						bind:this={boardNameInput}
+						bind:value={boardNameDraft}
+						maxlength="100"
+						aria-label="Board name"
+						onblur={() => void saveBoardName()}
+						onkeydown={(event) => {
+							if (event.key === 'Escape') cancelBoardRename();
+						}}
+					/>
+				</form>
+			{:else}
+				<div class="title-row">
+					<h1>{store.board?.name}</h1>
+					{#if store.board?.role === 'owner'}
+						<button
+							type="button"
+							class="rename-trigger"
+							title="Rename board"
+							aria-label="Rename board"
+							onclick={() => void startBoardRename()}
+						>
+							<Icon name="edit" size={14} />
+						</button>
+					{/if}
+				</div>
+			{/if}
 			<p class="meta">
 				{totalCards}
 				{totalCards === 1 ? 'card' : 'cards'} · {store.members.length}
@@ -374,6 +444,59 @@
 
 	.title-block {
 		min-width: 0;
+	}
+
+	.title-row {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-width: 0;
+	}
+
+	.title-row h1 {
+		margin: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.rename-trigger {
+		opacity: 0;
+		display: inline-grid;
+		place-items: center;
+		width: 26px;
+		height: 26px;
+		padding: 0;
+		border: 0;
+		border-radius: 6px;
+		background: transparent;
+		color: inherit;
+		flex: none;
+		transition: opacity 120ms ease;
+	}
+
+	.title-row:hover .rename-trigger,
+	.title-row:focus-within .rename-trigger {
+		opacity: 0.6;
+	}
+
+	.rename-trigger:hover,
+	.rename-trigger:focus-visible {
+		opacity: 1;
+		background: var(--lacard-hover);
+	}
+
+	.rename-board input {
+		margin: 0;
+		padding: 2px 6px;
+		border: 1px solid var(--lacard-border-strong);
+		border-radius: 6px;
+		background: transparent;
+		color: inherit;
+		font-size: 1.5rem;
+		font-weight: 700;
+		letter-spacing: -0.03em;
+		max-width: 100%;
 	}
 
 	.eyebrow {

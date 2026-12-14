@@ -38,6 +38,7 @@ export type BoardListResponse = Schemas['BoardListOutputBody'];
 export type CardListResponse = Schemas['CardListOutputBody'];
 
 export type CreateCardBody = Schemas['CreateCardInputBody'];
+export type UpdateBoardBody = Schemas['UpdateBoardInputBody'];
 export type UpdateCardBody = Schemas['UpdateCardInputBody'];
 export type MoveCardBody = Schemas['MoveCardInputBody'];
 export type MoveColumnBody = Schemas['MoveColumnInputBody'];

@@ -1,5 +1,6 @@
 import { api, ApiError, errorMessage, unwrap } from '$lib/api/client';
 import type {
+	Board,
 	Card,
 	Column,
 	ColumnView,
@@ -9,6 +10,7 @@ import type {
 	MoveColumnBody,
 	Snapshot,
 	Tag,
+	UpdateBoardBody,
 	UpdateCardBody,
 	UpdateChecklistBody,
 	UpdateCommentBody,
@@ -22,6 +24,7 @@ import type {
 } from '$lib/api/types';
 import { findCardInColumns, noFilters, type BoardFilters } from '$lib/utils/tree';
 
+import { boards } from './boards.svelte';
 import { toasts } from './toast.svelte';
 import { nextSyncAction } from '$lib/realtime/version';
 
@@ -274,6 +277,18 @@ export class BoardStore {
 				})
 			)
 		);
+	}
+
+	async renameBoard(name: string): Promise<void> {
+		await this.mutate(async () =>
+			unwrap<Board>(
+				await api.PATCH('/v1/boards/{boardID}', {
+					params: { path: { boardID: this.boardId } },
+					body: { name }
+				})
+			)
+		);
+		await boards.load(true);
 	}
 
 	async renameColumn(columnId: string, title: string): Promise<void> {
