@@ -27,6 +27,11 @@
 	let creating = $state(false);
 	let created = $state<string | null>(null);
 	let preferences = $state<NotificationPreference[]>([]);
+	let pushSupported = $state(false);
+	let pushConfigured = $state(false);
+	let pushEnabled = $state(false);
+	let pushBusy = $state(false);
+	let pushNote = $state<string | null>(null);
 
 	const notificationLabels: Record<string, string> = {
 		assigned: 'Assigned to a card',
@@ -48,7 +53,109 @@
 		cursorSettings.load();
 		void loadTokens();
 		void loadPreferences();
+		void loadPush();
 	});
+
+	function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
+		const padding = '='.repeat((4 - (base64.length % 4)) % 4);
+		const normalized = (base64 + padding).replace(/-/g, '+').replace(/_/g, '/');
+		const raw = atob(normalized);
+		const bytes = new Uint8Array(new ArrayBuffer(raw.length));
+		for (let index = 0; index < raw.length; index += 1) {
+			bytes[index] = raw.charCodeAt(index);
+		}
+		return bytes;
+	}
+
+	async function pushKey(): Promise<string> {
+		const response = await fetch('/api/v1/push/public-key', { credentials: 'include' });
+		if (!response.ok) return '';
+		const data = (await response.json()) as { enabled?: boolean; public_key?: string };
+		pushConfigured = Boolean(data.enabled && data.public_key);
+		return data.public_key ?? '';
+	}
+
+	async function loadPush(): Promise<void> {
+		const key = await pushKey().catch(() => '');
+		if (!key) return;
+		if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+		pushSupported = true;
+		try {
+			const registration = await navigator.serviceWorker.ready;
+			pushEnabled = Boolean(await registration.pushManager.getSubscription());
+		} catch {
+			pushEnabled = false;
+		}
+	}
+
+	async function enablePush(): Promise<void> {
+		if (!pushSupported || pushBusy) return;
+		pushBusy = true;
+		pushNote = null;
+		try {
+			const permission = await Notification.requestPermission();
+			if (permission !== 'granted') {
+				pushNote = 'Permission was denied by the browser.';
+				return;
+			}
+			const key = await pushKey();
+			if (!key) {
+				pushNote = 'Push is not configured on this server.';
+				return;
+			}
+			const registration = await navigator.serviceWorker.ready;
+			const subscription =
+				(await registration.pushManager.getSubscription()) ??
+				(await registration.pushManager.subscribe({
+					userVisibleOnly: true,
+					applicationServerKey: urlBase64ToUint8Array(key)
+				}));
+			const payload = subscription.toJSON() as {
+				endpoint?: string;
+				keys?: { p256dh?: string; auth?: string };
+			};
+			const response = await fetch('/api/v1/push/subscriptions', {
+				method: 'POST',
+				credentials: 'include',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					endpoint: payload.endpoint,
+					keys: payload.keys,
+					user_agent: navigator.userAgent
+				})
+			});
+			if (!response.ok) throw new Error(`Could not register this device (${response.status})`);
+			pushEnabled = true;
+		} catch (err) {
+			pushNote = err instanceof Error ? err.message : 'Could not enable notifications';
+		} finally {
+			pushBusy = false;
+		}
+	}
+
+	async function disablePush(): Promise<void> {
+		if (pushBusy) return;
+		pushBusy = true;
+		pushNote = null;
+		try {
+			const registration = await navigator.serviceWorker.ready;
+			const subscription = await registration.pushManager.getSubscription();
+			if (subscription) {
+				await fetch('/api/v1/push/subscriptions', {
+					method: 'DELETE',
+					credentials: 'include',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ endpoint: subscription.endpoint })
+				});
+				await subscription.unsubscribe();
+			}
+			pushEnabled = false;
+		} catch (err) {
+			pushNote = err instanceof Error ? err.message : 'Could not disable notifications';
+		} finally {
+			pushBusy = false;
+		}
+	}
 
 	async function loadPreferences(): Promise<void> {
 		try {
@@ -222,6 +329,32 @@
 
 	<section class="card">
 		<h2>Notifications</h2>
+		<div class="push-block">
+			<div>
+				<strong>Device notifications</strong>
+				<p class="help">
+					{#if pushEnabled}
+						Enabled on this device, even when the tab is closed.
+					{:else if pushSupported && pushConfigured}
+						Get native notifications from this app, including the installed web app.
+					{:else if pushSupported}
+						Push is not configured on this server.
+					{:else}
+						This browser does not support push notifications.
+					{/if}
+				</p>
+			</div>
+			{#if pushSupported && pushConfigured}
+				<button
+					type="button"
+					disabled={pushBusy}
+					onclick={() => void (pushEnabled ? disablePush() : enablePush())}
+				>
+					{pushEnabled ? 'Disable' : 'Enable'}
+				</button>
+			{/if}
+		</div>
+		{#if pushNote}<p class="help" role="status">{pushNote}</p>{/if}
 		{#if preferences.length === 0}
 			<p class="help">Notification preferences are unavailable.</p>
 		{:else}
@@ -365,6 +498,35 @@
 		margin: 0 0 12px;
 		font-size: 0.95rem;
 		letter-spacing: -0.015em;
+	}
+
+	.push-block {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 14px;
+		padding-bottom: 12px;
+		margin-bottom: 12px;
+		border-bottom: 1px solid var(--lacard-border);
+	}
+
+	.push-block strong {
+		font-size: 0.86rem;
+	}
+
+	.push-block button {
+		padding: 6px 14px;
+		border: 1px solid var(--lacard-border-strong);
+		border-radius: 8px;
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		font-size: 0.78rem;
+		white-space: nowrap;
+	}
+
+	.push-block button:hover {
+		background: var(--lacard-hover);
 	}
 
 	.profile {

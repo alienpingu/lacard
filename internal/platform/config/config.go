@@ -39,6 +39,11 @@ type Config struct {
 	OAuthGitHubClientID     string
 	OAuthGitHubClientSecret string
 	OAuthStateSecret        string
+
+	// Web push. Enabled only when both VAPID keys are set.
+	VAPIDPublicKey  string
+	VAPIDPrivateKey string
+	VAPIDSubject    string
 }
 
 // EnabledOAuthProviders returns provider names that are fully configured.
@@ -71,6 +76,9 @@ func Load() (Config, error) {
 		OAuthGitHubClientID:          os.Getenv("LACARD_OAUTH_GITHUB_CLIENT_ID"),
 		OAuthGitHubClientSecret:      os.Getenv("LACARD_OAUTH_GITHUB_CLIENT_SECRET"),
 		OAuthStateSecret:             os.Getenv("LACARD_OAUTH_STATE_SECRET"),
+		VAPIDPublicKey:               os.Getenv("LACARD_VAPID_PUBLIC_KEY"),
+		VAPIDPrivateKey:              os.Getenv("LACARD_VAPID_PRIVATE_KEY"),
+		VAPIDSubject:                 env("LACARD_VAPID_SUBJECT", "mailto:admin@localhost"),
 	}
 
 	var err error
@@ -128,6 +136,9 @@ func (c Config) Validate() error {
 	}
 	if len(c.EnabledOAuthProviders()) > 0 && strings.TrimSpace(c.OAuthStateSecret) == "" {
 		return fmt.Errorf("LACARD_OAUTH_STATE_SECRET is required when a social provider is enabled")
+	}
+	if (strings.TrimSpace(c.VAPIDPublicKey) == "") != (strings.TrimSpace(c.VAPIDPrivateKey) == "") {
+		return fmt.Errorf("LACARD_VAPID_PUBLIC_KEY and LACARD_VAPID_PRIVATE_KEY must be set together")
 	}
 	return nil
 }

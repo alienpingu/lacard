@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -20,6 +21,9 @@ type NotificationServiceConfig struct {
 	IDs           IDGenerator
 	Clock         Clock
 	Publisher     Publisher
+	// Push is optional; when set, notifications are also delivered to the
+	// user's registered browser endpoints.
+	Push Pusher
 }
 
 // NotificationService creates, lists, and reads per-recipient notifications.
@@ -28,6 +32,7 @@ type NotificationService struct {
 	ids           IDGenerator
 	clock         Clock
 	publisher     Publisher
+	push          Pusher
 }
 
 // NewNotificationService validates dependencies.
@@ -40,6 +45,7 @@ func NewNotificationService(cfg NotificationServiceConfig) (*NotificationService
 		ids:           cfg.IDs,
 		clock:         cfg.Clock,
 		publisher:     cfg.Publisher,
+		push:          cfg.Push,
 	}, nil
 }
 
@@ -210,6 +216,13 @@ func (s *NotificationService) notify(ctx context.Context, actor Identity, recipi
 			continue
 		}
 		unread, _ := s.notifications.UnreadNotificationCount(ctx, userID)
+		if s.push != nil {
+			pushCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			go func(userID uuid.UUID, notification domain.Notification) {
+				defer cancel()
+				_ = s.push.PushNotification(pushCtx, userID, notification)
+			}(userID, notification)
+		}
 		if s.publisher != nil {
 			_ = s.publisher.PublishUser(ctx, UserEvent{
 				V:       1,

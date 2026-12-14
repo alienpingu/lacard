@@ -122,11 +122,24 @@ func newServeCmd() *cobra.Command {
 				return err
 			}
 
+			pushService, err := app.NewPushService(app.PushServiceConfig{
+				Subscriptions: store,
+				IDs:           id.Generator{},
+				Clock:         clock.System{},
+				PublicKey:     cfg.VAPIDPublicKey,
+				PrivateKey:    cfg.VAPIDPrivateKey,
+				Subject:       cfg.VAPIDSubject,
+			})
+			if err != nil {
+				return err
+			}
+
 			notificationService, err := app.NewNotificationService(app.NotificationServiceConfig{
 				Notifications: store,
 				IDs:           id.Generator{},
 				Clock:         clock.System{},
 				Publisher:     publisher,
+				Push:          pushService,
 			})
 			if err != nil {
 				return err
@@ -252,6 +265,7 @@ func newServeCmd() *cobra.Command {
 				Chat:          chatService,
 				MemberTags:    memberTagService,
 				Notifications: notificationService,
+				Push:          pushService,
 				OAuth:         oauthService,
 				PublicURL:     publicURL,
 				CookieSecure:  cfg.CookieSecure,

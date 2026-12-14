@@ -16,11 +16,19 @@
 
 	onMount(() => {
 		theme.init();
+		if ('serviceWorker' in navigator) {
+			void navigator.serviceWorker.register('/sw.js').catch(() => {
+				// Push and installability stay optional.
+			});
+		}
 	});
 </script>
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
+	<link rel="manifest" href="/manifest.webmanifest" />
+	<meta name="theme-color" content="#6554c0" />
+	<link rel="apple-touch-icon" href="/icon.svg" />
 	<title>LaCard</title>
 	<meta name="description" content="Minimal, real-time boards for people and agents." />
 </svelte:head>

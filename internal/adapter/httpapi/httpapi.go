@@ -37,6 +37,7 @@ type Deps struct {
 	Chat          *app.ChatService
 	MemberTags    *app.MemberTagService
 	Notifications *app.NotificationService
+	Push          *app.PushService
 	OAuth         *app.OAuthService
 	PublicURL     *url.URL
 	CookieSecure  bool
@@ -123,6 +124,7 @@ func NewRouter(deps Deps) http.Handler {
 	}
 	if deps.Notifications != nil {
 		registerNotificationRoutes(api, deps)
+		registerPushRoutes(api, deps)
 	}
 	if deps.OAuth != nil {
 		registerOAuthRoutes(api, deps)
