@@ -38,7 +38,8 @@ API and permission model.
 - Gap-based ordering with automatic rebalancing across columns and cards.
 - Board snapshot, card search, due filters, and per-card tag replacement.
 - Rate-limited auth endpoints, CSRF origin checks, and per-board ACL tests.
-- Svelte 5 web UI on Vite, themed with OpenBridge (bright/day/dusk/night).
+- Svelte 5 web UI on Vite, themed with OpenBridge (bright/day/dusk/night) and
+  thirteen classic editor palettes.
 - Drag-and-drop card ordering across columns; filters pause drag mode.
 - Trello-style centered card modal for description, schedule, estimate,
   blocking, assignee, tags, checklist, sub-cards, comments, completion, and deletion.
