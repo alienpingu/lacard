@@ -21,8 +21,15 @@
 
 	$effect(() => {
 		if (!boardId) return;
-		const realtime = new BoardRealtime(boardId, store);
-		realtime.start();
+		let realtime: BoardRealtime;
+		try {
+			realtime = new BoardRealtime(boardId, store);
+			realtime.start();
+		} catch (err) {
+			// Realtime is an enhancement; a subscription failure must not blank the board.
+			console.error('board subscription failed', err);
+			return;
+		}
 		return () => {
 			realtime.destroy();
 			store.dispose();

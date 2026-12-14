@@ -2,7 +2,7 @@ import type { Subscription } from 'centrifuge';
 
 import type { UserEvent } from '$lib/api/types';
 
-import { getCentrifuge, subscriptionToken } from './client';
+import { getCentrifuge, releaseSubscription, subscriptionToken } from './client';
 
 type Handler = (event: UserEvent) => void;
 
@@ -27,7 +27,7 @@ export function startUserChannel(userId: string): void {
 }
 
 export function stopUserChannel(): void {
-	if (subscription) subscription.unsubscribe();
+	releaseSubscription(subscription);
 	subscription = null;
 	currentUser = '';
 }

@@ -4,6 +4,21 @@ All notable changes to LaCard are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions use
 semantic versioning.
 
+## v0.1.4 — 2026-12-14
+
+### Fixed
+
+- **Board switching 500** (`release/v0.1.4`) — realtime subscriptions are now
+  removed from the Centrifuge client registry when a board closes, so
+  reopening a board or switching back to one no longer throws
+  "Subscription to the channel ... already exists" and replaces the UI with a
+  500 error page. A realtime failure can no longer blank an otherwise healthy
+  board. Refs #9.
+
+### Changed
+
+- Bumped the web package version to 0.1.4.
+
 ## v0.1.3 — 2026-12-14
 
 ### Added

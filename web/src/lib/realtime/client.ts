@@ -1,4 +1,4 @@
-import { Centrifuge } from 'centrifuge';
+import { Centrifuge, type Subscription } from 'centrifuge';
 
 let client: Centrifuge | null = null;
 let started = false;
@@ -39,6 +39,15 @@ export function stopRealtime(): void {
 	}
 	client = null;
 	started = false;
+}
+
+/**
+ * Drops a subscription from the client registry. Unsubscribing alone keeps the
+ * channel registered, and a later newSubscription() for the same channel throws
+ * "Subscription to the channel ... already exists". Safe when the client is gone.
+ */
+export function releaseSubscription(subscription: Subscription | null): void {
+	client?.removeSubscription(subscription);
 }
 
 export function subscriptionToken(channel: string): Promise<string> {

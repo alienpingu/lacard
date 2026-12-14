@@ -3,7 +3,7 @@ import type { Subscription } from 'centrifuge';
 import type { BoardEvent, OnlineUser } from '$lib/api/types';
 import type { BoardStore } from '$lib/stores/board.svelte';
 
-import { getCentrifuge, subscriptionToken } from './client';
+import { getCentrifuge, releaseSubscription, subscriptionToken } from './client';
 
 type ConnectionInfo = {
 	display_name?: string;
@@ -22,8 +22,13 @@ export class BoardRealtime {
 	constructor(boardId: string, store: BoardStore) {
 		this.store = store;
 		const channel = `board:${boardId}`;
+		const client = getCentrifuge();
+		// A previous visit only unsubscribed; the SDK keeps the channel in its
+		// registry, and newSubscription() throws on duplicates. Clear any stale
+		// entry so revisiting a board never surfaces a 500 error page.
+		client.removeSubscription(client.getSubscription(channel));
 
-		this.subscription = getCentrifuge().newSubscription(channel, {
+		this.subscription = client.newSubscription(channel, {
 			getToken: () => subscriptionToken(channel),
 			joinLeave: true
 		});
@@ -58,7 +63,7 @@ export class BoardRealtime {
 	}
 
 	destroy(): void {
-		this.subscription.unsubscribe();
+		releaseSubscription(this.subscription);
 		this.store.setPresence([]);
 	}
 
