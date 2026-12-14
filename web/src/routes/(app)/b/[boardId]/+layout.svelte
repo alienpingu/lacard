@@ -40,7 +40,10 @@
 		<Icon name="alert" size={24} />
 		<h1>Board unavailable</h1>
 		<p>{store.error}</p>
-		<a href="/boards">Back to boards</a>
+		<div class="actions">
+			<button type="button" onclick={() => store.load()}>Retry</button>
+			<a href="/boards">Back to boards</a>
+		</div>
 	</div>
 {:else if store.snapshot}
 	{@render children()}
@@ -79,6 +82,26 @@
 
 	.state a {
 		margin-top: 6px;
+		font-size: 0.8rem;
+	}
+
+	.actions {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		margin-top: 8px;
+	}
+
+	.actions button {
+		padding: 6px 14px;
+		border: 1px solid var(--lacard-border-strong);
+		border-radius: 8px;
+		background: transparent;
+		color: inherit;
+		font-size: 0.8rem;
+	}
+
+	.actions a {
 		font-size: 0.8rem;
 	}
 </style>

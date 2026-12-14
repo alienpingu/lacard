@@ -35,11 +35,11 @@ func registerRealtimeRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, _ *emptyInput) (*realtimeTokenOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		token, err := deps.Realtime.ConnectionToken(ctx, identity)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return newRealtimeTokenOutput(token), nil
 	})
@@ -55,11 +55,11 @@ func registerRealtimeRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *subscriptionTokenInput) (*realtimeTokenOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		token, err := deps.Realtime.SubscriptionToken(ctx, identity, in.Body.Channel)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return newRealtimeTokenOutput(token), nil
 	})

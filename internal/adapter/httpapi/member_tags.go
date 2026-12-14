@@ -77,7 +77,7 @@ func registerMemberTagRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *boardPathInput) (*memberTagListOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		boardID, err := parseUUID(in.BoardID)
 		if err != nil {
@@ -85,7 +85,7 @@ func registerMemberTagRoutes(api huma.API, deps Deps) {
 		}
 		tags, err := deps.MemberTags.List(ctx, identity, boardID)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		out := &memberTagListOutput{}
 		out.Body.Items = make([]memberTagOutputDTO, 0, len(tags))
@@ -107,7 +107,7 @@ func registerMemberTagRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *createMemberTagInput) (*memberTagOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		boardID, err := parseUUID(in.BoardID)
 		if err != nil {
@@ -115,7 +115,7 @@ func registerMemberTagRoutes(api huma.API, deps Deps) {
 		}
 		tag, err := deps.MemberTags.Create(ctx, identity, boardID, in.Body.Name, in.Body.Color)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &memberTagOutput{Body: newMemberTagOutput(tag)}, nil
 	})
@@ -131,7 +131,7 @@ func registerMemberTagRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *updateMemberTagInput) (*memberTagOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		tagID, err := parseUUID(in.TagID)
 		if err != nil {
@@ -139,7 +139,7 @@ func registerMemberTagRoutes(api huma.API, deps Deps) {
 		}
 		tag, err := deps.MemberTags.Update(ctx, identity, tagID, in.Body.Name, in.Body.Color)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &memberTagOutput{Body: newMemberTagOutput(tag)}, nil
 	})
@@ -156,14 +156,14 @@ func registerMemberTagRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *memberTagPathInput) (*emptyOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		tagID, err := parseUUID(in.TagID)
 		if err != nil {
 			return nil, err
 		}
 		if err := deps.MemberTags.Delete(ctx, identity, tagID); err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &emptyOutput{}, nil
 	})
@@ -180,7 +180,7 @@ func registerMemberTagRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *assignMemberTagsInput) (*emptyOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		boardID, err := parseUUID(in.BoardID)
 		if err != nil {
@@ -195,7 +195,7 @@ func registerMemberTagRoutes(api huma.API, deps Deps) {
 			return nil, err
 		}
 		if err := deps.MemberTags.Assign(ctx, identity, boardID, userID, tagIDs); err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &emptyOutput{}, nil
 	})

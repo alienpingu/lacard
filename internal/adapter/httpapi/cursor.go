@@ -28,14 +28,14 @@ func registerCursorRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *cursorInput) (*emptyOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		boardID, err := parseUUID(in.BoardID)
 		if err != nil {
 			return nil, err
 		}
 		if err := deps.Cursors.Publish(ctx, identity, boardID, in.Body.X, in.Body.Y); err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &emptyOutput{}, nil
 	})

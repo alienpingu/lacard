@@ -80,11 +80,11 @@ func registerNotificationRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *notificationListInput) (*notificationListOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		page, err := deps.Notifications.List(ctx, identity, in.Limit, in.Offset)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		out := &notificationListOutput{}
 		out.Body.Items = make([]notificationDTO, 0, len(page.Items))
@@ -106,14 +106,14 @@ func registerNotificationRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *notificationPathInput) (*emptyOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		id, err := parseUUID(in.NotificationID)
 		if err != nil {
 			return nil, err
 		}
 		if err := deps.Notifications.MarkRead(ctx, identity, id); err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &emptyOutput{}, nil
 	})
@@ -129,10 +129,10 @@ func registerNotificationRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, _ *emptyInput) (*emptyOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		if err := deps.Notifications.MarkAllRead(ctx, identity); err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &emptyOutput{}, nil
 	})
@@ -147,11 +147,11 @@ func registerNotificationRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, _ *emptyInput) (*preferenceListOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		preferences, err := deps.Notifications.Preferences(ctx, identity)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		out := &preferenceListOutput{}
 		out.Body.Items = make([]preferenceDTO, 0, len(preferences))
@@ -173,16 +173,16 @@ func registerNotificationRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *updatePreferencesInput) (*preferenceListOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		for _, item := range in.Body.Items {
 			if err := deps.Notifications.SetPreference(ctx, identity, item.Kind, item.Enabled); err != nil {
-				return nil, apiError(deps.Logger, err)
+				return nil, apiError(ctx, deps.Logger, err)
 			}
 		}
 		preferences, err := deps.Notifications.Preferences(ctx, identity)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		out := &preferenceListOutput{}
 		out.Body.Items = make([]preferenceDTO, 0, len(preferences))

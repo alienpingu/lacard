@@ -124,7 +124,7 @@ func registerCardRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *createCardInput) (*cardOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		boardID, err := parseUUID(in.BoardID)
 		if err != nil {
@@ -164,7 +164,7 @@ func registerCardRoutes(api huma.API, deps Deps) {
 			TagIDs:          tagIDs,
 		})
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &cardOutput{Body: newCardViewDTO(&view)}, nil
 	})
@@ -180,7 +180,7 @@ func registerCardRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *cardPathInput) (*cardOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		cardID, err := parseUUID(in.CardID)
 		if err != nil {
@@ -189,7 +189,7 @@ func registerCardRoutes(api huma.API, deps Deps) {
 
 		view, err := deps.Content.GetCard(ctx, identity, cardID)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &cardOutput{Body: newCardViewDTO(&view)}, nil
 	})
@@ -205,7 +205,7 @@ func registerCardRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *updateCardInput) (*cardOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		cardID, err := parseUUID(in.CardID)
 		if err != nil {
@@ -236,7 +236,7 @@ func registerCardRoutes(api huma.API, deps Deps) {
 			Done:            in.Body.Done,
 		})
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &cardOutput{Body: newCardDTO(card)}, nil
 	})
@@ -252,7 +252,7 @@ func registerCardRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *moveCardInput) (*cardOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		cardID, err := parseUUID(in.CardID)
 		if err != nil {
@@ -277,7 +277,7 @@ func registerCardRoutes(api huma.API, deps Deps) {
 			AfterID:  afterID,
 		})
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &cardOutput{Body: newCardDTO(card)}, nil
 	})
@@ -294,14 +294,14 @@ func registerCardRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *cardPathInput) (*emptyOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		cardID, err := parseUUID(in.CardID)
 		if err != nil {
 			return nil, err
 		}
 		if err := deps.Content.DeleteCard(ctx, identity, cardID); err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &emptyOutput{}, nil
 	})
@@ -316,7 +316,7 @@ func registerCardRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *searchCardsInput) (*cardListOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		boardID, err := parseUUID(in.BoardID)
 		if err != nil {
@@ -332,7 +332,7 @@ func registerCardRoutes(api huma.API, deps Deps) {
 
 		cards, err := deps.Content.SearchCards(ctx, identity, filter)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		out := &cardListOutput{}
 		out.Body.Items = make([]cardDTO, 0, len(cards))
@@ -352,7 +352,7 @@ func registerCardRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *meCardsInput) (*cardListOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		filter, err := cardFilter(
 			nil, "", "", "", "",
@@ -366,7 +366,7 @@ func registerCardRoutes(api huma.API, deps Deps) {
 
 		cards, err := deps.Content.SearchCards(ctx, identity, filter)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		out := &cardListOutput{}
 		out.Body.Items = make([]cardDTO, 0, len(cards))
@@ -387,7 +387,7 @@ func registerCardRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *snapshotInput) (*snapshotOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		boardID, err := parseUUID(in.BoardID)
 		if err != nil {
@@ -396,7 +396,7 @@ func registerCardRoutes(api huma.API, deps Deps) {
 
 		snapshot, err := deps.Content.Snapshot(ctx, identity, boardID, in.MaxCards)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &snapshotOutput{Body: newSnapshotDTO(snapshot)}, nil
 	})

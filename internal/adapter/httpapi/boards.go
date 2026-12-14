@@ -72,12 +72,12 @@ func registerBoardRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *createBoardInput) (*boardOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 
 		board, err := deps.Boards.Create(ctx, identity, in.Body.Name)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &boardOutput{Body: newBoardDTO(board, domain.RoleOwner)}, nil
 	})
@@ -93,12 +93,12 @@ func registerBoardRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, _ *emptyInput) (*boardListOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 
 		accesses, err := deps.Boards.List(ctx, identity)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 
 		items := make([]boardDTO, 0, len(accesses))
@@ -122,14 +122,14 @@ func registerBoardRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *reorderBoardsInput) (*emptyOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		boardIDs, err := parseUUIDList(in.Body.BoardIDs)
 		if err != nil {
 			return nil, err
 		}
 		if err := deps.Boards.Reorder(ctx, identity, boardIDs); err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &emptyOutput{}, nil
 	})
@@ -145,7 +145,7 @@ func registerBoardRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *boardPathInput) (*boardOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		boardID, err := parseUUID(in.BoardID)
 		if err != nil {
@@ -154,7 +154,7 @@ func registerBoardRoutes(api huma.API, deps Deps) {
 
 		view, err := deps.Boards.Get(ctx, identity, boardID)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &boardOutput{Body: newBoardViewDTO(view)}, nil
 	})
@@ -170,7 +170,7 @@ func registerBoardRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *updateBoardInput) (*boardOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		boardID, err := parseUUID(in.BoardID)
 		if err != nil {
@@ -179,7 +179,7 @@ func registerBoardRoutes(api huma.API, deps Deps) {
 
 		board, err := deps.Boards.Rename(ctx, identity, boardID, in.Body.Name)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &boardOutput{Body: newBoardDTO(board, domain.RoleOwner)}, nil
 	})
@@ -196,14 +196,14 @@ func registerBoardRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *boardPathInput) (*emptyOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		boardID, err := parseUUID(in.BoardID)
 		if err != nil {
 			return nil, err
 		}
 		if err := deps.Boards.Delete(ctx, identity, boardID); err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &emptyOutput{}, nil
 	})
@@ -220,7 +220,7 @@ func registerBoardRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *addMemberInput) (*memberOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		boardID, err := parseUUID(in.BoardID)
 		if err != nil {
@@ -231,7 +231,7 @@ func registerBoardRoutes(api huma.API, deps Deps) {
 			ctx, identity, boardID, in.Body.Email, domain.Role(in.Body.Role),
 		)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &memberOutput{Body: newMemberDTO(member)}, nil
 	})
@@ -248,7 +248,7 @@ func registerBoardRoutes(api huma.API, deps Deps) {
 	}, func(ctx context.Context, in *removeMemberInput) (*emptyOutput, error) {
 		identity, err := requireIdentity(ctx)
 		if err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		boardID, err := parseUUID(in.BoardID)
 		if err != nil {
@@ -259,7 +259,7 @@ func registerBoardRoutes(api huma.API, deps Deps) {
 			return nil, err
 		}
 		if err := deps.Boards.RemoveMember(ctx, identity, boardID, userID); err != nil {
-			return nil, apiError(deps.Logger, err)
+			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &emptyOutput{}, nil
 	})
