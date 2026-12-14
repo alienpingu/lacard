@@ -8,6 +8,7 @@
 
 	import Avatar from './Avatar.svelte';
 	import Icon from './Icon.svelte';
+	import MentionText from './MentionText.svelte';
 
 	let { store }: { store: BoardStore } = $props();
 
@@ -138,7 +139,7 @@
 									{formatRelative(message.created_at)}
 								</time>
 							</div>
-							<p>{message.body}</p>
+							<p><MentionText text={message.body} /></p>
 						</div>
 					</article>
 				{/each}
