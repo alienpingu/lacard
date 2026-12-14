@@ -30,7 +30,8 @@ layout checks `/auth/me` and redirects to `/login` when needed.
   - `session` — current user, login/register/logout.
   - `boards` — sidebar board list.
   - `board` — the active snapshot, mutations, and filters.
-  - `theme` — OpenBridge palette (`bright`, `day`, `dusk`, `night`).
+  - `theme` — OpenBridge palettes (`bright`, `day`, `dusk`, `night`) plus the
+    classic editor schemes listed below.
   - `toasts` — transient success/error messages.
 - Board filters live in the board store, so opening a card does not reset them.
   Switching boards resets filters.
@@ -85,6 +86,19 @@ layout checks `/auth/me` and redirects to `/login` when needed.
 - Delete with confirmation.
 - Escape, the backdrop, or the close button dismiss the modal; focus is trapped
   while it is open.
+
+## Themes
+
+The built-in OpenBridge palettes are `bright`, `day`, `dusk`, and `night`.
+Thirteen classic editor schemes are layered on top: One Dark, Material Theme
+UI, Dracula, Catppuccin, Atom One, Darcula Darker, Nightfall, Hiberbee,
+Gradianto, Xcode-Dark, Trash Panda, Gerry Themes, and Monokai Pro.
+
+A classic theme sets its own raw palette on `data-theme` and maps it onto the
+OpenBridge semantic tokens in `app.css`; `data-obc-theme` still supplies every
+token the theme does not override, so web components keep working. The choice
+is persisted in `localStorage` and exposed in both the user menu and
+`/settings`.
 
 ## Shell
 

@@ -299,12 +299,19 @@
 		<label class="field">
 			<span>Theme</span>
 			<select value={theme.value} onchange={changeTheme}>
-				{#each theme.options as option (option)}
-					<option value={option}>{option}</option>
+				{#each theme.groups as group (group.label)}
+					<optgroup label={group.label}>
+						{#each group.options as option (option)}
+							<option value={option}>{theme.label(option)}</option>
+						{/each}
+					</optgroup>
 				{/each}
 			</select>
 		</label>
-		<p class="help">OpenBridge palettes: bright and day for light, dusk and night for dark.</p>
+		<p class="help">
+			OpenBridge palettes plus classic editor schemes: bright and day for light, dusk and night for
+			dark, and thirteen classic themes.
+		</p>
 	</section>
 
 	<section class="card">
