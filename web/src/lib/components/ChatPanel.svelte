@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 
 	import type { ChatMessage, ChatPage } from '$lib/api/types';
 	import type { BoardStore } from '$lib/stores/board.svelte';
@@ -20,6 +20,12 @@
 	let hasMore = $state(false);
 	let unread = $state(0);
 	let draft = $state('');
+	let triggerButton: HTMLButtonElement | undefined = $state();
+	let closeButton: HTMLButtonElement | undefined = $state();
+	let messagesEl: HTMLDivElement | undefined = $state();
+	let savedScroll = 0;
+	let loadedBoard = '';
+	const DRAFT_PREFIX = 'lacard-chat-draft:';
 
 	function endpoint(path: string): string {
 		return `/api/v1/boards/${store.boardId}/chat${path}`;
@@ -52,10 +58,19 @@
 	}
 
 	async function toggle(): Promise<void> {
-		open = !open;
 		if (open) {
-			await load();
+			savedScroll = messagesEl?.scrollTop ?? savedScroll;
+			open = false;
+			triggerButton?.focus();
+			return;
 		}
+		open = true;
+		await load();
+		await tick();
+		if (messagesEl) {
+			messagesEl.scrollTop = savedScroll > 0 ? savedScroll : messagesEl.scrollHeight;
+		}
+		closeButton?.focus();
 	}
 
 	async function send(event: SubmitEvent): Promise<void> {
@@ -84,6 +99,28 @@
 
 	onMount(() => () => (messages = []));
 
+	// Per-board drafts survive closing the panel and switching boards.
+	$effect(() => {
+		if (store.boardId === loadedBoard) return;
+		loadedBoard = store.boardId;
+		try {
+			draft = sessionStorage.getItem(`${DRAFT_PREFIX}${store.boardId}`) ?? '';
+		} catch {
+			draft = '';
+		}
+	});
+
+	$effect(() => {
+		const key = `${DRAFT_PREFIX}${store.boardId}`;
+		const value = draft;
+		try {
+			if (value.trim()) sessionStorage.setItem(key, value);
+			else sessionStorage.removeItem(key);
+		} catch {
+			// Storage can be unavailable in private mode.
+		}
+	});
+
 	$effect(() => {
 		const message = store.lastChatMessage;
 		if (!message || message.board_id !== store.boardId) return;
@@ -98,27 +135,46 @@
 </script>
 
 <div class="chat">
-	<button type="button" class="chat-trigger" class:active={open} onclick={toggle}>
+	<button
+		type="button"
+		class="chat-trigger"
+		class:active={open}
+		bind:this={triggerButton}
+		onclick={toggle}
+	>
 		<Icon name="comment" size={15} />
 		Board chat
 		{#if unread > 0}<span class="badge">{unread > 99 ? '99+' : unread}</span>{/if}
 	</button>
 
 	{#if open}
-		<div class="drawer" role="dialog" aria-label="Board chat">
+		<button
+			type="button"
+			class="backdrop"
+			aria-label="Close board chat"
+			tabindex="-1"
+			onclick={toggle}
+		></button>
+		<div class="drawer" role="dialog" aria-modal="true" aria-label="Board chat">
 			<header>
 				<div>
 					<h2>Board chat</h2>
 					<p>Visible to every member of this board.</p>
 				</div>
-				<button type="button" class="icon" aria-label="Close chat" onclick={toggle}>
+				<button
+					type="button"
+					class="icon"
+					aria-label="Close chat"
+					bind:this={closeButton}
+					onclick={toggle}
+				>
 					<Icon name="close" size={15} />
 				</button>
 			</header>
 
 			{#if error}<p class="error" role="alert">{error}</p>{/if}
 
-			<div class="messages">
+			<div class="messages" bind:this={messagesEl}>
 				{#if hasMore}
 					<button
 						type="button"
@@ -164,6 +220,15 @@
 	{/if}
 </div>
 
+<svelte:window
+	onkeydown={(event) => {
+		if (open && event.key === 'Escape') {
+			event.preventDefault();
+			toggle();
+		}
+	}}
+/>
+
 <style>
 	.chat {
 		position: relative;
@@ -199,19 +264,29 @@
 		font-size: 0.6rem;
 	}
 
+	.backdrop {
+		position: fixed;
+		inset: 0;
+		z-index: 90;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: rgb(0 0 0 / 32%);
+	}
+
 	.drawer {
-		position: absolute;
-		z-index: 55;
-		top: calc(100% + 8px);
+		position: fixed;
+		z-index: 91;
+		top: 0;
 		right: 0;
+		bottom: 0;
 		display: flex;
 		flex-direction: column;
-		width: min(370px, 92vw);
-		max-height: min(560px, 72vh);
-		border: 1px solid var(--lacard-border-strong);
-		border-radius: 12px;
+		width: min(420px, 100vw);
+		height: 100dvh;
+		border-left: 1px solid var(--lacard-border-strong);
 		background: var(--container-section-color);
-		box-shadow: 0 20px 60px rgb(0 0 0 / 35%);
+		box-shadow: -20px 0 60px rgb(0 0 0 / 30%);
 		overflow: hidden;
 	}
 
@@ -243,6 +318,7 @@
 
 	.messages {
 		display: flex;
+		flex: 1;
 		flex-direction: column;
 		gap: 8px;
 		padding: 12px 14px;
