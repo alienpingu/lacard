@@ -39,6 +39,7 @@ type BoardRepository interface {
 	CreateBoard(ctx context.Context, board domain.Board) error
 	AddMember(ctx context.Context, membership domain.Membership) (domain.Member, error)
 	ListBoards(ctx context.Context, userID uuid.UUID) ([]domain.BoardAccess, error)
+	ReorderBoards(ctx context.Context, userID uuid.UUID, boardIDs []uuid.UUID) error
 	BoardByID(ctx context.Context, boardID uuid.UUID) (domain.Board, error)
 	Role(ctx context.Context, boardID, userID uuid.UUID) (domain.Role, error)
 	UpdateBoard(ctx context.Context, boardID uuid.UUID, name string, updatedAt time.Time) (domain.Board, error)

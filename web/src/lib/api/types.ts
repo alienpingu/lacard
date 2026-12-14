@@ -18,8 +18,8 @@ export type MemberTagAssignment = {
 };
 
 export type Snapshot = Schemas['SnapshotDTO'] & {
-	member_tags?: MemberTag[];
-	member_tag_assignments?: MemberTagAssignment[];
+	member_tags?: MemberTag[] | null;
+	member_tag_assignments?: MemberTagAssignment[] | null;
 };
 export type Column = Schemas['ColumnDTO'];
 export type ColumnView = Schemas['ColumnViewDTO'];

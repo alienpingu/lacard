@@ -36,6 +36,12 @@ type updateBoardInput struct {
 	}
 }
 
+type reorderBoardsInput struct {
+	Body struct {
+		BoardIDs []string `json:"board_ids" minItems:"1" maxItems:"500" doc:"Board ids in display order"`
+	}
+}
+
 type addMemberInput struct {
 	BoardID string `path:"boardID" format:"uuid"`
 	Body    struct {
@@ -102,6 +108,30 @@ func registerBoardRoutes(api huma.API, deps Deps) {
 		out := &boardListOutput{}
 		out.Body.Items = items
 		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID:   "boards-reorder",
+		Method:        http.MethodPut,
+		Path:          "/v1/boards/order",
+		Summary:       "Reorder boards",
+		Description:   "Stores the caller's sidebar order. The order is per user.",
+		Tags:          []string{"Boards"},
+		DefaultStatus: http.StatusNoContent,
+		Errors:        []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity},
+	}, func(ctx context.Context, in *reorderBoardsInput) (*emptyOutput, error) {
+		identity, err := requireIdentity(ctx)
+		if err != nil {
+			return nil, apiError(deps.Logger, err)
+		}
+		boardIDs, err := parseUUIDList(in.Body.BoardIDs)
+		if err != nil {
+			return nil, err
+		}
+		if err := deps.Boards.Reorder(ctx, identity, boardIDs); err != nil {
+			return nil, apiError(deps.Logger, err)
+		}
+		return &emptyOutput{}, nil
 	})
 
 	huma.Register(api, huma.Operation{

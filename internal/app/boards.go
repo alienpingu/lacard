@@ -130,6 +130,39 @@ func (s *BoardService) List(ctx context.Context, actor Identity) ([]domain.Board
 	return s.boards.ListBoards(ctx, actor.UserID)
 }
 
+// Reorder stores the caller's sidebar order. Every id must be a board the
+// caller belongs to; unknown ids are rejected so a stale client cannot move
+// boards it does not see.
+func (s *BoardService) Reorder(ctx context.Context, actor Identity, boardIDs []uuid.UUID) error {
+	if !actor.CanRead() {
+		return domain.ErrForbidden
+	}
+	if len(boardIDs) == 0 {
+		return nil
+	}
+
+	boards, err := s.boards.ListBoards(ctx, actor.UserID)
+	if err != nil {
+		return err
+	}
+	allowed := make(map[uuid.UUID]struct{}, len(boards))
+	for _, access := range boards {
+		allowed[access.Board.ID] = struct{}{}
+	}
+	seen := make(map[uuid.UUID]struct{}, len(boardIDs))
+	for _, id := range boardIDs {
+		if _, ok := allowed[id]; !ok {
+			return domain.ErrNotFound
+		}
+		if _, duplicate := seen[id]; duplicate {
+			return domain.Invalid("board_ids", "must not contain duplicates")
+		}
+		seen[id] = struct{}{}
+	}
+
+	return s.boards.ReorderBoards(ctx, actor.UserID, boardIDs)
+}
+
 // Get returns a board with members. Any member may read it.
 func (s *BoardService) Get(ctx context.Context, actor Identity, boardID uuid.UUID) (BoardView, error) {
 	role, err := s.access.Reader(ctx, actor, boardID)

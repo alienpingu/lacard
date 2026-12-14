@@ -3,10 +3,12 @@
 	import { page } from '$app/state';
 	import { errorMessage } from '$lib/api/client';
 	import { SOURCE_URL } from '$lib/app';
+	import type { Board } from '$lib/api/types';
 	import { boards } from '$lib/stores/boards.svelte';
 	import { session } from '$lib/stores/session.svelte';
 	import { theme, type Theme } from '$lib/stores/theme.svelte';
 	import { toasts } from '$lib/stores/toast.svelte';
+	import { dndzone, TRIGGERS, type DndEvent } from 'svelte-dnd-action';
 	import { onMount, tick } from 'svelte';
 	import type { Snippet } from 'svelte';
 
@@ -25,6 +27,9 @@
 	let editingId = $state<string | null>(null);
 	let editName = $state('');
 	let renameInput: HTMLInputElement | undefined = $state();
+	/** Local copy because svelte-dnd-action owns the reordered array. */
+	let sidebarItems = $state<Board[]>([]);
+	let syncedItems: Board[] | null = null;
 
 	const activeBoard = $derived(boards.items.find((board) => board.id === page.params.boardId));
 	const displayName = $derived(session.user?.display_name ?? 'Account');
@@ -36,6 +41,29 @@
 			collapsed = false;
 		}
 	});
+
+	$effect(() => {
+		const next = boards.items;
+		if (next === syncedItems) return;
+		syncedItems = next;
+		sidebarItems = next;
+	});
+
+	function handleConsider(event: CustomEvent<DndEvent<Board>>): void {
+		sidebarItems = event.detail.items;
+		if (event.detail.info.trigger === TRIGGERS.DRAG_STARTED) return;
+	}
+
+	function handleFinalize(event: CustomEvent<DndEvent<Board>>): void {
+		sidebarItems = event.detail.items;
+		if (event.detail.info.trigger === TRIGGERS.DROPPED_OUTSIDE_OF_ANY) return;
+		const ids = sidebarItems.map((board) => board.id);
+		if (ids.join() === boards.items.map((board) => board.id).join()) return;
+		void boards.reorder(ids).catch((err) => {
+			sidebarItems = boards.items;
+			toasts.push(errorMessage(err), 'error');
+		});
+	}
 
 	function setCollapsed(value: boolean): void {
 		collapsed = value;
@@ -227,8 +255,21 @@
 				</form>
 			{/if}
 
-			<nav class="boards" aria-label="Boards">
-				{#each boards.items as board (board.id)}
+			<nav
+				class="boards"
+				aria-label="Boards"
+				use:dndzone={{
+					items: sidebarItems,
+					type: 'board',
+					flipDurationMs: 120,
+					dropTargetStyle: {},
+					dropTargetClasses: ['dnd-drop-target'],
+					dragDisabled: editingId !== null
+				}}
+				onconsider={handleConsider}
+				onfinalize={handleFinalize}
+			>
+				{#each sidebarItems as board (board.id)}
 					{#if editingId === board.id}
 						<form
 							class="board-row editing"
@@ -642,6 +683,10 @@
 		gap: 2px;
 		min-width: 0;
 		border-radius: 8px;
+	}
+
+	.boards :global(.dnd-drop-target) {
+		box-shadow: inset 0 2px 0 var(--element-active-color);
 	}
 
 	.board-row .board-link {
