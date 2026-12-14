@@ -57,8 +57,11 @@ layout checks `/auth/me` and redirects to `/login` when needed.
   apply to every view. The active view is kept while a card is open.
 - **Table** uses the OpenBridge `obc-table` component with hierarchical rows,
   sortable-friendly columns, completion toggles, comments, and rollup totals.
-- **Calendar** uses `obc-calendar`; cards with a due date (or start date as a
-  fallback) appear on the grid, and the selected day lists clickable cards.
+- **Calendar** offers month, week, and day views. Cards with dates render as
+  spanning start→due bars or timed events; month cells show `+N more` for busy
+  days, the week/day grid has an all-day lane, overlap-aware timed blocks, and a
+  current-time line. Selecting a day header opens the day view, and clicking an
+  event opens the card. The view and anchor date survive opening a card.
 - **Statistics** shows completion, overdue/today/week counts, blocked and
   unassigned cards, estimate totals, comment totals, and breakdowns by column,
   assignee, and tag.

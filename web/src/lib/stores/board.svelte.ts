@@ -12,7 +12,6 @@ import type {
 	MoveColumnBody,
 	Snapshot,
 	Tag,
-	UpdateBoardBody,
 	UpdateCardBody,
 	UpdateChecklistBody,
 	UpdateCommentBody,
@@ -25,6 +24,8 @@ import type {
 	MemberTag
 } from '$lib/api/types';
 import { findCardInColumns, flattenCards, noFilters, type BoardFilters } from '$lib/utils/tree';
+import type { CalendarView } from '$lib/utils/calendar';
+import { SvelteDate } from 'svelte/reactivity';
 
 import { boards } from './boards.svelte';
 import { toasts } from './toast.svelte';
@@ -51,6 +52,8 @@ export class BoardStore {
 	error = $state<string | null>(null);
 	filters = $state<BoardFilters>({ ...noFilters });
 	view = $state<BoardViewMode>('board');
+	calendarView = $state<CalendarView>('month');
+	calendarAnchor = $state<Date>(new SvelteDate());
 	saving = $state(false);
 	moving = $state(false);
 	dragging = $state(false);
@@ -99,6 +102,8 @@ export class BoardStore {
 		if (this.boardId !== boardId) {
 			this.filters = { ...noFilters };
 			this.view = 'board';
+			this.calendarView = 'month';
+			this.calendarAnchor = new SvelteDate();
 			this.presence = [];
 			this.cursors = {};
 			this.facilitation = emptyFacilitation(boardId);

@@ -44,7 +44,8 @@ API and permission model.
   blocking, assignee, tags, checklist, sub-cards, comments, completion, and deletion.
 - Grouped child cards with recursive estimate/comment rollups on parents.
 - Comments with author/owner edit and delete, in the web UI, CLI, and MCP.
-- Board, spreadsheet (`obc-table`), calendar (`obc-calendar`), and statistics views.
+- Board, spreadsheet (`obc-table`), multi-view calendar (month, week, day), and
+  statistics views.
 - Collapsible sidebar with a persisted arrow toggle.
 - Board filters (text, mine, tag, due) persisted per board session.
 - Centrifugo connection/subscription tokens, board channels, live resync, and
