@@ -28,34 +28,19 @@ type Config struct {
 	CentrifugoTokenHMACSecret    string
 	CentrifugoSubscriptionSecret string
 
-	CookieSecure      bool
-	AllowRegistration bool
+	CookieSecure bool
 
-	// Social login. A provider is enabled only when both its client ID and
-	// secret are set; a half-configured provider fails startup. The state
-	// signing secret is required whenever at least one provider is enabled.
-	OAuthGoogleClientID     string
-	OAuthGoogleClientSecret string
-	OAuthGitHubClientID     string
-	OAuthGitHubClientSecret string
-	OAuthStateSecret        string
+	// AdminEmails promotes existing accounts at startup. BootstrapAdminEmail
+	// plus BootstrapAdminPassword create the first admin when missing.
+	AdminEmails            []string
+	BootstrapAdminEmail    string
+	BootstrapAdminPassword string
+	BootstrapAdminName     string
 
 	// Web push. Enabled only when both VAPID keys are set.
 	VAPIDPublicKey  string
 	VAPIDPrivateKey string
 	VAPIDSubject    string
-}
-
-// EnabledOAuthProviders returns provider names that are fully configured.
-func (c Config) EnabledOAuthProviders() []string {
-	providers := make([]string, 0, 2)
-	if c.OAuthGoogleClientID != "" && c.OAuthGoogleClientSecret != "" {
-		providers = append(providers, "google")
-	}
-	if c.OAuthGitHubClientID != "" && c.OAuthGitHubClientSecret != "" {
-		providers = append(providers, "github")
-	}
-	return providers
 }
 
 // Load reads configuration from the environment, applies defaults, and
@@ -71,11 +56,10 @@ func Load() (Config, error) {
 		CentrifugoAPIKey:             os.Getenv("LACARD_CENTRIFUGO_API_KEY"),
 		CentrifugoTokenHMACSecret:    os.Getenv("LACARD_CENTRIFUGO_TOKEN_HMAC_SECRET"),
 		CentrifugoSubscriptionSecret: os.Getenv("LACARD_CENTRIFUGO_SUBSCRIPTION_HMAC_SECRET"),
-		OAuthGoogleClientID:          os.Getenv("LACARD_OAUTH_GOOGLE_CLIENT_ID"),
-		OAuthGoogleClientSecret:      os.Getenv("LACARD_OAUTH_GOOGLE_CLIENT_SECRET"),
-		OAuthGitHubClientID:          os.Getenv("LACARD_OAUTH_GITHUB_CLIENT_ID"),
-		OAuthGitHubClientSecret:      os.Getenv("LACARD_OAUTH_GITHUB_CLIENT_SECRET"),
-		OAuthStateSecret:             os.Getenv("LACARD_OAUTH_STATE_SECRET"),
+		AdminEmails:                  splitCSV(os.Getenv("LACARD_ADMIN_EMAILS")),
+		BootstrapAdminEmail:          os.Getenv("LACARD_BOOTSTRAP_ADMIN_EMAIL"),
+		BootstrapAdminPassword:       os.Getenv("LACARD_BOOTSTRAP_ADMIN_PASSWORD"),
+		BootstrapAdminName:           os.Getenv("LACARD_BOOTSTRAP_ADMIN_NAME"),
 		VAPIDPublicKey:               os.Getenv("LACARD_VAPID_PUBLIC_KEY"),
 		VAPIDPrivateKey:              os.Getenv("LACARD_VAPID_PRIVATE_KEY"),
 		VAPIDSubject:                 env("LACARD_VAPID_SUBJECT", "mailto:admin@localhost"),
@@ -86,9 +70,6 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	if cfg.CookieSecure, err = boolEnv("LACARD_COOKIE_SECURE", false); err != nil {
-		return Config{}, err
-	}
-	if cfg.AllowRegistration, err = boolEnv("LACARD_ALLOW_REGISTRATION", true); err != nil {
 		return Config{}, err
 	}
 	if cfg.ShutdownTimeout, err = durationEnv("LACARD_SHUTDOWN_TIMEOUT", 10*time.Second); err != nil {
@@ -128,19 +109,20 @@ func (c Config) Validate() error {
 	if c.TokenTTL <= 0 {
 		return fmt.Errorf("LACARD_TOKEN_TTL must be positive")
 	}
-	if (c.OAuthGoogleClientID == "") != (c.OAuthGoogleClientSecret == "") {
-		return fmt.Errorf("LACARD_OAUTH_GOOGLE_CLIENT_ID and LACARD_OAUTH_GOOGLE_CLIENT_SECRET must be set together")
-	}
-	if (c.OAuthGitHubClientID == "") != (c.OAuthGitHubClientSecret == "") {
-		return fmt.Errorf("LACARD_OAUTH_GITHUB_CLIENT_ID and LACARD_OAUTH_GITHUB_CLIENT_SECRET must be set together")
-	}
-	if len(c.EnabledOAuthProviders()) > 0 && strings.TrimSpace(c.OAuthStateSecret) == "" {
-		return fmt.Errorf("LACARD_OAUTH_STATE_SECRET is required when a social provider is enabled")
-	}
 	if (strings.TrimSpace(c.VAPIDPublicKey) == "") != (strings.TrimSpace(c.VAPIDPrivateKey) == "") {
 		return fmt.Errorf("LACARD_VAPID_PUBLIC_KEY and LACARD_VAPID_PRIVATE_KEY must be set together")
 	}
 	return nil
+}
+
+func splitCSV(raw string) []string {
+	var result []string
+	for _, part := range strings.Split(raw, ",") {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			result = append(result, trimmed)
+		}
+	}
+	return result
 }
 
 func env(key, fallback string) string {

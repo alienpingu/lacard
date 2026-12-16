@@ -2,8 +2,47 @@ import type { components } from './schema';
 
 type Schemas = components['schemas'];
 
-export type User = Schemas['UserDTO'];
-export type Board = Schemas['BoardDTO'];
+export type User = Schemas['UserDTO'] & { is_admin?: boolean; disabled_at?: string };
+export type Board = Schemas['BoardDTO'] & {
+	space_id?: string;
+	space_position?: number;
+	meet_url?: string;
+};
+
+export type Space = {
+	id: string;
+	name: string;
+	role: 'owner' | 'member';
+	created_by?: string;
+	created_at?: string;
+	updated_at?: string;
+	members?: SpaceMember[];
+	boards?: Board[];
+};
+
+export type SpaceMember = {
+	user_id: string;
+	email: string;
+	display_name: string;
+	role: string;
+	joined_at: string;
+};
+
+export type BoardInvite = {
+	id: string;
+	board_id: string;
+	email: string;
+	role: string;
+	expires_at: string;
+	accepted_at?: string;
+	revoked_at?: string;
+	created_at: string;
+	status: 'pending' | 'accepted' | 'revoked' | 'expired';
+};
+
+export type InviteCreated = { invite: BoardInvite; accept_url: string };
+
+export type UserSuggestion = { id: string; email: string; display_name: string };
 export type MemberTag = {
 	id: string;
 	board_id: string;
@@ -17,7 +56,8 @@ export type MemberTagAssignment = {
 	user_id: string;
 };
 
-export type Snapshot = Schemas['SnapshotDTO'] & {
+export type Snapshot = Omit<Schemas['SnapshotDTO'], 'board'> & {
+	board: Board;
 	member_tags?: MemberTag[] | null;
 	member_tag_assignments?: MemberTagAssignment[] | null;
 };
@@ -77,13 +117,6 @@ export type FacilitationTimer = {
 	remaining_seconds?: number;
 };
 
-export type FacilitationVoting = {
-	active: boolean;
-	votes_per_member: number;
-	votes: Record<string, Record<string, number>>;
-	used?: Record<string, number>;
-};
-
 export type FacilitationSpotlight = {
 	card_id?: string;
 	column_id?: string;
@@ -92,7 +125,6 @@ export type FacilitationSpotlight = {
 export type FacilitationState = {
 	board_id: string;
 	timer: FacilitationTimer;
-	voting: FacilitationVoting;
 	locked: boolean;
 	private: boolean;
 	spotlight?: FacilitationSpotlight;

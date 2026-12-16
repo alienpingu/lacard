@@ -8,10 +8,12 @@
 | Card | Top-level cards live in a column. Sub-cards have a parent and inherit the root card's column. |
 | Checklist item | Lightweight text + done state on a card. |
 | Comment | Plain-text message on a card, authored by a board member. |
-| Tag | Board-scoped label with a `#RRGGBB` color; unique name per board. |
+| Tag | Board-scoped tag with a `#RRGGBB` color; unique name per board. |
 | Schedule | `start_at` and `due_at`, both `timestamptz`, stored and returned in UTC. `due_at` is the deadline/end date. |
 | Estimate | Numeric effort estimate in points (`numeric(10,2)`, non-negative). |
 | Blocking | One optional `blocked_by_card_id` pointing at another card on the same board. |
+| Board call link | Optional `meet_url` (`http`/`https`) editable by the board owner. |
+| Space | Shared-membership group of boards; space roles apply to every board in the space. |
 
 Rules:
 

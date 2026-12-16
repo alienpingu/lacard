@@ -8,7 +8,6 @@
 	import { session } from '$lib/stores/session.svelte';
 	import { theme, type Theme } from '$lib/stores/theme.svelte';
 	import { toasts } from '$lib/stores/toast.svelte';
-	import { dndzone, TRIGGERS, type DndEvent } from 'svelte-dnd-action';
 	import { onMount, tick } from 'svelte';
 	import type { Snippet } from 'svelte';
 
@@ -24,15 +23,19 @@
 	let creating = $state(false);
 	let newName = $state('');
 	let newInput: HTMLInputElement | undefined = $state();
+	let creatingSpace = $state(false);
+	let newSpaceName = $state('');
+	let newSpaceInput: HTMLInputElement | undefined = $state();
 	let editingId = $state<string | null>(null);
 	let editName = $state('');
 	let renameInput: HTMLInputElement | undefined = $state();
-	/** Local copy because svelte-dnd-action owns the reordered array. */
-	let sidebarItems = $state<Board[]>([]);
-	let syncedItems: Board[] | null = null;
-
 	const activeBoard = $derived(boards.items.find((board) => board.id === page.params.boardId));
 	const displayName = $derived(session.user?.display_name ?? 'Account');
+	const ungroupedBoards = $derived(boards.items.filter((board) => !board.space_id));
+
+	function boardsInSpace(spaceId: string): Board[] {
+		return boards.items.filter((board) => board.space_id === spaceId);
+	}
 
 	onMount(() => {
 		try {
@@ -42,27 +45,61 @@
 		}
 	});
 
-	$effect(() => {
-		const next = boards.items;
-		if (next === syncedItems) return;
-		syncedItems = next;
-		sidebarItems = next;
-	});
-
-	function handleConsider(event: CustomEvent<DndEvent<Board>>): void {
-		sidebarItems = event.detail.items;
-		if (event.detail.info.trigger === TRIGGERS.DRAG_STARTED) return;
+	async function startCreateSpace(): Promise<void> {
+		if (collapsed) setCollapsed(false);
+		creatingSpace = true;
+		await tick();
+		newSpaceInput?.focus();
 	}
 
-	function handleFinalize(event: CustomEvent<DndEvent<Board>>): void {
-		sidebarItems = event.detail.items;
-		if (event.detail.info.trigger === TRIGGERS.DROPPED_OUTSIDE_OF_ANY) return;
-		const ids = sidebarItems.map((board) => board.id);
-		if (ids.join() === boards.items.map((board) => board.id).join()) return;
-		void boards.reorder(ids).catch((err) => {
-			sidebarItems = boards.items;
+	async function createSpace(event: SubmitEvent): Promise<void> {
+		event.preventDefault();
+		const name = newSpaceName.trim();
+		if (!name) return;
+		try {
+			const space = await boards.createSpace(name);
+			newSpaceName = '';
+			creatingSpace = false;
+			sidebarOpen = false;
+			await goto(`/s/${space.id}`);
+		} catch (err) {
 			toasts.push(errorMessage(err), 'error');
-		});
+		}
+	}
+
+	async function moveBoard(board: Board, direction: -1 | 1, group: Board[]): Promise<void> {
+		const index = group.findIndex((item) => item.id === board.id);
+		const target = index + direction;
+		if (index < 0 || target < 0 || target >= group.length) return;
+		const reordered = [...group];
+		[reordered[index], reordered[target]] = [reordered[target], reordered[index]];
+		const groupIds = new Set(group.map((item) => item.id));
+		const queue = [...reordered];
+		const nextIds = boards.items.map((item) =>
+			groupIds.has(item.id) ? queue.shift()!.id : item.id
+		);
+		try {
+			await boards.reorder(nextIds);
+		} catch (err) {
+			toasts.push(errorMessage(err), 'error');
+		}
+	}
+
+	function handleBoardKeydown(event: KeyboardEvent, board: Board, group: Board[]): void {
+		if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+		event.preventDefault();
+		void moveBoard(board, event.key === 'ArrowUp' ? -1 : 1, group);
+	}
+
+	async function deleteBoard(board: Board): Promise<void> {
+		if (!confirm(`Delete the board “${board.name}” and all its cards? This cannot be undone.`))
+			return;
+		try {
+			await boards.remove(board.id);
+			if (page.params.boardId === board.id) await goto('/boards');
+		} catch (err) {
+			toasts.push(errorMessage(err), 'error');
+		}
 	}
 
 	function setCollapsed(value: boolean): void {
@@ -150,6 +187,90 @@
 	}
 </script>
 
+{#snippet boardRow(board: Board, index: number, group: Board[])}
+	{#if editingId === board.id}
+		<form
+			class="board-row editing"
+			onsubmit={(event) => {
+				event.preventDefault();
+				void saveRename();
+			}}
+		>
+			<input
+				bind:this={renameInput}
+				bind:value={editName}
+				maxlength="100"
+				aria-label={`Rename ${board.name}`}
+				onblur={() => void saveRename()}
+				onkeydown={(event) => {
+					if (event.key === 'Escape') cancelRename();
+				}}
+			/>
+		</form>
+	{:else}
+		<div class="board-row">
+			<a
+				class="board-link"
+				class:active={board.id === page.params.boardId}
+				href={`/b/${board.id}`}
+				title={board.name}
+				aria-label={board.name}
+				aria-current={board.id === page.params.boardId ? 'page' : undefined}
+				onclick={() => (sidebarOpen = false)}
+				onkeydown={(event) => handleBoardKeydown(event, board, group)}
+			>
+				<span class="board-mark" aria-hidden="true">
+					<span class="board-initials">{boardInitials(board.name)}</span>
+				</span>
+				<span class="board-name">{board.name}</span>
+				{#if board.role === 'owner'}<span class="owner" title="Owner">owner</span>{/if}
+			</a>
+			<div class="row-tools">
+				<button
+					type="button"
+					class="board-rename"
+					aria-label={`Move ${board.name} up`}
+					title="Move up"
+					disabled={index === 0}
+					onclick={() => void moveBoard(board, -1, group)}
+				>
+					<Icon name="chevron" size={12} />
+				</button>
+				<button
+					type="button"
+					class="board-rename arrow-down"
+					aria-label={`Move ${board.name} down`}
+					title="Move down"
+					disabled={index === group.length - 1}
+					onclick={() => void moveBoard(board, 1, group)}
+				>
+					<Icon name="chevron" size={12} />
+				</button>
+				{#if board.role === 'owner'}
+					<button
+						type="button"
+						class="board-rename"
+						aria-label={`Rename ${board.name}`}
+						title="Rename board"
+						onclick={() => void startRename(board)}
+					>
+						<Icon name="edit" size={12} />
+					</button>
+					<button
+						type="button"
+						class="board-rename danger"
+						aria-label={`Delete ${board.name}`}
+						title="Delete board"
+						onclick={() => void deleteBoard(board)}
+					>
+						<Icon name="trash" size={12} />
+					</button>
+				{/if}
+			</div>
+		</div>
+	{/if}
+{/snippet}
+
 <div class="shell">
 	<header class="topbar">
 		<button
@@ -172,7 +293,7 @@
 		</button>
 
 		<a class="brand" href="/boards">
-			<span class="brand-mark" aria-hidden="true">L</span>
+			<img class="brand-mark" src="/brand/lacard-logo.png" alt="" width="30" height="30" />
 			<span>LaCard</span>
 		</a>
 
@@ -214,6 +335,7 @@
 						{/each}
 					</select>
 				</label>
+				{#if session.user?.is_admin}<a class="panel-link" href="/admin">Admin</a>{/if}
 				<a class="panel-link" href="/settings">Settings</a>
 				<a class="panel-link" href={SOURCE_URL} rel="external noreferrer">Source code</a>
 				<button type="button" class="panel-link danger" onclick={signOut}>Sign out</button>
@@ -259,70 +381,69 @@
 				</form>
 			{/if}
 
-			<nav
-				class="boards"
-				aria-label="Boards"
-				use:dndzone={{
-					items: sidebarItems,
-					type: 'board',
-					flipDurationMs: 120,
-					dropTargetStyle: {},
-					dropTargetClasses: ['dnd-drop-target'],
-					dragDisabled: editingId !== null
-				}}
-				onconsider={handleConsider}
-				onfinalize={handleFinalize}
-			>
-				{#each sidebarItems as board (board.id)}
-					{#if editingId === board.id}
-						<form
-							class="board-row editing"
-							onsubmit={(event) => {
-								event.preventDefault();
-								void saveRename();
-							}}
-						>
-							<input
-								bind:this={renameInput}
-								bind:value={editName}
-								maxlength="100"
-								aria-label={`Rename ${board.name}`}
-								onblur={() => void saveRename()}
-								onkeydown={(event) => {
-									if (event.key === 'Escape') cancelRename();
+			<nav class="boards" aria-label="Boards">
+				{#if creatingSpace}
+					<form class="new-board" onsubmit={createSpace}>
+						<input
+							bind:this={newSpaceInput}
+							bind:value={newSpaceName}
+							placeholder="Space name"
+							maxlength="100"
+						/>
+						<div class="new-actions">
+							<button type="submit" class="primary">Create</button>
+							<button
+								type="button"
+								onclick={() => {
+									creatingSpace = false;
+									newSpaceName = '';
 								}}
-							/>
-						</form>
-					{:else}
-						<div class="board-row">
-							<a
-								class="board-link"
-								class:active={board.id === page.params.boardId}
-								href={`/b/${board.id}`}
-								title={board.name}
-								aria-label={board.name}
-								aria-current={board.id === page.params.boardId ? 'page' : undefined}
-								onclick={() => (sidebarOpen = false)}
 							>
-								<span class="board-mark" aria-hidden="true">
-									<span class="board-initials">{boardInitials(board.name)}</span>
-								</span>
-								<span class="board-name">{board.name}</span>
-								{#if board.role === 'owner'}<span class="owner" title="Owner">owner</span>{/if}
-							</a>
-							{#if board.role === 'owner'}
-								<button
-									type="button"
-									class="board-rename"
-									aria-label={`Rename ${board.name}`}
-									title="Rename board"
-									onclick={() => void startRename(board)}
-								>
-									<Icon name="edit" size={13} />
-								</button>
-							{/if}
+								Cancel
+							</button>
 						</div>
-					{/if}
+					</form>
+				{/if}
+
+				{#if boards.spaces.length > 0}
+					<div class="sidebar-top spaces-head">
+						<span class="label">Spaces</span>
+						<button
+							type="button"
+							class="icon-button small"
+							aria-label="New space"
+							title="New space"
+							onclick={startCreateSpace}
+						>
+							<Icon name="plus" size={15} />
+						</button>
+					</div>
+				{:else}
+					<button type="button" class="new-space-link" onclick={startCreateSpace}>
+						<Icon name="plus" size={13} /> New space
+					</button>
+				{/if}
+
+				{#each boards.spaces as space (space.id)}
+					{@const group = boardsInSpace(space.id)}
+					<div class="space-group">
+						<div class="space-head">
+							<a class="space-link" href={`/s/${space.id}`} onclick={() => (sidebarOpen = false)}>
+								<span class="space-name">{space.name}</span>
+								<span class="space-count">{group.length}</span>
+							</a>
+						</div>
+						{#each group as board, index (board.id)}
+							{@render boardRow(board, index, group)}
+						{/each}
+					</div>
+				{/each}
+
+				<div class="boards-head">
+					<span class="label">Boards</span>
+				</div>
+				{#each ungroupedBoards as board, index (board.id)}
+					{@render boardRow(board, index, ungroupedBoards)}
 				{/each}
 				{#if boards.items.length === 0 && !boards.loading}
 					<p class="muted">No boards yet. Create one to start.</p>
@@ -398,6 +519,9 @@
 	.brand-mark {
 		display: inline-grid;
 		place-items: center;
+		object-fit: contain;
+		border-radius: 8px;
+		background: #fff;
 		width: 27px;
 		height: 27px;
 		border-radius: 8px;
@@ -679,6 +803,95 @@
 		gap: 2px;
 		overflow-y: auto;
 		min-height: 0;
+	}
+
+	.spaces-head,
+	.boards-head {
+		padding: 4px 6px 2px;
+	}
+
+	.new-space-link {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		padding: 5px 7px;
+		border: 0;
+		border-radius: 7px;
+		background: transparent;
+		color: inherit;
+		font-size: 0.72rem;
+		opacity: 0.7;
+		text-align: left;
+	}
+
+	.new-space-link:hover {
+		background: var(--lacard-hover);
+		opacity: 1;
+	}
+
+	.space-group {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		margin-bottom: 6px;
+	}
+
+	.space-head {
+		display: flex;
+		align-items: center;
+		padding: 2px 0;
+	}
+
+	.space-link {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		flex: 1;
+		min-width: 0;
+		padding: 5px 7px;
+		border-radius: 7px;
+		color: inherit;
+		font-size: 0.72rem;
+		font-weight: 600;
+		letter-spacing: 0.04em;
+		text-decoration: none;
+		opacity: 0.62;
+	}
+
+	.space-link:hover {
+		background: var(--lacard-hover);
+		opacity: 1;
+	}
+
+	.space-name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.space-count {
+		font-size: 0.65rem;
+		opacity: 0.6;
+	}
+
+	.row-tools {
+		display: flex;
+		align-items: center;
+		gap: 0;
+		flex: none;
+	}
+
+	.board-rename:disabled {
+		opacity: 0.2;
+	}
+
+	.board-rename.danger:hover {
+		color: var(--alert-error-color, #ff5630);
+	}
+
+	.arrow-down {
+		transform: rotate(180deg);
 	}
 
 	.board-row {

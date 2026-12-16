@@ -55,9 +55,7 @@ describe('linkify', () => {
 	});
 
 	it('leaves unsafe schemes as text', () => {
-		expect(linkify('javascript:alert(1)')).toEqual([
-			{ kind: 'text', text: 'javascript:alert(1)' }
-		]);
+		expect(linkify('javascript:alert(1)')).toEqual([{ kind: 'text', text: 'javascript:alert(1)' }]);
 	});
 
 	it('leaves html markup as inert text', () => {
@@ -68,7 +66,9 @@ describe('linkify', () => {
 
 describe('tokenizeText', () => {
 	it('keeps mentions and links in order', () => {
-		const tokens = tokenizeText('@[Sam](01a25695-54b5-7c44-a823-2cd260995e28) see https://example.com');
+		const tokens = tokenizeText(
+			'@[Sam](01a25695-54b5-7c44-a823-2cd260995e28) see https://example.com'
+		);
 		expect(tokens).toEqual([
 			{ kind: 'mention', text: 'Sam' },
 			{ kind: 'text', text: ' see ' },

@@ -4,6 +4,31 @@ All notable changes to LaCard are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions use
 semantic versioning.
 
+## v0.1.5 — 2026-12-16
+
+### Added
+
+- **Spaces** — shared-membership board groups with overview page and space mode
+  (multi-board panels, previous/next navigation, per-board cursors).
+- **Board invite links** — expiring single-use links with preview/accept flow,
+  account creation for new users, pending-invite management, and email
+  suggestions for board owners.
+- **Admin user management** — admin role, account create/update/disable/password
+  reset, last-admin protection, and `/admin` UI.
+- **Cross-board card copy** — clone card/subtree to another board with tag
+  mapping and safe assignee/blocker handling.
+- **Per-board Meet link** — owner-managed call URL with Join call action.
+- **Branding** — LaCard logo assets, favicon, and PWA icons from the supplied
+  logo pack.
+- **Board UX** — sidebar/header/board-list deletion, arrow/keyboard reordering,
+  and space switching arrows.
+
+### Changed
+
+- Onboarding is invite-only: public registration and social login were removed.
+- Facilitation dot voting was removed (timer, lock, private mode, spotlight stay).
+- Label terminology was unified to “tag” across UI, docs, and API descriptions.
+
 ## v0.1.4 — 2026-12-14
 
 ### Fixed

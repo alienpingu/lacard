@@ -123,28 +123,12 @@ func TestFacilitationOwnerOnlyControls(t *testing.T) {
 	}
 }
 
-func TestFacilitationVotingBudget(t *testing.T) {
+func TestFacilitationRejectsRemovedVoting(t *testing.T) {
 	f := newFacilitationFixture(t)
 	ctx := context.Background()
 	owner := Identity{UserID: f.ownerID, Kind: domain.AuthKindSession}
-	member := Identity{UserID: f.memberID, Kind: domain.AuthKindSession}
-
-	if _, err := f.service.Control(ctx, owner, f.boardID, FacilitationCommand{Action: FacilitationVoteStart, VotesPerMember: 2}); err != nil {
-		t.Fatalf("start vote: %v", err)
-	}
-	cardID := f.cardID
-	if _, err := f.service.Control(ctx, member, f.boardID, FacilitationCommand{Action: FacilitationVoteCast, CardID: &cardID, Count: 2}); err != nil {
-		t.Fatalf("cast votes: %v", err)
-	}
-	if _, err := f.service.Control(ctx, member, f.boardID, FacilitationCommand{Action: FacilitationVoteCast, CardID: &cardID, Count: 1}); !errors.Is(err, domain.ErrConflict) {
-		t.Fatalf("over-budget error = %v, want conflict", err)
-	}
-	state, err := f.service.Get(ctx, member, f.boardID)
-	if err != nil {
-		t.Fatalf("get state: %v", err)
-	}
-	if state.Voting.VotesUsed(f.memberID) != 2 {
-		t.Fatalf("votes used = %d", state.Voting.VotesUsed(f.memberID))
+	if _, err := f.service.Control(ctx, owner, f.boardID, FacilitationCommand{Action: "vote.start"}); err == nil {
+		t.Fatal("vote.start should be rejected after voting removal")
 	}
 }
 

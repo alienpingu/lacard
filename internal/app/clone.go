@@ -2,7 +2,10 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -13,6 +16,7 @@ const cloneTitleSuffix = " (copia)"
 
 // CloneCardCommand describes a card duplication.
 type CloneCardCommand struct {
+	TargetBoardID  *uuid.UUID
 	TargetColumnID *uuid.UUID
 	TargetParentID *uuid.UUID
 	// IncludeChildren defaults to true when nil.
@@ -44,16 +48,33 @@ func (s *ContentService) CloneCard(ctx context.Context, actor Identity, cardID u
 	if cmd.IncludeChildren != nil {
 		includeChildren = *cmd.IncludeChildren
 	}
+	destinationBoardID := source.BoardID
+	if cmd.TargetBoardID != nil {
+		destinationBoardID = *cmd.TargetBoardID
+	}
+	crossBoard := destinationBoardID != source.BoardID
+	if crossBoard {
+		if _, err := s.writer(ctx, actor, destinationBoardID); err != nil {
+			return CardView{}, err
+		}
+		if cmd.TargetColumnID == nil && cmd.TargetParentID == nil {
+			return CardView{}, domain.Invalid("target_board_id", "provide target_column_id or target_parent_id for another board")
+		}
+	}
 
 	destinationColumn := source.ColumnID
 	destinationParent := source.ParentID
+	if crossBoard {
+		destinationColumn = nil
+		destinationParent = nil
+	}
 	if cmd.TargetColumnID != nil {
 		column, err := s.columns.ColumnByID(ctx, *cmd.TargetColumnID)
 		if err != nil {
 			return CardView{}, err
 		}
-		if column.BoardID != source.BoardID {
-			return CardView{}, domain.Invalid("target_column_id", "must belong to this board")
+		if column.BoardID != destinationBoardID {
+			return CardView{}, domain.Invalid("target_column_id", "must belong to the destination board")
 		}
 		destinationColumn = &column.ID
 		destinationParent = nil
@@ -63,11 +84,13 @@ func (s *ContentService) CloneCard(ctx context.Context, actor Identity, cardID u
 		if err != nil {
 			return CardView{}, err
 		}
-		if parent.BoardID != source.BoardID {
-			return CardView{}, domain.Invalid("target_parent_id", "must belong to this board")
+		if parent.BoardID != destinationBoardID {
+			return CardView{}, domain.Invalid("target_parent_id", "must belong to the destination board")
 		}
-		if err := s.ensureNotDescendant(ctx, parent.ID, source.ID); err != nil {
-			return CardView{}, err
+		if !crossBoard {
+			if err := s.ensureNotDescendant(ctx, parent.ID, source.ID); err != nil {
+				return CardView{}, err
+			}
 		}
 		depth, err := s.cards.CardDepth(ctx, parent.ID)
 		if err != nil {
@@ -93,6 +116,14 @@ func (s *ContentService) CloneCard(ctx context.Context, actor Identity, cardID u
 		return CardView{}, err
 	}
 	now := s.clock.Now()
+	var tagMap map[uuid.UUID]uuid.UUID
+	var newDestTags []domain.Tag
+	if crossBoard {
+		tagMap, newDestTags, err = s.planCloneTags(ctx, ids, source.BoardID, destinationBoardID, now)
+		if err != nil {
+			return CardView{}, err
+		}
+	}
 
 	// Plan positions for the root container.
 	rootPosition, clonePositions, rootUpdates, err := s.planCloneRoot(ctx, source, root.id, destinationColumn, destinationParent)
@@ -127,9 +158,15 @@ func (s *ContentService) CloneCard(ctx context.Context, actor Identity, cardID u
 			}
 		}
 
+		for _, tag := range newDestTags {
+			if err := s.tags.CreateTag(txCtx, tag); err != nil {
+				return err
+			}
+		}
 		for _, node := range ids {
 			card := node.source
 			card.ID = node.id
+			card.BoardID = destinationBoardID
 			card.Title = node.source.Title
 			if node == root {
 				card.Title = node.source.Title + cloneTitleSuffix
@@ -145,6 +182,15 @@ func (s *ContentService) CloneCard(ctx context.Context, actor Identity, cardID u
 				card.ParentID = &parentID
 			}
 			card.BlockedByCardID = nil
+			if crossBoard && card.AssigneeID != nil {
+				if _, err := s.boards.Role(txCtx, destinationBoardID, *card.AssigneeID); err != nil {
+					if errors.Is(err, domain.ErrNotFound) {
+						card.AssigneeID = nil
+					} else {
+						return err
+					}
+				}
+			}
 			card.CreatedBy = actor.UserID
 			card.CreatedAt = now
 			card.UpdatedAt = now
@@ -157,8 +203,19 @@ func (s *ContentService) CloneCard(ctx context.Context, actor Identity, cardID u
 				return err
 			}
 			if len(node.tagIDs) > 0 {
-				if err := s.cardTags.ReplaceCardTags(txCtx, source.BoardID, node.id, node.tagIDs); err != nil {
-					return err
+				tagIDs := node.tagIDs
+				if crossBoard {
+					tagIDs = make([]uuid.UUID, 0, len(node.tagIDs))
+					for _, sourceTagID := range node.tagIDs {
+						if mapped, ok := tagMap[sourceTagID]; ok {
+							tagIDs = append(tagIDs, mapped)
+						}
+					}
+				}
+				if len(tagIDs) > 0 {
+					if err := s.cardTags.ReplaceCardTags(txCtx, destinationBoardID, node.id, tagIDs); err != nil {
+						return err
+					}
 				}
 			}
 			for _, item := range node.checklist {
@@ -214,17 +271,58 @@ func (s *ContentService) CloneCard(ctx context.Context, actor Identity, cardID u
 				}
 			}
 		}
-		return s.boards.BumpVersion(txCtx, source.BoardID, now)
+		return s.boards.BumpVersion(txCtx, destinationBoardID, now)
 	})
 	if err != nil {
 		return CardView{}, err
 	}
 
-	s.publishAfterCommit(ctx, actor, source.BoardID, EventCardCreated, map[string]any{
+	s.publishAfterCommit(ctx, actor, destinationBoardID, EventCardCreated, map[string]any{
 		"card_id":     root.id.String(),
 		"cloned_from": source.ID.String(),
 	})
 	return s.GetCard(ctx, actor, root.id)
+}
+
+func (s *ContentService) planCloneTags(ctx context.Context, nodes []*cloneNode, sourceBoardID, destBoardID uuid.UUID, now time.Time) (map[uuid.UUID]uuid.UUID, []domain.Tag, error) {
+	used := make(map[uuid.UUID]bool)
+	for _, node := range nodes {
+		for _, id := range node.tagIDs {
+			used[id] = true
+		}
+	}
+	sourceTags, err := s.tags.TagsByBoard(ctx, sourceBoardID)
+	if err != nil {
+		return nil, nil, err
+	}
+	destTags, err := s.tags.TagsByBoard(ctx, destBoardID)
+	if err != nil {
+		return nil, nil, err
+	}
+	destByName := make(map[string]domain.Tag, len(destTags))
+	for _, tag := range destTags {
+		destByName[strings.ToLower(tag.Name)] = tag
+	}
+	tagMap := make(map[uuid.UUID]uuid.UUID, len(used))
+	var created []domain.Tag
+	for _, tag := range sourceTags {
+		if !used[tag.ID] {
+			continue
+		}
+		if existing, ok := destByName[strings.ToLower(tag.Name)]; ok {
+			tagMap[tag.ID] = existing.ID
+			continue
+		}
+		id, err := s.ids.New()
+		if err != nil {
+			return nil, nil, fmt.Errorf("generate tag id: %w", err)
+		}
+		clone := domain.Tag{ID: id, BoardID: destBoardID, Name: tag.Name, Color: tag.Color, CreatedAt: now}
+		created = append(created, clone)
+		destByName[strings.ToLower(tag.Name)] = clone
+		tagMap[tag.ID] = id
+	}
+	return tagMap, created, nil
 }
 
 func (s *ContentService) loadCloneNode(ctx context.Context, card domain.Card, includeChildren bool) (*cloneNode, error) {

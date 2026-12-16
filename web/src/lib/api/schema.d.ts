@@ -4,6 +4,50 @@
  */
 
 export interface paths {
+    "/v1/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List or search users
+         * @description Admin only.
+         */
+        get: operations["admin-users-list"];
+        put?: never;
+        /**
+         * Create a user
+         * @description Admin only.
+         */
+        post: operations["admin-users-create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users/{userID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update, disable, or promote a user
+         * @description Admin only. The last active admin cannot be disabled or demoted.
+         */
+        patch: operations["admin-users-update"];
+        trace?: never;
+    };
     "/v1/auth/login": {
         parameters: {
             query?: never;
@@ -55,26 +99,6 @@ export interface paths {
         get: operations["auth-me"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/auth/register": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Create an account
-         * @description Creates a user and starts a browser session. HttpOnly session cookie used by the browser. CLI and MCP clients use a bearer personal access token instead.
-         */
-        post: operations["auth-register"];
         delete?: never;
         options?: never;
         head?: never;
@@ -320,15 +344,99 @@ export interface paths {
         };
         /**
          * Get the live facilitation state
-         * @description Any board member may read the timer, voting round, lock, private mode, and spotlight state.
+         * @description Any board member may read the timer, lock, private mode, and spotlight state.
          */
         get: operations["facilitation-get"];
         put?: never;
         /**
          * Control a facilitation tool
-         * @description Owner only, except vote.cast which any member may use during an active round. Tools broadcast their new state over the board channel.
+         * @description Owner only. Tools broadcast their new state over the board channel.
          */
         post: operations["facilitation-control"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/boards/{boardID}/invite-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Suggest accounts to invite
+         * @description Owner only. Returns a small list of non-member accounts matching email or name.
+         */
+        get: operations["input-suggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/boards/{boardID}/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List board invites
+         * @description Owner only.
+         */
+        get: operations["board-invites-list"];
+        put?: never;
+        /**
+         * Create a board invite link
+         * @description Owner only. The accept URL is returned once.
+         */
+        post: operations["board-invites-create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/boards/{boardID}/invites/{inviteID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke a board invite
+         * @description Owner only.
+         */
+        delete: operations["board-invites-revoke"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/boards/{boardID}/invites/{inviteID}/regenerate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Regenerate a board invite link
+         * @description Owner only. Revokes the old invite and returns a fresh link once.
+         */
+        post: operations["board-invites-regenerate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -342,12 +450,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List member labels */
+        /** List member tags */
         get: operations["member-tags-list"];
         put?: never;
         /**
-         * Create a member label
-         * @description Owner only. Member labels are board-scoped.
+         * Create a member tag
+         * @description Owner only. Member tags are board-scoped.
          */
         post: operations["member-tags-create"];
         delete?: never;
@@ -405,8 +513,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Replace a member's labels
-         * @description Owner only. Replaces the full label set for one member.
+         * Replace a member's tags
+         * @description Owner only. Replaces the full tag set for one member.
          */
         put: operations["member-tags-assign"];
         post?: never;
@@ -511,6 +619,26 @@ export interface paths {
         put?: never;
         /** Add a checklist item */
         post: operations["checklist-create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cards/{cardID}/clone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Duplicate a card and its sub-cards
+         * @description Copies the subtree, checklists, and tags. Use target_board_id with target_column_id/target_parent_id to copy across boards.
+         */
+        post: operations["cards-clone"];
         delete?: never;
         options?: never;
         head?: never;
@@ -731,6 +859,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/invites/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview an invitation */
+        get: operations["invites-preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invites/{token}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept an invitation
+         * @description Existing accounts confirm their password; new accounts provide a name and password and are signed in.
+         */
+        post: operations["invites-accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/cards": {
         parameters: {
             query?: never;
@@ -759,14 +924,14 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Delete a member label
+         * Delete a member tag
          * @description Owner only. Deletion removes every assignment.
          */
         delete: operations["member-tags-delete"];
         options?: never;
         head?: never;
         /**
-         * Rename or recolor a member label
+         * Rename or recolor a member tag
          * @description Owner only.
          */
         patch: operations["member-tags-update"];
@@ -882,27 +1047,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/realtime/connection-token": {
+    "/v1/spaces": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List spaces
+         * @description Returns spaces the caller belongs to.
+         */
+        get: operations["spaces-list"];
         put?: never;
         /**
-         * Issue a Centrifugo connection token
-         * @description Short-lived JWT used to authenticate the browser WebSocket connection.
+         * Create a space
+         * @description Creates a shared-membership group of boards. The creator becomes space owner.
          */
-        post: operations["realtime-connection-token"];
+        post: operations["spaces-create"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/v1/realtime/subscription-token": {
+    "/v1/spaces/{spaceID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a space with members and boards */
+        get: operations["spaces-get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a space
+         * @description Owner only. Boards are detached and keep their direct memberships.
+         */
+        delete: operations["spaces-delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename a space
+         * @description Owner only.
+         */
+        patch: operations["spaces-update"];
+        trace?: never;
+    };
+    "/v1/spaces/{spaceID}/boards": {
         parameters: {
             query?: never;
             header?: never;
@@ -912,11 +1106,88 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Issue a Centrifugo subscription token
-         * @description Authorizes one board or personal channel after a membership check.
+         * Add a board to a space
+         * @description Space owner and board owner only.
          */
-        post: operations["realtime-subscription-token"];
+        post: operations["spaces-add-board"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/spaces/{spaceID}/boards/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Reorder boards in a space
+         * @description Owner only.
+         */
+        put: operations["spaces-reorder-boards"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/spaces/{spaceID}/boards/{boardID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a board from a space */
+        delete: operations["spaces-remove-board"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/spaces/{spaceID}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a space member
+         * @description Owner only. The user gets access to every board in the space.
+         */
+        post: operations["spaces-add-member"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/spaces/{spaceID}/members/{userID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a space member
+         * @description Owner only.
+         */
+        delete: operations["spaces-remove-member"];
         options?: never;
         head?: never;
         patch?: never;
@@ -984,6 +1255,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AcceptInviteInputBody: {
+            display_name?: string;
+            password: string;
+        };
         AddMemberInputBody: {
             /**
              * Format: email
@@ -992,6 +1267,22 @@ export interface components {
             email: string;
             /** @description Only member is supported in v1 */
             role?: string;
+        };
+        AdminCreateUserInputBody: {
+            display_name: string;
+            /** Format: email */
+            email: string;
+            is_admin?: boolean;
+            password: string;
+        };
+        AdminUpdateUserInputBody: {
+            disabled?: boolean;
+            display_name?: string;
+            is_admin?: boolean;
+            password?: string;
+        };
+        AdminUserListOutputBody: {
+            items: components["schemas"]["UserDTO"][] | null;
         };
         AssignMemberTagsInputBody: {
             tag_ids: string[] | null;
@@ -1005,9 +1296,13 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             id: string;
+            meet_url?: string;
             members?: components["schemas"]["MemberDTO"][] | null;
             name: string;
             role: string;
+            space_id?: string;
+            /** Format: int64 */
+            space_position?: number;
             /** Format: date-time */
             updated_at: string;
             /** Format: int64 */
@@ -1103,6 +1398,16 @@ export interface components {
         ChecklistListOutputBody: {
             items: components["schemas"]["ChecklistItemDTO"][] | null;
         };
+        CloneCardInputBody: {
+            /** @description Defaults to true */
+            include_children?: boolean;
+            /** Format: uuid */
+            target_board_id?: string;
+            /** Format: uuid */
+            target_column_id?: string;
+            /** Format: uuid */
+            target_parent_id?: string;
+        };
         ColumnDTO: {
             board_id: string;
             /** Format: date-time */
@@ -1148,6 +1453,11 @@ export interface components {
         CreateBoardInputBody: {
             /** @description Board name */
             name: string;
+            /**
+             * Format: uuid
+             * @description Optional destination space (owner only)
+             */
+            space_id?: string;
         };
         CreateCardInputBody: {
             /** Format: uuid */
@@ -1279,21 +1589,16 @@ export interface components {
             timer: components["schemas"]["FacilitationTimerDTO"];
             /** Format: date-time */
             updated_at: string;
-            voting: components["schemas"]["FacilitationVotingDTO"];
         };
         FacilitationInputBody: {
             /** @enum {string} */
-            action: "timer.start" | "timer.pause" | "timer.reset" | "vote.start" | "vote.end" | "vote.cast" | "lock" | "unlock" | "private.on" | "private.off" | "spotlight.set" | "spotlight.clear" | "session.end";
+            action: "timer.start" | "timer.pause" | "timer.reset" | "lock" | "unlock" | "private.on" | "private.off" | "spotlight.set" | "spotlight.clear" | "session.end";
             /** Format: uuid */
             card_id?: string;
             /** Format: uuid */
             column_id?: string;
             /** Format: int64 */
-            count?: number;
-            /** Format: int64 */
             duration_seconds?: number;
-            /** Format: int64 */
-            votes_per_member?: number;
         };
         FacilitationSpotlightDTO: {
             card_id?: string;
@@ -1308,19 +1613,6 @@ export interface components {
             remaining_seconds: number;
             running: boolean;
         };
-        FacilitationVotingDTO: {
-            active: boolean;
-            used: {
-                [key: string]: number;
-            };
-            votes: {
-                [key: string]: {
-                    [key: string]: number;
-                };
-            };
-            /** Format: int64 */
-            votes_per_member: number;
-        };
         InstantiateTemplateInputBody: {
             /**
              * Format: uuid
@@ -1332,6 +1624,43 @@ export interface components {
              * @description Destination parent for a sub-card
              */
             parent_id?: string;
+        };
+        InviteCreateInputBody: {
+            /** Format: email */
+            email: string;
+        };
+        InviteCreatedDTO: {
+            accept_url: string;
+            invite: components["schemas"]["InviteDTO"];
+        };
+        InviteDTO: {
+            /** Format: date-time */
+            accepted_at?: string;
+            board_id: string;
+            /** Format: date-time */
+            created_at: string;
+            email: string;
+            /** Format: date-time */
+            expires_at: string;
+            id: string;
+            /** Format: date-time */
+            revoked_at?: string;
+            role: string;
+            status: string;
+        };
+        InviteListOutputBody: {
+            items: components["schemas"]["InviteDTO"][] | null;
+        };
+        InvitePreviewOutputBody: {
+            board_id: string;
+            board_name: string;
+            email: string;
+            /** Format: date-time */
+            expires_at: string;
+            role: string;
+        };
+        InviteSuggestionOutputBody: {
+            items: components["schemas"]["UserSuggestionDTO"][] | null;
         };
         Item: {
             enabled: boolean;
@@ -1428,7 +1757,7 @@ export interface components {
              * @description 0 means no expiry; omitted uses the server default
              */
             expires_in_days?: number;
-            /** @description Label for the token, e.g. laptop */
+            /** @description Name for the token, e.g. laptop */
             name?: string;
             password: string;
         };
@@ -1442,22 +1771,6 @@ export interface components {
         PushKeyOutputBody: {
             enabled: boolean;
             public_key?: string;
-        };
-        RealtimeTokenOutputBody: {
-            /** Format: date-time */
-            expires_at: string;
-            token: string;
-        };
-        RegisterInputBody: {
-            /** @description Name shown to collaborators */
-            display_name: string;
-            /**
-             * Format: email
-             * @description Account email
-             */
-            email: string;
-            /** @description At least 12 characters */
-            password: string;
         };
         ReorderBoardsInputBody: {
             /** @description Board ids in display order */
@@ -1484,14 +1797,50 @@ export interface components {
             tags: components["schemas"]["TagDTO"][] | null;
             truncated: boolean;
         };
+        SpaceBoardInputBody: {
+            /** Format: uuid */
+            board_id: string;
+        };
+        SpaceCreateInputBody: {
+            name: string;
+        };
+        SpaceDTO: {
+            boards?: components["schemas"]["BoardDTO"][] | null;
+            /** Format: date-time */
+            created_at: string;
+            created_by: string;
+            id: string;
+            members?: components["schemas"]["SpaceMemberDTO"][] | null;
+            name: string;
+            role: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        SpaceListOutputBody: {
+            items: components["schemas"]["SpaceDTO"][] | null;
+        };
+        SpaceMemberDTO: {
+            display_name: string;
+            email: string;
+            /** Format: date-time */
+            joined_at: string;
+            role: string;
+            user_id: string;
+        };
+        SpaceMemberInputBody: {
+            /** Format: email */
+            email: string;
+        };
+        SpaceReorderInputBody: {
+            board_ids: string[] | null;
+        };
+        SpaceUpdateInputBody: {
+            name: string;
+        };
         SubscribePushInputBody: {
             endpoint: string;
             keys: components["schemas"]["KeysStruct"];
             user_agent?: string;
-        };
-        SubscriptionTokenInputBody: {
-            /** @description board:<uuid> or user:<uuid> */
-            channel: string;
         };
         TagDTO: {
             board_id: string;
@@ -1538,7 +1887,9 @@ export interface components {
             endpoint: string;
         };
         UpdateBoardInputBody: {
-            name: string;
+            /** @description Empty string clears the call link */
+            meet_url?: string;
+            name?: string;
         };
         UpdateCardInputBody: {
             /** Format: uuid */
@@ -1587,6 +1938,14 @@ export interface components {
         UserDTO: {
             /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
+            disabled_at?: string;
+            display_name: string;
+            email: string;
+            id: string;
+            is_admin: boolean;
+        };
+        UserSuggestionDTO: {
             display_name: string;
             email: string;
             id: string;
@@ -1600,6 +1959,213 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "admin-users-list": {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserListOutputBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "admin-users-create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminCreateUserInputBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserDTO"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "admin-users-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminUpdateUserInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserDTO"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "auth-login": {
         parameters: {
             query?: never;
@@ -1709,76 +2275,6 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    "auth-register": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RegisterInputBody"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    "Set-Cookie"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SessionOutputBody"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3002,6 +3498,329 @@ export interface operations {
             };
         };
     };
+    "input-suggestions": {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path: {
+                boardID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteSuggestionOutputBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "board-invites-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                boardID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteListOutputBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "board-invites-create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                boardID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteCreateInputBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteCreatedDTO"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "board-invites-revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                boardID: string;
+                inviteID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "board-invites-regenerate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                boardID: string;
+                inviteID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteCreatedDTO"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "member-tags-list": {
         parameters: {
             query?: never;
@@ -3886,6 +4705,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChecklistItemDTO"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "cards-clone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cardID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloneCardInputBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardDTO"];
                 };
             };
             /** @description Unauthorized */
@@ -5094,6 +5984,136 @@ export interface operations {
             };
         };
     };
+    "invites-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitePreviewOutputBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "invites-accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptInviteInputBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionOutputBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "cards-mine": {
         parameters: {
             query?: {
@@ -5723,7 +6743,7 @@ export interface operations {
             };
         };
     };
-    "realtime-connection-token": {
+    "spaces-list": {
         parameters: {
             query?: never;
             header?: never;
@@ -5738,7 +6758,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RealtimeTokenOutputBody"];
+                    "application/json": components["schemas"]["SpaceListOutputBody"];
                 };
             };
             /** @description Unauthorized */
@@ -5761,7 +6781,7 @@ export interface operations {
             };
         };
     };
-    "realtime-subscription-token": {
+    "spaces-create": {
         parameters: {
             query?: never;
             header?: never;
@@ -5770,17 +6790,17 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SubscriptionTokenInputBody"];
+                "application/json": components["schemas"]["SpaceCreateInputBody"];
             };
         };
         responses: {
-            /** @description OK */
-            200: {
+            /** @description Created */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RealtimeTokenOutputBody"];
+                    "application/json": components["schemas"]["SpaceDTO"];
                 };
             };
             /** @description Unauthorized */
@@ -5794,6 +6814,550 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "spaces-get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceDTO"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "spaces-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "spaces-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpaceUpdateInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceDTO"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "spaces-add-board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpaceBoardInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "spaces-reorder-boards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpaceReorderInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "spaces-remove-board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceID: string;
+                boardID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "spaces-add-member": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpaceMemberInputBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceMemberDTO"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "spaces-remove-member": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceID: string;
+                userID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

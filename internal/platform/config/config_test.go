@@ -49,26 +49,14 @@ func TestLoadRejectsInvalidBoolean(t *testing.T) {
 	}
 }
 
-func TestLoadOAuthProviderValidation(t *testing.T) {
+func TestLoadAdminBootstrapConfig(t *testing.T) {
 	t.Setenv("LACARD_DATABASE_URL", "postgres://localhost:5432/lacard")
-	t.Setenv("LACARD_OAUTH_GOOGLE_CLIENT_ID", "id")
-	t.Setenv("LACARD_OAUTH_GOOGLE_CLIENT_SECRET", "")
-	if _, err := Load(); err == nil {
-		t.Fatal("half-configured Google provider did not fail")
-	}
-	t.Setenv("LACARD_OAUTH_GOOGLE_CLIENT_ID", "")
-	t.Setenv("LACARD_OAUTH_GITHUB_CLIENT_ID", "id")
-	t.Setenv("LACARD_OAUTH_GITHUB_CLIENT_SECRET", "secret")
-	t.Setenv("LACARD_OAUTH_STATE_SECRET", "")
-	if _, err := Load(); err == nil {
-		t.Fatal("enabled provider without state secret did not fail")
-	}
-	t.Setenv("LACARD_OAUTH_STATE_SECRET", "state")
+	t.Setenv("LACARD_ADMIN_EMAILS", "a@example.com, b@example.com")
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if len(cfg.EnabledOAuthProviders()) != 1 || cfg.EnabledOAuthProviders()[0] != "github" {
-		t.Fatalf("providers = %v", cfg.EnabledOAuthProviders())
+	if len(cfg.AdminEmails) != 2 || cfg.AdminEmails[0] != "a@example.com" {
+		t.Fatalf("admins = %v", cfg.AdminEmails)
 	}
 }

@@ -17,6 +17,9 @@ import type {
 	UpdateCommentBody,
 	UpdateTagBody,
 	BoardEvent,
+	BoardInvite,
+	InviteCreated,
+	UserSuggestion,
 	OnlineUser,
 	FacilitationState,
 	LiveCursor,
@@ -37,7 +40,6 @@ export function emptyFacilitation(boardId = ''): FacilitationState {
 	return {
 		board_id: boardId,
 		timer: { running: false, duration_seconds: 0 },
-		voting: { active: false, votes_per_member: 0, votes: {} },
 		locked: false,
 		private: false,
 		updated_at: '1970-01-01T00:00:00.000Z'
@@ -181,10 +183,6 @@ export class BoardStore {
 		this.facilitation = (await response.json()) as FacilitationState;
 	}
 
-	async castVote(cardId: string, count = 1): Promise<void> {
-		await this.controlFacilitation('vote.cast', { card_id: cardId, count });
-	}
-
 	sendCursor(x: number, y: number): void {
 		void fetch(`/api/v1/boards/${this.boardId}/cursor`, {
 			method: 'POST',
@@ -264,6 +262,67 @@ export class BoardStore {
 	member(userId?: string | null): Member | undefined {
 		if (!userId) return undefined;
 		return this.members.find((member) => member.user_id === userId);
+	}
+
+	async setMeetURL(meetUrl: string): Promise<void> {
+		const response = await fetch(`/api/v1/boards/${this.boardId}`, {
+			method: 'PATCH',
+			credentials: 'include',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ meet_url: meetUrl })
+		});
+		if (!response.ok) throw new Error(`Could not update call link (${response.status})`);
+		await this.load();
+		await boards.load(true);
+	}
+
+	async searchUsers(query: string): Promise<UserSuggestion[]> {
+		const value = query.trim();
+		if (!value) return [];
+		const response = await fetch(
+			`/api/v1/boards/${this.boardId}/invite-suggestions?q=${encodeURIComponent(value)}`,
+			{ credentials: 'include' }
+		);
+		if (!response.ok) return [];
+		const data = (await response.json()) as { items?: UserSuggestion[] };
+		return data.items ?? [];
+	}
+
+	async listInvites(): Promise<BoardInvite[]> {
+		const response = await fetch(`/api/v1/boards/${this.boardId}/invites`, {
+			credentials: 'include'
+		});
+		if (!response.ok) throw new Error(`Could not load invites (${response.status})`);
+		const data = (await response.json()) as { items?: BoardInvite[] };
+		return data.items ?? [];
+	}
+
+	async createInvite(email: string): Promise<InviteCreated> {
+		const response = await fetch(`/api/v1/boards/${this.boardId}/invites`, {
+			method: 'POST',
+			credentials: 'include',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ email })
+		});
+		if (!response.ok) throw new Error(`Could not create invite (${response.status})`);
+		return (await response.json()) as InviteCreated;
+	}
+
+	async revokeInvite(inviteId: string): Promise<void> {
+		const response = await fetch(`/api/v1/boards/${this.boardId}/invites/${inviteId}`, {
+			method: 'DELETE',
+			credentials: 'include'
+		});
+		if (!response.ok) throw new Error(`Could not revoke invite (${response.status})`);
+	}
+
+	async regenerateInvite(inviteId: string): Promise<InviteCreated> {
+		const response = await fetch(`/api/v1/boards/${this.boardId}/invites/${inviteId}/regenerate`, {
+			method: 'POST',
+			credentials: 'include'
+		});
+		if (!response.ok) throw new Error(`Could not regenerate invite (${response.status})`);
+		return (await response.json()) as InviteCreated;
 	}
 
 	async addMember(email: string): Promise<Member> {
@@ -436,6 +495,7 @@ export class BoardStore {
 	async cloneCard(
 		cardId: string,
 		options: {
+			target_board_id?: string;
 			target_column_id?: string;
 			target_parent_id?: string;
 			include_children?: boolean;

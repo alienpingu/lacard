@@ -26,13 +26,13 @@ func (s *Store) SessionByTokenHash(ctx context.Context, hash []byte) (domain.Ses
 
 	err := s.q(ctx).QueryRow(ctx, `
 		SELECT s.id, s.user_id, s.token_hash, s.expires_at, s.created_at,
-		       u.id, u.email, u.display_name, u.password_hash, u.created_at, u.updated_at
+		       u.id, u.email, u.display_name, u.password_hash, u.is_admin, u.disabled_at, u.created_at, u.updated_at
 		FROM sessions s
 		JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = $1 AND s.expires_at > now()
 	`, hash).Scan(
 		&session.ID, &session.UserID, &session.TokenHash, &session.ExpiresAt, &session.CreatedAt,
-		&user.ID, &user.Email, &user.DisplayName, &user.PasswordHash, &user.CreatedAt, &user.UpdatedAt,
+		&user.ID, &user.Email, &user.DisplayName, &user.PasswordHash, &user.IsAdmin, &user.DisabledAt, &user.CreatedAt, &user.UpdatedAt,
 	)
 	if err != nil {
 		return domain.Session{}, domain.User{}, readError(err)
@@ -52,5 +52,11 @@ func (s *Store) DeleteExpiredSessions(ctx context.Context, userID uuid.UUID) err
 		DELETE FROM sessions
 		WHERE user_id = $1 AND expires_at <= now()
 	`, userID)
+	return writeError(err)
+}
+
+// DeleteUserSessions revokes every browser session for one user.
+func (s *Store) DeleteUserSessions(ctx context.Context, userID uuid.UUID) error {
+	_, err := s.q(ctx).Exec(ctx, `DELETE FROM sessions WHERE user_id = $1`, userID)
 	return writeError(err)
 }

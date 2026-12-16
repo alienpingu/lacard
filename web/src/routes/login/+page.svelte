@@ -1,8 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { page } from '$app/state';
 	import { errorMessage } from '$lib/api/client';
-	import OAuthButtons from '$lib/components/OAuthButtons.svelte';
 	import { session } from '$lib/stores/session.svelte';
 	import { onMount } from 'svelte';
 
@@ -42,7 +40,7 @@
 
 	<section class="auth-card">
 		<a class="brand" href="/">
-			<span class="brand-mark" aria-hidden="true">L</span>
+			<img class="brand-mark" src="/brand/lacard-logo.png" alt="" width="30" height="30" />
 			<span>LaCard</span>
 		</a>
 
@@ -54,8 +52,6 @@
 
 		{#if error}
 			<div class="error" role="alert">{error}</div>
-		{:else if page.url.searchParams.get('oauth_error')}
-			<div class="error" role="alert">{page.url.searchParams.get('oauth_error')}</div>
 		{/if}
 
 		<form onsubmit={submit}>
@@ -84,9 +80,6 @@
 			</button>
 		</form>
 
-		<OAuthButtons />
-
-		<p class="switch">New here? <a href="/register">Create an account</a></p>
 		<a class="back" href="/">← Back to home</a>
 	</section>
 </main>
@@ -141,6 +134,9 @@
 	.brand-mark {
 		display: inline-grid;
 		place-items: center;
+		object-fit: contain;
+		border-radius: 8px;
+		background: #fff;
 		width: 30px;
 		height: 30px;
 		border-radius: 9px;

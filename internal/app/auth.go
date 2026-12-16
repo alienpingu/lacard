@@ -21,33 +21,31 @@ const (
 
 // AuthServiceConfig wires the authentication use cases.
 type AuthServiceConfig struct {
-	Users             UserRepository
-	Sessions          SessionRepository
-	Tokens            APITokenRepository
-	Tx                TxManager
-	Hasher            PasswordHasher
-	TokensGen         TokenGenerator
-	IDs               IDGenerator
-	Clock             Clock
-	SessionTTL        time.Duration
-	TokenTTL          time.Duration
-	AllowRegistration bool
+	Users      UserRepository
+	Sessions   SessionRepository
+	Tokens     APITokenRepository
+	Tx         TxManager
+	Hasher     PasswordHasher
+	TokensGen  TokenGenerator
+	IDs        IDGenerator
+	Clock      Clock
+	SessionTTL time.Duration
+	TokenTTL   time.Duration
 }
 
 // AuthService implements registration, login, sessions, and API tokens.
 type AuthService struct {
-	users             UserRepository
-	sessions          SessionRepository
-	tokens            APITokenRepository
-	tx                TxManager
-	hasher            PasswordHasher
-	tokensGen         TokenGenerator
-	ids               IDGenerator
-	clock             Clock
-	sessionTTL        time.Duration
-	tokenTTL          time.Duration
-	allowRegistration bool
-	dummyHash         string
+	users      UserRepository
+	sessions   SessionRepository
+	tokens     APITokenRepository
+	tx         TxManager
+	hasher     PasswordHasher
+	tokensGen  TokenGenerator
+	ids        IDGenerator
+	clock      Clock
+	sessionTTL time.Duration
+	tokenTTL   time.Duration
+	dummyHash  string
 }
 
 // NewAuthService validates dependencies and prepares a timing-equalizing hash.
@@ -66,26 +64,18 @@ func NewAuthService(cfg AuthServiceConfig) (*AuthService, error) {
 	}
 
 	return &AuthService{
-		users:             cfg.Users,
-		sessions:          cfg.Sessions,
-		tokens:            cfg.Tokens,
-		tx:                cfg.Tx,
-		hasher:            cfg.Hasher,
-		tokensGen:         cfg.TokensGen,
-		ids:               cfg.IDs,
-		clock:             cfg.Clock,
-		sessionTTL:        cfg.SessionTTL,
-		tokenTTL:          cfg.TokenTTL,
-		allowRegistration: cfg.AllowRegistration,
-		dummyHash:         dummyHash,
+		users:      cfg.Users,
+		sessions:   cfg.Sessions,
+		tokens:     cfg.Tokens,
+		tx:         cfg.Tx,
+		hasher:     cfg.Hasher,
+		tokensGen:  cfg.TokensGen,
+		ids:        cfg.IDs,
+		clock:      cfg.Clock,
+		sessionTTL: cfg.SessionTTL,
+		tokenTTL:   cfg.TokenTTL,
+		dummyHash:  dummyHash,
 	}, nil
-}
-
-// RegisterCommand creates an account.
-type RegisterCommand struct {
-	Email       string
-	Password    string
-	DisplayName string
 }
 
 // LoginCommand authenticates with a password.
@@ -121,66 +111,6 @@ type TokenResult struct {
 	User     domain.User
 	RawToken string
 	Token    domain.APIToken
-}
-
-// Register creates a user and an initial browser session atomically.
-func (s *AuthService) Register(ctx context.Context, cmd RegisterCommand) (SessionResult, error) {
-	if !s.allowRegistration {
-		return SessionResult{}, fmt.Errorf("%w: registration is disabled", domain.ErrForbidden)
-	}
-
-	email := domain.NormalizeEmail(cmd.Email)
-	if err := domain.ValidateEmail(email); err != nil {
-		return SessionResult{}, err
-	}
-	displayName := domain.NormalizeDisplayName(cmd.DisplayName)
-	if err := domain.ValidateDisplayName(displayName); err != nil {
-		return SessionResult{}, err
-	}
-	if err := domain.ValidatePassword(cmd.Password); err != nil {
-		return SessionResult{}, err
-	}
-
-	passwordHash, err := s.hasher.Hash(cmd.Password)
-	if err != nil {
-		return SessionResult{}, fmt.Errorf("hash password: %w", err)
-	}
-
-	userID, err := s.ids.New()
-	if err != nil {
-		return SessionResult{}, fmt.Errorf("generate user id: %w", err)
-	}
-
-	now := s.clock.Now()
-	user := domain.User{
-		ID:           userID,
-		Email:        email,
-		DisplayName:  displayName,
-		PasswordHash: passwordHash,
-		CreatedAt:    now,
-		UpdatedAt:    now,
-	}
-
-	session, rawSession, err := s.newSession(user.ID, now)
-	if err != nil {
-		return SessionResult{}, err
-	}
-
-	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		if err := s.users.CreateUser(txCtx, user); err != nil {
-			return err
-		}
-		return s.sessions.CreateSession(txCtx, session)
-	})
-	if err != nil {
-		return SessionResult{}, err
-	}
-
-	return SessionResult{
-		User:             user,
-		SessionToken:     rawSession,
-		SessionExpiresAt: session.ExpiresAt,
-	}, nil
 }
 
 // Login verifies credentials and creates a browser session.
@@ -227,6 +157,9 @@ func (s *AuthService) Authenticate(ctx context.Context, raw string) (Identity, e
 		if err != nil {
 			return Identity{}, authError(err)
 		}
+		if !user.Active() {
+			return Identity{}, domain.ErrUnauthorized
+		}
 		sessionID := session.ID
 		return Identity{
 			UserID:      user.ID,
@@ -234,12 +167,16 @@ func (s *AuthService) Authenticate(ctx context.Context, raw string) (Identity, e
 			DisplayName: user.DisplayName,
 			Kind:        domain.AuthKindSession,
 			SessionID:   &sessionID,
+			IsAdmin:     user.IsAdmin,
 		}, nil
 
 	case tokenKindAPIToken:
 		token, user, err := s.tokens.APITokenByHash(ctx, hash)
 		if err != nil {
 			return Identity{}, authError(err)
+		}
+		if !user.Active() {
+			return Identity{}, domain.ErrUnauthorized
 		}
 		// Best-effort; throttled in the repository.
 		_ = s.tokens.TouchAPIToken(ctx, token.ID)
@@ -249,6 +186,7 @@ func (s *AuthService) Authenticate(ctx context.Context, raw string) (Identity, e
 			DisplayName: user.DisplayName,
 			Kind:        domain.AuthKindToken,
 			Scopes:      token.Scopes,
+			IsAdmin:     user.IsAdmin,
 		}, nil
 
 	default:
@@ -327,7 +265,7 @@ func (s *AuthService) verifyCredentials(ctx context.Context, rawEmail, password 
 		}
 		return domain.User{}, err
 	}
-	if !s.hasher.Verify(user.PasswordHash, password) {
+	if !user.Active() || !s.hasher.Verify(user.PasswordHash, password) {
 		return domain.User{}, domain.ErrUnauthorized
 	}
 	return user, nil

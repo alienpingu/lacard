@@ -36,9 +36,10 @@ type Deps struct {
 	Cursors       *app.CursorService
 	Chat          *app.ChatService
 	MemberTags    *app.MemberTagService
+	Spaces        *app.SpaceService
+	Invites       *app.InviteService
 	Notifications *app.NotificationService
 	Push          *app.PushService
-	OAuth         *app.OAuthService
 	PublicURL     *url.URL
 	CookieSecure  bool
 }
@@ -95,6 +96,7 @@ func NewRouter(deps Deps) http.Handler {
 
 	if deps.Auth != nil {
 		registerAuthRoutes(api, deps)
+		registerAdminRoutes(api, deps)
 	}
 	if deps.Boards != nil {
 		registerBoardRoutes(api, deps)
@@ -122,12 +124,15 @@ func NewRouter(deps Deps) http.Handler {
 	if deps.MemberTags != nil {
 		registerMemberTagRoutes(api, deps)
 	}
+	if deps.Spaces != nil {
+		registerSpaceRoutes(api, deps)
+	}
+	if deps.Invites != nil {
+		registerInviteRoutes(api, deps)
+	}
 	if deps.Notifications != nil {
 		registerNotificationRoutes(api, deps)
 		registerPushRoutes(api, deps)
-	}
-	if deps.OAuth != nil {
-		registerOAuthRoutes(api, deps)
 	}
 
 	r.Mount("/api", apiRouter)
@@ -137,10 +142,9 @@ func NewRouter(deps Deps) http.Handler {
 
 func authRateLimiters() map[string]*ratelimit.Limiter {
 	return map[string]*ratelimit.Limiter{
-		"POST /api/v1/auth/login":    ratelimit.New(10, time.Minute),
-		"POST /api/v1/auth/register": ratelimit.New(10, time.Minute),
-		"POST /api/v1/auth/token":    ratelimit.New(10, time.Minute),
-		"POST /api/v1/auth/tokens":   ratelimit.New(30, time.Minute),
+		"POST /api/v1/auth/login":  ratelimit.New(10, time.Minute),
+		"POST /api/v1/auth/token":  ratelimit.New(10, time.Minute),
+		"POST /api/v1/auth/tokens": ratelimit.New(30, time.Minute),
 	}
 }
 

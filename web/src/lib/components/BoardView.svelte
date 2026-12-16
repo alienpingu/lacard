@@ -4,6 +4,8 @@
 	import { page } from '$app/state';
 
 	import { session } from '$lib/stores/session.svelte';
+	import { boards } from '$lib/stores/boards.svelte';
+	import { toasts } from '$lib/stores/toast.svelte';
 	import type { BoardStore, BoardViewMode } from '$lib/stores/board.svelte';
 	import {
 		countCards,
@@ -86,6 +88,9 @@
 	let renaming = $state(false);
 	let boardNameDraft = $state('');
 	let boardNameInput: HTMLInputElement | undefined = $state();
+	let meetOpen = $state(false);
+	let meetDraft = $state('');
+	let meetSaving = $state(false);
 
 	async function startBoardRename(): Promise<void> {
 		boardNameDraft = store.board?.name ?? '';
@@ -98,6 +103,38 @@
 	function cancelBoardRename(): void {
 		renaming = false;
 		boardNameDraft = '';
+	}
+
+	function startMeetEdit(): void {
+		meetDraft = store.board?.meet_url ?? '';
+		meetOpen = !meetOpen;
+	}
+
+	async function saveMeet(event: SubmitEvent): Promise<void> {
+		event.preventDefault();
+		if (meetSaving) return;
+		meetSaving = true;
+		try {
+			await store.setMeetURL(meetDraft.trim());
+			meetOpen = false;
+		} catch {
+			// The store reports the error.
+		} finally {
+			meetSaving = false;
+		}
+	}
+
+	async function deleteBoard(): Promise<void> {
+		const board = store.board;
+		if (!board) return;
+		if (!confirm(`Delete the board “${board.name}” and all its cards? This cannot be undone.`))
+			return;
+		try {
+			await boards.remove(board.id);
+			await goto('/boards');
+		} catch (err) {
+			toasts.push(err instanceof Error ? err.message : 'Could not delete board', 'error');
+		}
 	}
 
 	async function saveBoardName(): Promise<void> {
@@ -216,6 +253,15 @@
 						>
 							<Icon name="edit" size={14} />
 						</button>
+						<button
+							type="button"
+							class="rename-trigger danger"
+							title="Delete board"
+							aria-label="Delete board"
+							onclick={() => void deleteBoard()}
+						>
+							<Icon name="trash" size={14} />
+						</button>
 					{/if}
 				</div>
 			{/if}
@@ -247,6 +293,42 @@
 			<MemberLabels {store} />
 			<TagManager {store} />
 			<TemplateManager {store} />
+			<div class="meet">
+				{#if store.board?.meet_url}
+					<a
+						class="meet-link"
+						href={store.board.meet_url}
+						target="_blank"
+						rel="noopener noreferrer external"
+					>
+						<Icon name="comment" size={15} /> Join call
+					</a>
+				{/if}
+				{#if store.board?.role === 'owner'}
+					<button
+						type="button"
+						class="meet-edit"
+						aria-label={store.board?.meet_url ? 'Edit call link' : 'Set call link'}
+						title={store.board?.meet_url ? 'Edit call link' : 'Set call link'}
+						onclick={startMeetEdit}
+					>
+						<Icon name="edit" size={14} />
+					</button>
+				{/if}
+				{#if meetOpen}
+					<form class="meet-form" onsubmit={saveMeet}>
+						<input
+							type="url"
+							bind:value={meetDraft}
+							placeholder="https://meet.google.com/..."
+							aria-label="Call link URL"
+							maxlength="500"
+						/>
+						<button type="submit" disabled={meetSaving}>{meetSaving ? 'Saving…' : 'Save'}</button>
+						<button type="button" onclick={() => (meetOpen = false)}>Cancel</button>
+					</form>
+				{/if}
+			</div>
 			<BoardShare />
 			{#if store.presence.length > 0 && !store.facilitation.private}
 				<div class="online" title="Online now">
@@ -321,11 +403,11 @@
 		{#if store.memberTags.length > 0}
 			<select
 				value={memberTagFilter}
-				aria-label="Filter by member label"
+				aria-label="Filter by member tag"
 				class="tag-filter"
 				onchange={(event) => (memberTagFilter = event.currentTarget.value)}
 			>
-				<option value="">All member labels</option>
+				<option value="">All member tags</option>
 				{#each store.memberTags as memberTag (memberTag.id)}
 					<option value={memberTag.id}>{memberTag.name}</option>
 				{/each}
@@ -548,6 +630,70 @@
 		align-items: center;
 		gap: 16px;
 		flex-wrap: wrap;
+	}
+
+	.meet {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 4px;
+	}
+
+	.meet-link,
+	.meet-edit {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 32px;
+		padding: 5px 10px;
+		border: 1px solid var(--lacard-border);
+		border-radius: 8px;
+		background: transparent;
+		color: inherit;
+		font-size: 0.76rem;
+		text-decoration: none;
+	}
+
+	.meet-edit {
+		padding: 5px 7px;
+	}
+
+	.meet-link:hover,
+	.meet-edit:hover {
+		background: var(--lacard-hover);
+	}
+
+	.meet-form {
+		position: absolute;
+		top: calc(100% + 8px);
+		right: 0;
+		z-index: 40;
+		display: flex;
+		gap: 5px;
+		padding: 8px;
+		border: 1px solid var(--lacard-border-strong);
+		border-radius: 10px;
+		background: var(--container-section-color);
+		box-shadow: 0 16px 40px rgb(0 0 0 / 30%);
+	}
+
+	.meet-form input {
+		width: 220px;
+		min-width: 0;
+	}
+
+	.meet-form button {
+		min-height: 32px;
+		padding: 4px 8px;
+		border: 1px solid var(--lacard-border);
+		border-radius: 7px;
+		background: transparent;
+		color: inherit;
+		font-size: 0.74rem;
+	}
+
+	.rename-trigger.danger {
+		color: var(--alert-error-color, #ff5630);
 	}
 
 	.members {

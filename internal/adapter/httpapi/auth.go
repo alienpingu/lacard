@@ -12,14 +12,6 @@ import (
 
 const sessionDescription = "HttpOnly session cookie used by the browser. CLI and MCP clients use a bearer personal access token instead."
 
-type registerInput struct {
-	Body struct {
-		Email       string `json:"email" format:"email" maxLength:"320" doc:"Account email"`
-		Password    string `json:"password" minLength:"12" maxLength:"200" doc:"At least 12 characters"`
-		DisplayName string `json:"display_name" minLength:"1" maxLength:"80" doc:"Name shown to collaborators"`
-	}
-}
-
 type sessionOutput struct {
 	SetCookie []http.Cookie `header:"Set-Cookie"`
 	Body      struct {
@@ -48,7 +40,7 @@ type passwordTokenInput struct {
 	Body struct {
 		Email         string `json:"email" format:"email"`
 		Password      string `json:"password"`
-		Name          string `json:"name,omitempty" maxLength:"80" doc:"Label for the token, e.g. laptop"`
+		Name          string `json:"name,omitempty" maxLength:"80" doc:"Name for the token, e.g. laptop"`
 		ExpiresInDays *int   `json:"expires_in_days,omitempty" minimum:"0" maximum:"3650" doc:"0 means no expiry; omitted uses the server default"`
 	}
 }
@@ -88,37 +80,6 @@ type logoutOutput struct {
 }
 
 func registerAuthRoutes(api huma.API, deps Deps) {
-	huma.Register(api, huma.Operation{
-		OperationID:   "auth-register",
-		Method:        http.MethodPost,
-		Path:          "/v1/auth/register",
-		Summary:       "Create an account",
-		Description:   "Creates a user and starts a browser session. " + sessionDescription,
-		Tags:          []string{"Auth"},
-		DefaultStatus: http.StatusCreated,
-		Errors: []int{
-			http.StatusForbidden,
-			http.StatusConflict,
-			http.StatusUnprocessableEntity,
-			http.StatusTooManyRequests,
-		},
-	}, func(ctx context.Context, in *registerInput) (*sessionOutput, error) {
-		result, err := deps.Auth.Register(ctx, app.RegisterCommand{
-			Email:       in.Body.Email,
-			Password:    in.Body.Password,
-			DisplayName: in.Body.DisplayName,
-		})
-		if err != nil {
-			return nil, apiError(ctx, deps.Logger, err)
-		}
-
-		out := &sessionOutput{
-			SetCookie: []http.Cookie{sessionCookie(result.SessionToken, result.SessionExpiresAt, deps.CookieSecure)},
-		}
-		out.Body.User = newUserDTO(result.User)
-		return out, nil
-	})
-
 	huma.Register(api, huma.Operation{
 		OperationID: "auth-login",
 		Method:      http.MethodPost,

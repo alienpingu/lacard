@@ -10,7 +10,7 @@ import (
 	"github.com/alienpingu/lacard/internal/domain"
 )
 
-// MemberTagServiceConfig wires board-scoped member labels.
+// MemberTagServiceConfig wires board-scoped member tags.
 type MemberTagServiceConfig struct {
 	Boards    BoardRepository
 	Tags      MemberTagRepository
@@ -20,7 +20,7 @@ type MemberTagServiceConfig struct {
 	Publisher Publisher
 }
 
-// MemberTagService implements owner-managed member labels and assignments.
+// MemberTagService implements owner-managed member tags and assignments.
 type MemberTagService struct {
 	boards    BoardRepository
 	tags      MemberTagRepository
@@ -47,7 +47,7 @@ func NewMemberTagService(cfg MemberTagServiceConfig) (*MemberTagService, error) 
 	}, nil
 }
 
-// List returns a board's member labels to any member.
+// List returns a board's member tags to any member.
 func (s *MemberTagService) List(ctx context.Context, actor Identity, boardID uuid.UUID) ([]domain.MemberTag, error) {
 	if _, err := s.access.Reader(ctx, actor, boardID); err != nil {
 		return nil, err

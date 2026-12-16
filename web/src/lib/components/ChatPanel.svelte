@@ -57,6 +57,13 @@
 		await fetch(endpoint('/read'), { method: 'POST', credentials: 'include' }).catch(() => {});
 	}
 
+	function handleWindowKeydown(event: KeyboardEvent): void {
+		if (open && event.key === 'Escape') {
+			event.preventDefault();
+			void toggle();
+		}
+	}
+
 	async function toggle(): Promise<void> {
 		if (open) {
 			savedScroll = messagesEl?.scrollTop ?? savedScroll;
@@ -220,14 +227,7 @@
 	{/if}
 </div>
 
-<svelte:window
-	onkeydown={(event) => {
-		if (open && event.key === 'Escape') {
-			event.preventDefault();
-			toggle();
-		}
-	}}
-/>
+<svelte:window onkeydown={handleWindowKeydown} />
 
 <style>
 	.chat {

@@ -8,7 +8,7 @@ import (
 	"github.com/alienpingu/lacard/internal/domain"
 )
 
-// MemberTagsByBoard lists a board's member labels.
+// MemberTagsByBoard lists a board's member tags.
 func (s *Store) MemberTagsByBoard(ctx context.Context, boardID uuid.UUID) ([]domain.MemberTag, error) {
 	rows, err := s.q(ctx).Query(ctx, `
 		SELECT id, board_id, name, color, created_at
@@ -31,7 +31,7 @@ func (s *Store) MemberTagsByBoard(ctx context.Context, boardID uuid.UUID) ([]dom
 	return tags, rows.Err()
 }
 
-// MemberTagByID loads one member label.
+// MemberTagByID loads one member tag.
 func (s *Store) MemberTagByID(ctx context.Context, id uuid.UUID) (domain.MemberTag, error) {
 	var tag domain.MemberTag
 	err := s.q(ctx).QueryRow(ctx, `
@@ -43,7 +43,7 @@ func (s *Store) MemberTagByID(ctx context.Context, id uuid.UUID) (domain.MemberT
 	return tag, nil
 }
 
-// CreateMemberTag inserts a member label.
+// CreateMemberTag inserts a member tag.
 func (s *Store) CreateMemberTag(ctx context.Context, tag domain.MemberTag) error {
 	_, err := s.q(ctx).Exec(ctx, `
 		INSERT INTO member_tags (id, board_id, name, color, created_at)
@@ -52,7 +52,7 @@ func (s *Store) CreateMemberTag(ctx context.Context, tag domain.MemberTag) error
 	return writeError(err)
 }
 
-// UpdateMemberTag renames and/or recolors a member label.
+// UpdateMemberTag renames and/or recolors a member tag.
 func (s *Store) UpdateMemberTag(ctx context.Context, id uuid.UUID, name, color string) (domain.MemberTag, error) {
 	var tag domain.MemberTag
 	err := s.q(ctx).QueryRow(ctx, `
@@ -66,7 +66,7 @@ func (s *Store) UpdateMemberTag(ctx context.Context, id uuid.UUID, name, color s
 	return tag, nil
 }
 
-// DeleteMemberTag removes a member label and its assignments.
+// DeleteMemberTag removes a member tag and its assignments.
 func (s *Store) DeleteMemberTag(ctx context.Context, id uuid.UUID) error {
 	tag, err := s.q(ctx).Exec(ctx, `DELETE FROM member_tags WHERE id = $1`, id)
 	if err != nil {

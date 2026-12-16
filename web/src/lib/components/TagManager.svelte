@@ -14,10 +14,10 @@
 	let notice = $state<string | null>(null);
 
 	const counts = $derived.by(() => {
-		const result = new Map<string, number>();
+		const result: Record<string, number> = {};
 		for (const { card } of flattenCards(store.columns)) {
 			for (const tag of card.tags ?? []) {
-				result.set(tag.id, (result.get(tag.id) ?? 0) + 1);
+				result[tag.id] = (result[tag.id] ?? 0) + 1;
 			}
 		}
 		return result;
@@ -57,10 +57,10 @@
 	}
 
 	async function detach(tagId: string, tagName: string): Promise<void> {
-		const affected = counts.get(tagId) ?? 0;
+		const affected = counts[tagId] ?? 0;
 		if (
 			!confirm(
-				`Remove the label “${tagName}” from ${affected} ${affected === 1 ? 'card' : 'cards'}? The label itself stays.`
+				`Remove the tag “${tagName}” from ${affected} ${affected === 1 ? 'card' : 'cards'}? The tag itself stays.`
 			)
 		) {
 			return;
@@ -72,7 +72,7 @@
 	}
 
 	async function remove(tagId: string, tagName: string): Promise<void> {
-		if (!confirm(`Delete the label “${tagName}”? It is removed from every card.`)) return;
+		if (!confirm(`Delete the tag “${tagName}”? It is removed from every card.`)) return;
 		await run(async () => {
 			await store.deleteTag(tagId);
 			notice = `Deleted “${tagName}”.`;
@@ -90,7 +90,7 @@
 			<header>
 				<div>
 					<h2>Board tags</h2>
-					<p>Labels applied to cards. Rename, recolor, or remove them.</p>
+					<p>Tags applied to cards. Rename, recolor, or remove them.</p>
 				</div>
 				<button type="button" class="icon" aria-label="Close" onclick={() => (open = false)}>
 					<Icon name="close" size={15} />
@@ -124,13 +124,13 @@
 								aria-label={`${tag.name} name`}
 								onchange={(event) => rename(tag.id, event.currentTarget.value, tag.color)}
 							/>
-							<span class="count" title="Cards with this tag">{counts.get(tag.id) ?? 0}</span>
+							<span class="count" title="Cards with this tag">{counts[tag.id] ?? 0}</span>
 							<button
 								type="button"
 								class="icon"
 								title="Remove from every card"
 								aria-label={`Remove ${tag.name} from every card`}
-								disabled={busy || (counts.get(tag.id) ?? 0) === 0}
+								disabled={busy || (counts[tag.id] ?? 0) === 0}
 								onclick={() => void detach(tag.id, tag.name)}
 							>
 								<Icon name="list" size={13} />

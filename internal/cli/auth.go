@@ -97,7 +97,7 @@ func newAuthLoginCmd(opts *globalOptions) *cobra.Command {
 	}
 
 	cmd.Flags().StringVar(&email, "email", "", "Account email (prompted when omitted)")
-	cmd.Flags().StringVar(&name, "token-name", "", "Label for the token (default: CLI on this host)")
+	cmd.Flags().StringVar(&name, "token-name", "", "Name for the token (default: CLI on this host)")
 	cmd.Flags().IntVar(&expiresInDays, "expires-in-days", 90, "Token lifetime in days; 0 means no expiry")
 	cmd.Flags().BoolVar(&passwordStdin, "password-stdin", false, "Read the password from stdin")
 	return cmd

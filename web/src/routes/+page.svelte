@@ -64,7 +64,6 @@
 
 		<div class="actions">
 			<a class="button primary" href="/login">Sign in</a>
-			<a class="button" href="/register">Create account</a>
 			<a class="button ghost" href={SOURCE_URL} rel="external noreferrer">Source</a>
 		</div>
 	</section>

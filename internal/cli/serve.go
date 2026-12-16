@@ -13,7 +13,6 @@ import (
 	"github.com/alienpingu/lacard/internal/adapter/centrifugo"
 	"github.com/alienpingu/lacard/internal/adapter/httpapi"
 	"github.com/alienpingu/lacard/internal/adapter/memory"
-	oauthadapter "github.com/alienpingu/lacard/internal/adapter/oauth"
 	"github.com/alienpingu/lacard/internal/adapter/postgres"
 	"github.com/alienpingu/lacard/internal/app"
 	"github.com/alienpingu/lacard/internal/platform/buildinfo"
@@ -91,32 +90,17 @@ func newServeCmd() *cobra.Command {
 				log.Warn("realtime tokens disabled: Centrifugo token secrets are not configured")
 			}
 
-			providers := make(map[string]app.OAuthProvider)
-			if cfg.OAuthGoogleClientID != "" {
-				providers["google"] = oauthadapter.NewGoogle(
-					cfg.OAuthGoogleClientID, cfg.OAuthGoogleClientSecret,
-					cfg.PublicURL+"/api/v1/auth/oauth/google/callback",
-				)
-			}
-			if cfg.OAuthGitHubClientID != "" {
-				providers["github"] = oauthadapter.NewGitHub(
-					cfg.OAuthGitHubClientID, cfg.OAuthGitHubClientSecret,
-					cfg.PublicURL+"/api/v1/auth/oauth/github/callback",
-				)
-			}
-
 			authService, err := app.NewAuthService(app.AuthServiceConfig{
-				Users:             store,
-				Sessions:          store,
-				Tokens:            store,
-				Tx:                store,
-				Hasher:            hasher,
-				TokensGen:         token.Generator{},
-				IDs:               id.Generator{},
-				Clock:             clock.System{},
-				SessionTTL:        cfg.SessionTTL,
-				TokenTTL:          cfg.TokenTTL,
-				AllowRegistration: cfg.AllowRegistration,
+				Users:      store,
+				Sessions:   store,
+				Tokens:     store,
+				Tx:         store,
+				Hasher:     hasher,
+				TokensGen:  token.Generator{},
+				IDs:        id.Generator{},
+				Clock:      clock.System{},
+				SessionTTL: cfg.SessionTTL,
+				TokenTTL:   cfg.TokenTTL,
 			})
 			if err != nil {
 				return err
@@ -145,29 +129,36 @@ func newServeCmd() *cobra.Command {
 				return err
 			}
 
-			var oauthService *app.OAuthService
-			if len(providers) > 0 {
-				oauthService, err = app.NewOAuthService(app.OAuthServiceConfig{
-					Providers:         providers,
-					Accounts:          store,
-					Users:             store,
-					Sessions:          store,
-					Tx:                store,
-					Hasher:            hasher,
-					TokensGen:         token.Generator{},
-					IDs:               id.Generator{},
-					Clock:             clock.System{},
-					SessionTTL:        cfg.SessionTTL,
-					StateSecret:       cfg.OAuthStateSecret,
-					AllowRegistration: cfg.AllowRegistration,
-				})
-				if err != nil {
-					return err
+			if err := authService.BootstrapAdminEmails(cmd.Context(), cfg.AdminEmails); err != nil {
+				return fmt.Errorf("bootstrap admin emails: %w", err)
+			}
+			if cfg.BootstrapAdminEmail != "" {
+				if err := authService.EnsureBootstrapAdmin(cmd.Context(), cfg.BootstrapAdminEmail, cfg.BootstrapAdminPassword, cfg.BootstrapAdminName); err != nil {
+					return fmt.Errorf("bootstrap admin account: %w", err)
 				}
+			}
+
+			spaceService, err := app.NewSpaceService(app.SpaceServiceConfig{
+				Spaces: store, Boards: store, Users: store, Tx: store,
+				IDs: id.Generator{}, Clock: clock.System{}, Publisher: publisher,
+			})
+			if err != nil {
+				return err
+			}
+
+			inviteService, err := app.NewInviteService(app.InviteServiceConfig{
+				Boards: store, Invites: store, Users: store, Sessions: store,
+				Hasher: hasher, TokensGen: token.Generator{}, Tx: store,
+				IDs: id.Generator{}, Clock: clock.System{}, Publisher: publisher,
+				SessionTTL: cfg.SessionTTL, Notifications: notificationService,
+			})
+			if err != nil {
+				return err
 			}
 
 			boardService, err := app.NewBoardService(app.BoardServiceConfig{
 				Boards:        store,
+				Spaces:        store,
 				Users:         store,
 				Tx:            store,
 				IDs:           id.Generator{},
@@ -264,9 +255,10 @@ func newServeCmd() *cobra.Command {
 				Cursors:       cursorService,
 				Chat:          chatService,
 				MemberTags:    memberTagService,
+				Spaces:        spaceService,
+				Invites:       inviteService,
 				Notifications: notificationService,
 				Push:          pushService,
-				OAuth:         oauthService,
 				PublicURL:     publicURL,
 				CookieSecure:  cfg.CookieSecure,
 			})

@@ -107,15 +107,13 @@ type snapshotResponse struct {
 
 func registerUser(t *testing.T, server *httptest.Server, email, name string) (*http.Client, string) {
 	t.Helper()
+	id := createTestAccount(t, server, email, name, false)
 	client := newClient(t)
-	resp, data := doJSON(t, client, http.MethodPost, server.URL+"/api/v1/auth/register", map[string]string{
-		"email":        email,
-		"password":     testPassword,
-		"display_name": name,
+	resp, _ := doJSON(t, client, http.MethodPost, server.URL+"/api/v1/auth/login", map[string]string{
+		"email": email, "password": testPassword,
 	}, nil)
-	requireStatus(t, resp, http.StatusCreated)
-	user := decode[userResponse](t, data)
-	return client, user.User.ID
+	requireStatus(t, resp, http.StatusOK)
+	return client, id
 }
 
 func createBoard(t *testing.T, client *http.Client, server *httptest.Server, name string) string {

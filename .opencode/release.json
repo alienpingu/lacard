@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "repo": "alienpingu/lacard",
+  "baseBranch": "main",
+  "issuePrefix": "LCRD",
+  "labels": {
+    "bug": "bug",
+    "feature": "enhancement"
+  },
+  "checks": [
+    "make check",
+    "make test",
+    "make lint"
+  ],
+  "migrations": {
+    "command": "go run ./cmd/lacard migrate up",
+    "dir": "db/migrations"
+  },
+  "versionFiles": [
+    "web/package.json"
+  ],
+  "changelog": "CHANGELOG.md",
+  "deploy": {
+    "adapter": "docker-compose-ssh",
+    "envKeys": [
+      "LACARD_PUBLIC_URL",
+      "LACARD_PORT",
+      "LACARD_COOKIE_SECURE",
+      "POSTGRES_PASSWORD",
+      "CENTRIFUGO_HTTP_API_KEY",
+      "CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY",
+      "CENTRIFUGO_CLIENT_SUBSCRIPTION_HMAC_SECRET_KEY",
+      "LACARD_CENTRIFUGO_CLIENT_ALLOWED_ORIGINS"
+    ]
+  }
+}

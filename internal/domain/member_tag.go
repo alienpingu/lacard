@@ -6,7 +6,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// MemberTag is a board-scoped label assignable to board members.
+// MemberTag is a board-scoped tag assignable to board members.
 type MemberTag struct {
 	ID        uuid.UUID `json:"id"`
 	BoardID   uuid.UUID `json:"board_id"`
