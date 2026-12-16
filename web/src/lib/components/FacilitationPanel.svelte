@@ -2,7 +2,6 @@
 	import { onMount } from 'svelte';
 
 	import type { BoardStore } from '$lib/stores/board.svelte';
-	import { session } from '$lib/stores/session.svelte';
 
 	import Icon from './Icon.svelte';
 
@@ -11,9 +10,6 @@
 	let open = $state(false);
 	let now = $state(Date.now());
 	let seconds = $state(300);
-	let votesPerMember = $state(3);
-	let voteCount = $state(1);
-	let voteCard = $state('');
 	let spotCard = $state('');
 	let spotColumn = $state('');
 	let busy = $state(false);
@@ -24,7 +20,6 @@
 	const active = $derived(
 		live.timer.running ||
 			live.timer.duration_seconds > 0 ||
-			live.voting.active ||
 			live.locked ||
 			live.private ||
 			Boolean(live.spotlight)
@@ -37,15 +32,6 @@
 		}
 		return live.timer.duration_seconds ?? 0;
 	});
-
-	const used = $derived(
-		live.voting.active
-			? Object.values(live.voting.votes[session.user?.id ?? ''] ?? {}).reduce(
-					(sum, count) => sum + count,
-					0
-				)
-			: 0
-	);
 
 	const cards = $derived(
 		store.columns.flatMap((column) =>
@@ -130,61 +116,6 @@
 							Reset
 						</button>
 					</div>
-				{/if}
-			</section>
-
-			<section>
-				<span class="label">Dot voting</span>
-				{#if live.voting.active}
-					<p class="hint">
-						Round active · {live.voting.votes_per_member} votes per member · you used {used}
-					</p>
-					<div class="row">
-						<select bind:value={voteCard} aria-label="Card to vote for">
-							<option value="">Choose a card</option>
-							{#each cards as card (card.id)}
-								<option value={card.id}>{card.column} · {card.title}</option>
-							{/each}
-						</select>
-						<input
-							type="number"
-							min="1"
-							max={live.voting.votes_per_member}
-							bind:value={voteCount}
-							aria-label="Votes"
-						/>
-						<button
-							type="button"
-							disabled={busy || !voteCard}
-							onclick={() => run('vote.cast', { card_id: voteCard, count: voteCount })}
-						>
-							Vote
-						</button>
-					</div>
-					{#if owner}
-						<button type="button" class="wide" disabled={busy} onclick={() => run('vote.end')}>
-							End voting
-						</button>
-					{/if}
-				{:else if owner}
-					<div class="row">
-						<input
-							type="number"
-							min="1"
-							max="100"
-							bind:value={votesPerMember}
-							aria-label="Votes per member"
-						/>
-						<button
-							type="button"
-							disabled={busy}
-							onclick={() => run('vote.start', { votes_per_member: votesPerMember })}
-						>
-							Start voting
-						</button>
-					</div>
-				{:else}
-					<p class="hint">No voting round.</p>
 				{/if}
 			</section>
 

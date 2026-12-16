@@ -5,6 +5,8 @@
 	import { api, errorMessage, unwrap } from '$lib/api/client';
 	import type { Card, ChecklistItem, Tag, UpdateCardBody } from '$lib/api/types';
 	import type { BoardStore } from '$lib/stores/board.svelte';
+	import { boards } from '$lib/stores/boards.svelte';
+	import { toasts } from '$lib/stores/toast.svelte';
 	import { formatEstimate, fromDateTimeLocal, toDateTimeLocal } from '$lib/utils/date';
 	import { tokenizeText } from '$lib/utils/links';
 	import { blockingCandidates } from '$lib/utils/tree';
@@ -45,6 +47,12 @@
 	let lastVersion = 0;
 	let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 	let duplicating = $state(false);
+	let copyOpen = $state(false);
+	let copying = $state(false);
+	let copyBoardId = $state('');
+	let copyColumnId = $state('');
+	let copyColumns = $state<{ id: string; title: string }[]>([]);
+	const copyTargets = $derived(boards.items.filter((board) => board.id !== store.boardId));
 
 	const checklist = $derived(card?.checklist ?? []);
 	const children = $derived(card?.children ?? []);
@@ -406,6 +414,51 @@
 		}
 	}
 
+	async function openCopy(): Promise<void> {
+		copyOpen = true;
+		const first = copyTargets[0];
+		copyBoardId = first?.id ?? '';
+		copyColumnId = '';
+		copyColumns = [];
+		if (copyBoardId) await loadCopyColumns(copyBoardId);
+	}
+
+	async function loadCopyColumns(boardId: string): Promise<void> {
+		copyColumnId = '';
+		copyColumns = [];
+		if (!boardId) return;
+		try {
+			const response = await fetch(`/api/v1/boards/${boardId}/columns`, {
+				credentials: 'include'
+			});
+			if (!response.ok) throw new Error(`Columns failed (${response.status})`);
+			const data = (await response.json()) as { items?: { id: string; title: string }[] };
+			copyColumns = data.items ?? [];
+			copyColumnId = copyColumns[0]?.id ?? '';
+		} catch (err) {
+			fieldError = errorMessage(err);
+		}
+	}
+
+	async function copyToBoard(): Promise<void> {
+		if (!card || copying || !copyBoardId || !copyColumnId) return;
+		copying = true;
+		fieldError = null;
+		try {
+			const clone = await store.cloneCard(card.id, {
+				target_board_id: copyBoardId,
+				target_column_id: copyColumnId
+			});
+			toasts.push('Card copied to the selected board.', 'success');
+			copyOpen = false;
+			await goto(`/b/${copyBoardId}/c/${clone.id}`);
+		} catch (err) {
+			fieldError = errorMessage(err);
+		} finally {
+			copying = false;
+		}
+	}
+
 	async function removeCard(): Promise<void> {
 		if (!card) return;
 		if (!confirm(`Delete “${card.title}” and its sub-cards?`)) return;
@@ -511,9 +564,9 @@
 						{#if descriptionLinks.length > 0}
 							<p class="description-links">
 								{#each descriptionLinks as link, index (index)}
-									<a href={link.href} target="_blank" rel="noopener noreferrer external"
-										>{link.text}</a
-									>
+									<a href={link.href} target="_blank" rel="noopener noreferrer external">
+										{link.text}
+									</a>
 								{/each}
 							</p>
 						{/if}
@@ -791,10 +844,53 @@
 								<Icon name="copy" size={15} />
 								{duplicating ? 'Duplicating…' : 'Duplicate'}
 							</button>
+							<button
+								type="button"
+								class="copy-button"
+								disabled={copyTargets.length === 0}
+								title={copyTargets.length === 0
+									? 'No other boards available'
+									: 'Copy to another board'}
+								onclick={() => void openCopy()}
+							>
+								<Icon name="copy" size={15} /> Copy to board…
+							</button>
 							<button type="button" class="danger-button" onclick={removeCard}>
 								<Icon name="trash" size={15} /> Delete card
 							</button>
 						</div>
+						{#if copyOpen}
+							<form
+								class="tag-form copy-form"
+								onsubmit={(event) => {
+									event.preventDefault();
+									void copyToBoard();
+								}}
+							>
+								<select
+									aria-label="Destination board"
+									bind:value={copyBoardId}
+									onchange={(event) => void loadCopyColumns(event.currentTarget.value)}
+								>
+									{#each copyTargets as target (target.id)}
+										<option value={target.id}>{target.name}</option>
+									{/each}
+								</select>
+								<select aria-label="Destination column" bind:value={copyColumnId}>
+									{#each copyColumns as column (column.id)}
+										<option value={column.id}>{column.title}</option>
+									{/each}
+								</select>
+								<div class="copy-actions">
+									<button type="submit" class="small" disabled={copying || !copyColumnId}>
+										{copying ? 'Copying…' : 'Copy'}
+									</button>
+									<button type="button" class="small" onclick={() => (copyOpen = false)}>
+										Cancel
+									</button>
+								</div>
+							</form>
+						{/if}
 					</section>
 				</aside>
 			</div>
@@ -1205,6 +1301,17 @@
 
 	.danger-zone .label {
 		margin: 0;
+	}
+
+	.copy-form {
+		flex-direction: column;
+		align-items: stretch;
+		margin-top: 8px;
+	}
+
+	.copy-actions {
+		display: flex;
+		gap: 6px;
 	}
 
 	.danger-actions {

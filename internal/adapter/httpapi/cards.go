@@ -64,6 +64,7 @@ type updateCardInput struct {
 type cloneCardInput struct {
 	CardID string `path:"cardID" format:"uuid"`
 	Body   struct {
+		TargetBoardID   *string `json:"target_board_id,omitempty" format:"uuid"`
 		TargetColumnID  *string `json:"target_column_id,omitempty" format:"uuid"`
 		TargetParentID  *string `json:"target_parent_id,omitempty" format:"uuid"`
 		IncludeChildren *bool   `json:"include_children,omitempty" doc:"Defaults to true"`
@@ -239,6 +240,48 @@ func registerCardRoutes(api huma.API, deps Deps) {
 			return nil, apiError(ctx, deps.Logger, err)
 		}
 		return &cardOutput{Body: newCardDTO(card)}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID:   "cards-clone",
+		Method:        http.MethodPost,
+		Path:          "/v1/cards/{cardID}/clone",
+		Summary:       "Duplicate a card and its sub-cards",
+		Description:   "Copies the subtree, checklists, and tags. Use target_board_id with target_column_id/target_parent_id to copy across boards.",
+		Tags:          []string{"Cards"},
+		DefaultStatus: http.StatusCreated,
+		Errors:        []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity},
+	}, func(ctx context.Context, in *cloneCardInput) (*cardOutput, error) {
+		identity, err := requireIdentity(ctx)
+		if err != nil {
+			return nil, apiError(ctx, deps.Logger, err)
+		}
+		cardID, err := parseUUID(in.CardID)
+		if err != nil {
+			return nil, err
+		}
+		targetBoardID, err := parseOptionalUUID(in.Body.TargetBoardID)
+		if err != nil {
+			return nil, err
+		}
+		targetColumnID, err := parseOptionalUUID(in.Body.TargetColumnID)
+		if err != nil {
+			return nil, err
+		}
+		targetParentID, err := parseOptionalUUID(in.Body.TargetParentID)
+		if err != nil {
+			return nil, err
+		}
+		view, err := deps.Content.CloneCard(ctx, identity, cardID, app.CloneCardCommand{
+			TargetBoardID:   targetBoardID,
+			TargetColumnID:  targetColumnID,
+			TargetParentID:  targetParentID,
+			IncludeChildren: in.Body.IncludeChildren,
+		})
+		if err != nil {
+			return nil, apiError(ctx, deps.Logger, err)
+		}
+		return &cardOutput{Body: newCardViewDTO(&view)}, nil
 	})
 
 	huma.Register(api, huma.Operation{

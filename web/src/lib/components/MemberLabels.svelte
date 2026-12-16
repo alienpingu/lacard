@@ -59,7 +59,7 @@
 	}
 
 	async function remove(tagId: string, tagName: string): Promise<void> {
-		if (!confirm(`Delete the member label “${tagName}”? Assignments are removed.`)) return;
+		if (!confirm(`Delete the member tag “${tagName}”? Assignments are removed.`)) return;
 		await run(() => store.deleteMemberTag(tagId));
 	}
 </script>
@@ -67,14 +67,14 @@
 {#if store.board?.role === 'owner'}
 	<div class="member-labels">
 		<button type="button" class="trigger" aria-expanded={open} onclick={() => (open = !open)}>
-			<Icon name="tag" size={15} /> Labels
+			<Icon name="tag" size={15} /> Member tags
 		</button>
 
 		{#if open}
-			<div class="panel" role="dialog" aria-label="Member labels">
+			<div class="panel" role="dialog" aria-label="Member tags">
 				<header>
 					<div>
-						<h2>Member labels</h2>
+						<h2>Member tags</h2>
 						<p>Board-scoped tags shown next to member avatars.</p>
 					</div>
 					<button type="button" class="icon" aria-label="Close" onclick={() => (open = false)}>
@@ -85,13 +85,13 @@
 				{#if error}<p class="error" role="alert">{error}</p>{/if}
 
 				<form class="create" onsubmit={create}>
-					<input type="color" bind:value={color} aria-label="Label color" />
-					<input bind:value={name} placeholder="New label" maxlength="40" />
+					<input type="color" bind:value={color} aria-label="Tag color" />
+					<input bind:value={name} placeholder="New tag" maxlength="40" />
 					<button type="submit" disabled={busy || !name.trim()}>Add</button>
 				</form>
 
 				{#if store.memberTags.length === 0}
-					<p class="empty">No labels yet.</p>
+					<p class="empty">No member tags yet.</p>
 				{:else}
 					<ul class="tags">
 						{#each store.memberTags as tag (tag.id)}

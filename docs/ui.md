@@ -10,12 +10,14 @@ proxies `/api/` and `/connection/`.
 | --- | --- |
 | `/` | Public landing page; redirects signed-in users to `/boards` |
 | `/login` | Sign in |
-| `/register` | Create an account |
+| `/invite/{token}` | Accept a board invitation |
 | `/boards` | Board list and board creation |
 | `/b/{boardId}` | Board view (columns, table, calendar, statistics) |
 | `/b/{boardId}/c/{cardId}` | Board view with the centered card modal open |
 | `/my` | Cards assigned to the current user |
 | `/settings` | Profile, theme, personal access tokens |
+| `/admin` | Admin user management (admins only) |
+| `/s/{spaceId}` | Space overview and space mode |
 
 The authenticated routes live under a SvelteKit route group, `(app)`, whose
 layout checks `/auth/me` and redirects to `/login` when needed.
@@ -27,7 +29,7 @@ layout checks `/auth/me` and redirects to `/login` when needed.
 - `openapi-fetch` provides the typed client with `credentials: 'include'` and a
   `/api` base URL.
 - Runes stores:
-  - `session` — current user, login/register/logout.
+  - `session` — current user and login/logout.
   - `boards` — sidebar board list.
   - `board` — the active snapshot, mutations, and filters.
   - `theme` — OpenBridge palettes (`bright`, `day`, `dusk`, `night`) plus the
@@ -111,6 +113,17 @@ The sidebar collapses with an arrow toggle and remembers the choice in
   shows board name, due state, completion, estimate, start date, and blocked state.
 - **/settings** manages theme, logout, and personal access tokens. Tokens are
   shown once, can be copied, and can be revoked.
+- **/admin** lists/searches users and lets admins create, rename, disable,
+  promote/demote, and reset passwords.
+- **/invite/{token}** previews an invitation; existing accounts confirm their
+  password and new accounts choose a display name and password.
+- **/s/{spaceId}** shows shared space members and boards, creates/adds boards,
+  and toggles **Space mode** with compact panels, previous/next arrows, and
+  keyboard left/right navigation.
+- Sidebar board groups support rename/delete, up/down arrow reordering and
+  `Alt+↑/↓`; board headers expose delete and an optional **Join call** Meet link.
+- Board owners can invite by email with suggestions, create copyable invite
+  links, and revoke/regenerate pending invites.
 
 ## Realtime
 
