@@ -85,7 +85,7 @@ type Comment struct {
 	UpdatedAt   time.Time
 }
 
-// Tag is a board-scoped label.
+// Tag is a board-scoped tag.
 type Tag struct {
 	ID        uuid.UUID
 	BoardID   uuid.UUID

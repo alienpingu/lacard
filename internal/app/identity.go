@@ -13,6 +13,7 @@ type Identity struct {
 	DisplayName string
 	Kind        domain.AuthKind
 	Scopes      []string
+	IsAdmin     bool
 	// SessionID is set only for browser session authentication; logout uses it.
 	SessionID *uuid.UUID
 }

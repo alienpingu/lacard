@@ -28,7 +28,8 @@ API and permission model.
 
 ## Implemented
 
-- Local accounts with Argon2id password hashing.
+- Local accounts with Argon2id password hashing, invite-only onboarding, board invite links, and an admin user-management section.
+- Shared-membership spaces grouping boards, with a multi-board space mode.
 - HttpOnly session cookies for the browser and scoped bearer tokens for CLI/MCP.
 - Board create, list, get, rename, and delete.
 - Owner/member membership with owner-only board management; a missing membership
@@ -47,6 +48,7 @@ API and permission model.
 - Comments with author/owner edit and delete, in the web UI, CLI, and MCP.
 - Board, spreadsheet (`obc-table`), multi-view calendar (month, week, day), and
   statistics views.
+- Cross-board card copy, per-board Meet call links, and branded LaCard logo/PWA icons.
 - Collapsible sidebar with a persisted arrow toggle.
 - Board filters (text, mine, tag, due) persisted per board session.
 - Centrifugo connection/subscription tokens, board channels, live resync, and
@@ -92,13 +94,16 @@ curl http://localhost:8080/readyz
 
 ### First account
 
-Open <http://localhost:8080>, choose **Create account**, and add a board. The
-API-first flow is also available with curl (password: at least 12 characters):
+Public registration is disabled. Configure a bootstrap admin once
+(`LACARD_BOOTSTRAP_ADMIN_EMAIL` and `LACARD_BOOTSTRAP_ADMIN_PASSWORD`) or
+promote an existing account with `LACARD_ADMIN_EMAILS`, then sign in at
+<http://localhost:8080>. Admins create users and invite links; board owners can
+also invite collaborators and share copyable invite URLs.
 
 ```bash
 curl -sS -c cookies.txt -H 'Content-Type: application/json' \
-  -d '{"email":"you@example.com","password":"a long password","display_name":"You"}' \
-  http://localhost:8080/api/v1/auth/register
+  -d '{"email":"you@example.com","password":"a long password"}' \
+  http://localhost:8080/api/v1/auth/login
 
 curl -sS -b cookies.txt -H 'Content-Type: application/json' \
   -d '{"name":"Roadmap"}' http://localhost:8080/api/v1/boards

@@ -22,9 +22,14 @@ type User struct {
 	Email        string
 	DisplayName  string
 	PasswordHash string
+	IsAdmin      bool
+	DisabledAt   *time.Time
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }
+
+// Active reports whether the account may sign in and use the API.
+func (u User) Active() bool { return u.DisabledAt == nil }
 
 // NormalizeEmail lowercases and trims an email before validation and storage.
 func NormalizeEmail(email string) string {

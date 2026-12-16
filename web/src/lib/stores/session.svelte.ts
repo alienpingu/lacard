@@ -37,19 +37,6 @@ async function login(email: string, password: string): Promise<User> {
 	return data.user;
 }
 
-async function register(email: string, password: string, displayName: string): Promise<User> {
-	const data = await unwrap<SessionResponse>(
-		await api.POST('/v1/auth/register', {
-			body: { email, password, display_name: displayName }
-		})
-	);
-	user = data.user;
-	kind = 'session';
-	loading = false;
-	ready = true;
-	return data.user;
-}
-
 async function logout(): Promise<void> {
 	try {
 		await api.POST('/v1/auth/logout', {});
@@ -78,6 +65,5 @@ export const session = {
 	},
 	refresh,
 	login,
-	register,
 	logout
 };

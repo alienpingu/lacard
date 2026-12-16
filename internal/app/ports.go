@@ -15,6 +15,9 @@ type UserRepository interface {
 	CreateUser(ctx context.Context, user domain.User) error
 	UserByEmail(ctx context.Context, email string) (domain.User, error)
 	UserByID(ctx context.Context, id uuid.UUID) (domain.User, error)
+	UpdateUser(ctx context.Context, user domain.User) (domain.User, error)
+	ListUsers(ctx context.Context, query string, limit int) ([]domain.User, error)
+	CountAdmins(ctx context.Context) (int, error)
 }
 
 // SessionRepository stores browser sessions.
@@ -23,6 +26,7 @@ type SessionRepository interface {
 	SessionByTokenHash(ctx context.Context, hash []byte) (domain.Session, domain.User, error)
 	DeleteSession(ctx context.Context, id uuid.UUID) error
 	DeleteExpiredSessions(ctx context.Context, userID uuid.UUID) error
+	DeleteUserSessions(ctx context.Context, userID uuid.UUID) error
 }
 
 // APITokenRepository stores personal access tokens.
@@ -48,6 +52,34 @@ type BoardRepository interface {
 	RemoveMember(ctx context.Context, boardID, userID uuid.UUID) error
 	LockBoard(ctx context.Context, boardID uuid.UUID) (domain.Board, error)
 	BumpVersion(ctx context.Context, boardID uuid.UUID, updatedAt time.Time) error
+	UpdateBoardMeetURL(ctx context.Context, boardID uuid.UUID, meetURL string, updatedAt time.Time) (domain.Board, error)
+	SetBoardSpace(ctx context.Context, boardID uuid.UUID, spaceID *uuid.UUID, position int64, updatedAt time.Time) error
+	ReorderSpaceBoards(ctx context.Context, spaceID uuid.UUID, boardIDs []uuid.UUID, updatedAt time.Time) error
+	BoardsBySpace(ctx context.Context, spaceID uuid.UUID) ([]domain.Board, error)
+}
+
+// SpaceRepository stores spaces and shared-membership board groups.
+type SpaceRepository interface {
+	CreateSpace(ctx context.Context, space domain.Space) error
+	SpaceByID(ctx context.Context, id uuid.UUID) (domain.Space, error)
+	ListSpaces(ctx context.Context, userID uuid.UUID) ([]domain.SpaceAccess, error)
+	SpaceRole(ctx context.Context, spaceID, userID uuid.UUID) (domain.Role, error)
+	UpdateSpace(ctx context.Context, id uuid.UUID, name string, updatedAt time.Time) (domain.Space, error)
+	DeleteSpace(ctx context.Context, id uuid.UUID) error
+	AddSpaceMember(ctx context.Context, spaceID, userID uuid.UUID, role domain.Role, at time.Time) (domain.SpaceMember, error)
+	SpaceMembers(ctx context.Context, spaceID uuid.UUID) ([]domain.SpaceMember, error)
+	RemoveSpaceMember(ctx context.Context, spaceID, userID uuid.UUID) error
+	CountSpaceBoards(ctx context.Context, spaceID uuid.UUID) (int, error)
+}
+
+// BoardInviteRepository stores pending board invitations.
+type BoardInviteRepository interface {
+	CreateBoardInvite(ctx context.Context, invite domain.BoardInvite) error
+	BoardInvitesByBoard(ctx context.Context, boardID uuid.UUID) ([]domain.BoardInvite, error)
+	BoardInviteByTokenHash(ctx context.Context, hash []byte) (domain.BoardInvite, error)
+	BoardInviteByID(ctx context.Context, id uuid.UUID) (domain.BoardInvite, error)
+	RevokeBoardInvite(ctx context.Context, boardID, inviteID uuid.UUID, at time.Time) error
+	AcceptBoardInvite(ctx context.Context, inviteID, userID uuid.UUID, at time.Time) error
 }
 
 // TxManager runs a function inside a database transaction.
@@ -194,7 +226,7 @@ type ChatRepository interface {
 	CountUnread(ctx context.Context, userID uuid.UUID, kind string, conversationID uuid.UUID, since time.Time) (int, error)
 }
 
-// MemberTagRepository stores board-scoped member labels and assignments.
+// MemberTagRepository stores board-scoped member tags and assignments.
 type MemberTagRepository interface {
 	MemberTagsByBoard(ctx context.Context, boardID uuid.UUID) ([]domain.MemberTag, error)
 	MemberTagByID(ctx context.Context, id uuid.UUID) (domain.MemberTag, error)
@@ -214,12 +246,6 @@ type NotificationRepository interface {
 	MarkAllNotificationsRead(ctx context.Context, userID uuid.UUID, at time.Time) error
 	NotificationPreferences(ctx context.Context, userID uuid.UUID) (map[string]bool, error)
 	SetNotificationPreference(ctx context.Context, userID uuid.UUID, kind string, enabled bool, at time.Time) error
-}
-
-// OAuthAccountRepository stores external identities linked to local accounts.
-type OAuthAccountRepository interface {
-	OAuthAccountByProviderID(ctx context.Context, provider, providerUserID string) (domain.OAuthAccount, error)
-	CreateOAuthAccount(ctx context.Context, account domain.OAuthAccount) error
 }
 
 // Clock supplies the current time; tests can use a fixed implementation.

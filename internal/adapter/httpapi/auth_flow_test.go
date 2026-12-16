@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -10,17 +11,20 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/alienpingu/lacard/internal/adapter/httpapi"
 	"github.com/alienpingu/lacard/internal/adapter/postgres"
 	"github.com/alienpingu/lacard/internal/app"
+	"github.com/alienpingu/lacard/internal/domain"
 	"github.com/alienpingu/lacard/internal/platform/clock"
 	"github.com/alienpingu/lacard/internal/platform/id"
 	"github.com/alienpingu/lacard/internal/platform/password"
 	"github.com/alienpingu/lacard/internal/platform/token"
 	"github.com/alienpingu/lacard/internal/testsupport"
+	"github.com/google/uuid"
 )
 
 const testPassword = "correct horse battery staple"
@@ -36,8 +40,9 @@ type userResponse struct {
 
 type meResponse struct {
 	User struct {
-		ID    string `json:"id"`
-		Email string `json:"email"`
+		ID      string `json:"id"`
+		Email   string `json:"email"`
+		IsAdmin bool   `json:"is_admin"`
 	} `json:"user"`
 	Auth struct {
 		Kind   string   `json:"kind"`
@@ -46,10 +51,12 @@ type meResponse struct {
 }
 
 type boardResponse struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Role    string `json:"role"`
-	Version int64  `json:"version"`
+	ID      string  `json:"id"`
+	Name    string  `json:"name"`
+	Role    string  `json:"role"`
+	Version int64   `json:"version"`
+	SpaceID *string `json:"space_id"`
+	MeetURL string  `json:"meet_url"`
 	Members []struct {
 		UserID string `json:"user_id"`
 		Email  string `json:"email"`
@@ -82,7 +89,11 @@ func newTestServer(t *testing.T) *httptest.Server {
 
 type testStack struct {
 	Server *httptest.Server
+	Store  *postgres.Store
+	Hasher app.PasswordHasher
 }
+
+var testStacks sync.Map
 
 func newTestStack(t *testing.T, publisher app.Publisher) *testStack {
 	t.Helper()
@@ -96,24 +107,41 @@ func newTestStack(t *testing.T, publisher app.Publisher) *testStack {
 	}
 
 	auth, err := app.NewAuthService(app.AuthServiceConfig{
-		Users:             store,
-		Sessions:          store,
-		Tokens:            store,
-		Tx:                store,
-		Hasher:            hasher,
-		TokensGen:         token.Generator{},
-		IDs:               id.Generator{},
-		Clock:             clock.System{},
-		SessionTTL:        time.Hour,
-		TokenTTL:          24 * time.Hour,
-		AllowRegistration: true,
+		Users:      store,
+		Sessions:   store,
+		Tokens:     store,
+		Tx:         store,
+		Hasher:     hasher,
+		TokensGen:  token.Generator{},
+		IDs:        id.Generator{},
+		Clock:      clock.System{},
+		SessionTTL: time.Hour,
+		TokenTTL:   24 * time.Hour,
 	})
 	if err != nil {
 		t.Fatalf("create auth service: %v", err)
 	}
 
+	spaces, err := app.NewSpaceService(app.SpaceServiceConfig{
+		Spaces: store, Boards: store, Users: store, Tx: store,
+		IDs: id.Generator{}, Clock: clock.System{},
+	})
+	if err != nil {
+		t.Fatalf("create space service: %v", err)
+	}
+
+	invites, err := app.NewInviteService(app.InviteServiceConfig{
+		Boards: store, Invites: store, Users: store, Sessions: store,
+		Hasher: hasher, TokensGen: token.Generator{}, Tx: store,
+		IDs: id.Generator{}, Clock: clock.System{}, SessionTTL: time.Hour,
+	})
+	if err != nil {
+		t.Fatalf("create invite service: %v", err)
+	}
+
 	boards, err := app.NewBoardService(app.BoardServiceConfig{
 		Boards:    store,
+		Spaces:    store,
 		Users:     store,
 		Tx:        store,
 		IDs:       id.Generator{},
@@ -164,13 +192,18 @@ func newTestStack(t *testing.T, publisher app.Publisher) *testStack {
 		Boards:       boards,
 		Content:      content,
 		Realtime:     realtime,
+		Spaces:       spaces,
+		Invites:      invites,
 		PublicURL:    publicURL,
 		CookieSecure: false,
 	})
 
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
-	return &testStack{Server: server}
+	stack := &testStack{Server: server, Store: store, Hasher: hasher}
+	testStacks.Store(server.URL, stack)
+	t.Cleanup(func() { testStacks.Delete(server.URL) })
+	return stack
 }
 
 func newClient(t *testing.T) *http.Client {
@@ -238,17 +271,11 @@ func TestAuthAndBoardFlow(t *testing.T) {
 	alice := newClient(t)
 	aliceEmail := "alice@example.com"
 
-	resp, data := doJSON(t, alice, http.MethodPost, server.URL+"/api/v1/auth/register", map[string]string{
-		"email":        aliceEmail,
-		"password":     testPassword,
-		"display_name": "Alice",
+	createTestAccount(t, server, aliceEmail, "Alice", false)
+	resp, data := doJSON(t, alice, http.MethodPost, server.URL+"/api/v1/auth/login", map[string]string{
+		"email": aliceEmail, "password": testPassword,
 	}, nil)
-	requireStatus(t, resp, http.StatusCreated)
-	registered := decode[userResponse](t, data)
-	if registered.User.CreatedAt.Location() != time.UTC {
-		t.Fatalf("created_at is not UTC: %v", registered.User.CreatedAt)
-	}
-
+	requireStatus(t, resp, http.StatusOK)
 	cookies := resp.Cookies()
 	if len(cookies) == 0 || cookies[0].Name != "lacard_session" || !cookies[0].HttpOnly {
 		t.Fatalf("expected an HttpOnly lacard_session cookie, got %v", cookies)
@@ -300,12 +327,11 @@ func TestAuthAndBoardFlow(t *testing.T) {
 	// Bob is a separate user and must not see Alice's board yet.
 	bob := newClient(t)
 	bobEmail := "bob@example.com"
-	resp, _ = doJSON(t, bob, http.MethodPost, server.URL+"/api/v1/auth/register", map[string]string{
-		"email":        bobEmail,
-		"password":     testPassword,
-		"display_name": "Bob",
+	createTestAccount(t, server, bobEmail, "Bob", false)
+	resp, _ = doJSON(t, bob, http.MethodPost, server.URL+"/api/v1/auth/login", map[string]string{
+		"email": bobEmail, "password": testPassword,
 	}, nil)
-	requireStatus(t, resp, http.StatusCreated)
+	requireStatus(t, resp, http.StatusOK)
 
 	resp, _ = doJSON(t, bob, http.MethodGet, server.URL+"/api/v1/boards/"+board.ID, nil, nil)
 	requireStatus(t, resp, http.StatusForbidden)
@@ -381,14 +407,9 @@ func TestPasswordTokenAndWrongPassword(t *testing.T) {
 	server := newTestServer(t)
 
 	email := "cli@example.com"
-	resp, _ := doJSON(t, newClient(t), http.MethodPost, server.URL+"/api/v1/auth/register", map[string]string{
-		"email":        email,
-		"password":     testPassword,
-		"display_name": "CLI",
-	}, nil)
-	requireStatus(t, resp, http.StatusCreated)
+	createTestAccount(t, server, email, "CLI", false)
 
-	resp, _ = doJSON(t, newClient(t), http.MethodPost, server.URL+"/api/v1/auth/token", map[string]string{
+	resp, _ := doJSON(t, newClient(t), http.MethodPost, server.URL+"/api/v1/auth/token", map[string]string{
 		"email":    email,
 		"password": "wrong password entirely",
 		"name":     "laptop",
@@ -434,13 +455,11 @@ func TestLoginRateLimit(t *testing.T) {
 func TestCSRFOriginCheck(t *testing.T) {
 	server := newTestServer(t)
 	alice := newClient(t)
-
-	resp, _ := doJSON(t, alice, http.MethodPost, server.URL+"/api/v1/auth/register", map[string]string{
-		"email":        "csrf@example.com",
-		"password":     testPassword,
-		"display_name": "CSRF",
+	createTestAccount(t, server, "csrf@example.com", "CSRF", false)
+	resp, _ := doJSON(t, alice, http.MethodPost, server.URL+"/api/v1/auth/login", map[string]string{
+		"email": "csrf@example.com", "password": testPassword,
 	}, nil)
-	requireStatus(t, resp, http.StatusCreated)
+	requireStatus(t, resp, http.StatusOK)
 
 	// A cookie-authenticated write from a foreign origin is rejected.
 	resp, _ = doJSON(t, alice, http.MethodPost, server.URL+"/api/v1/boards", map[string]string{
@@ -498,17 +517,40 @@ func TestOpenAPIListsRoutes(t *testing.T) {
 func TestResponsesHaveNoSchemaLinks(t *testing.T) {
 	server := newTestServer(t)
 	client := newClient(t)
-
-	resp, data := doJSON(t, client, http.MethodPost, server.URL+"/api/v1/auth/register", map[string]string{
-		"email":        "schema@example.com",
-		"password":     testPassword,
-		"display_name": "Schema",
+	createTestAccount(t, server, "schema@example.com", "Schema", false)
+	resp, _ := doJSON(t, client, http.MethodPost, server.URL+"/api/v1/auth/login", map[string]string{
+		"email": "schema@example.com", "password": testPassword,
 	}, nil)
-	requireStatus(t, resp, http.StatusCreated)
+	requireStatus(t, resp, http.StatusOK)
+	resp, data := doJSON(t, client, http.MethodGet, server.URL+"/api/v1/boards", nil, nil)
+	requireStatus(t, resp, http.StatusOK)
 	if strings.Contains(string(data), "$schema") {
 		t.Fatalf("response contains $schema: %s", data)
 	}
 	if link := resp.Header.Get("Link"); link != "" {
 		t.Fatalf("response contains a Link header: %s", link)
 	}
+}
+
+func createTestAccount(t *testing.T, server *httptest.Server, email, name string, admin bool) string {
+	t.Helper()
+	value, ok := testStacks.Load(server.URL)
+	if !ok {
+		t.Fatalf("missing test stack for %s", server.URL)
+	}
+	stack := value.(*testStack)
+	hash, err := stack.Hasher.Hash(testPassword)
+	if err != nil {
+		t.Fatalf("hash test password: %v", err)
+	}
+	id := uuid.New()
+	now := time.Now().UTC()
+	user := domain.User{
+		ID: id, Email: email, DisplayName: name, PasswordHash: hash,
+		IsAdmin: admin, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := stack.Store.CreateUser(context.Background(), user); err != nil {
+		t.Fatalf("create test account: %v", err)
+	}
+	return id.String()
 }
