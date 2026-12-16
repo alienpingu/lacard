@@ -9,7 +9,7 @@ import ts from 'typescript-eslint';
 const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');
 
 export default defineConfig(
-	{ ignores: ['src/lib/api/schema.d.ts'] },
+	{ ignores: ['src/lib/api/schema.d.ts', 'static/sw.js'] },
 	includeIgnoreFile(gitignorePath),
 	js.configs.recommended,
 	ts.configs.recommendedTypeChecked,

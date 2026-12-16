@@ -9,8 +9,6 @@ const MENTION = /@\[([^\]]*)\]\(([0-9a-fA-F-]{36})\)/g;
 const LINK = /\b(?:https?:\/\/|mailto:)[^\s<>"']+/gi;
 
 const TRAILING_PUNCTUATION = /[.,;:!?'"]+$/;
-// Closing punctuation that is far more often prose than part of the URL.
-const TRAILING_BRACKETS = /[)\]]+$/;
 
 function count(text: string, char: string): number {
 	return [...text].filter((value) => value === char).length;
@@ -35,10 +33,17 @@ export function trimLink(raw: string): string {
 
 export function isSafeHref(href: string): boolean {
 	const lower = href.toLowerCase();
-	if (!lower.startsWith('http://') && !lower.startsWith('https://') && !lower.startsWith('mailto:')) {
+	if (
+		!lower.startsWith('http://') &&
+		!lower.startsWith('https://') &&
+		!lower.startsWith('mailto:')
+	) {
 		return false;
 	}
-	return !/[\u0000-\u001f\u007f]/.test(href);
+	return ![...href].some((character) => {
+		const code = character.charCodeAt(0);
+		return code < 32 || code === 127;
+	});
 }
 
 /** Splits text into plain and link tokens. Mentions are handled separately. */

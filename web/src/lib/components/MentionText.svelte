@@ -10,9 +10,9 @@
 	{#if token.kind === 'mention'}
 		<span class="mention">@{token.text}</span>
 	{:else if token.kind === 'link'}
-		<a class="link" href={token.href} target="_blank" rel="noopener noreferrer external"
-			>{token.text}</a
-		>
+		<a class="link" href={token.href} target="_blank" rel="noopener noreferrer external">
+			{token.text}
+		</a>
 	{:else}{token.text}{/if}
 {/each}
 
