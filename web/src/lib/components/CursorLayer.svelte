@@ -33,14 +33,18 @@
 	}
 
 	function handlePointer(event: PointerEvent): void {
-		if (hidden || !cursorSettings.send || !layer) return;
+		if (hidden || !cursorSettings.send || !layer || !store.boardId) return;
 		const timestamp = Date.now();
 		if (timestamp - lastSent < 100) return;
 		const rect = layer.getBoundingClientRect();
 		if (rect.width === 0 || rect.height === 0) return;
-		const x = (event.clientX - rect.left) / rect.width;
-		const y = (event.clientY - rect.top) / rect.height;
-		if (x < 0 || x > 1 || y < 0 || y > 1) return;
+		// In space mode several CursorLayers listen on the window. Only the
+		// panel under the pointer may publish, and coordinates stay local to it.
+		const insideX = event.clientX >= rect.left && event.clientX <= rect.right;
+		const insideY = event.clientY >= rect.top && event.clientY <= rect.bottom;
+		if (!insideX || !insideY) return;
+		const x = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+		const y = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
 		lastSent = timestamp;
 		store.sendCursor(Number(x.toFixed(4)), Number(y.toFixed(4)));
 	}
@@ -67,7 +71,7 @@
 	});
 </script>
 
-<div class="cursor-layer" bind:this={layer} aria-hidden="true">
+<div class="cursor-layer" bind:this={layer} data-board-id={store.boardId} aria-hidden="true">
 	{#each visible as cursor (cursor.user_id)}
 		<div
 			class="cursor"

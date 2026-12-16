@@ -11,7 +11,8 @@ import (
 
 type createBoardInput struct {
 	Body struct {
-		Name string `json:"name" minLength:"1" maxLength:"100" doc:"Board name"`
+		Name    string `json:"name" minLength:"1" maxLength:"100" doc:"Board name"`
+		SpaceID string `json:"space_id,omitempty" format:"uuid" doc:"Optional destination space (owner only)"`
 	}
 }
 
@@ -32,7 +33,8 @@ type boardListOutput struct {
 type updateBoardInput struct {
 	BoardID string `path:"boardID" format:"uuid"`
 	Body    struct {
-		Name string `json:"name" minLength:"1" maxLength:"100"`
+		Name    *string `json:"name,omitempty" minLength:"1" maxLength:"100"`
+		MeetURL *string `json:"meet_url,omitempty" maxLength:"500" doc:"Empty string clears the call link"`
 	}
 }
 
@@ -75,7 +77,11 @@ func registerBoardRoutes(api huma.API, deps Deps) {
 			return nil, apiError(ctx, deps.Logger, err)
 		}
 
-		board, err := deps.Boards.Create(ctx, identity, in.Body.Name)
+		spaceID, err := parseOptionalUUID(&in.Body.SpaceID)
+		if err != nil {
+			return nil, err
+		}
+		board, err := deps.Boards.CreateWithSpace(ctx, identity, in.Body.Name, spaceID)
 		if err != nil {
 			return nil, apiError(ctx, deps.Logger, err)
 		}
@@ -177,9 +183,21 @@ func registerBoardRoutes(api huma.API, deps Deps) {
 			return nil, err
 		}
 
-		board, err := deps.Boards.Rename(ctx, identity, boardID, in.Body.Name)
-		if err != nil {
-			return nil, apiError(ctx, deps.Logger, err)
+		if in.Body.Name == nil && in.Body.MeetURL == nil {
+			return nil, huma.Error422UnprocessableEntity("provide name or meet_url")
+		}
+		var board domain.Board
+		if in.Body.Name != nil {
+			board, err = deps.Boards.Rename(ctx, identity, boardID, *in.Body.Name)
+			if err != nil {
+				return nil, apiError(ctx, deps.Logger, err)
+			}
+		}
+		if in.Body.MeetURL != nil {
+			board, err = deps.Boards.SetMeetURL(ctx, identity, boardID, *in.Body.MeetURL)
+			if err != nil {
+				return nil, apiError(ctx, deps.Logger, err)
+			}
 		}
 		return &boardOutput{Body: newBoardDTO(board, domain.RoleOwner)}, nil
 	})

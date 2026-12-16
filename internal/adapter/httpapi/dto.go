@@ -8,19 +8,27 @@ import (
 )
 
 type userDTO struct {
-	ID          string    `json:"id"`
-	Email       string    `json:"email"`
-	DisplayName string    `json:"display_name"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID          string     `json:"id"`
+	Email       string     `json:"email"`
+	DisplayName string     `json:"display_name"`
+	IsAdmin     bool       `json:"is_admin"`
+	DisabledAt  *time.Time `json:"disabled_at,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
 }
 
 func newUserDTO(user domain.User) userDTO {
-	return userDTO{
+	dto := userDTO{
 		ID:          user.ID.String(),
 		Email:       user.Email,
 		DisplayName: user.DisplayName,
+		IsAdmin:     user.IsAdmin,
 		CreatedAt:   user.CreatedAt.UTC(),
 	}
+	if user.DisabledAt != nil {
+		value := user.DisabledAt.UTC()
+		dto.DisabledAt = &value
+	}
+	return dto
 }
 
 type memberDTO struct {
@@ -42,24 +50,34 @@ func newMemberDTO(member domain.Member) memberDTO {
 }
 
 type boardDTO struct {
-	ID        string      `json:"id"`
-	Name      string      `json:"name"`
-	Role      string      `json:"role"`
-	Version   int64       `json:"version"`
-	CreatedAt time.Time   `json:"created_at"`
-	UpdatedAt time.Time   `json:"updated_at"`
-	Members   []memberDTO `json:"members,omitempty"`
+	ID            string      `json:"id"`
+	Name          string      `json:"name"`
+	Role          string      `json:"role"`
+	Version       int64       `json:"version"`
+	SpaceID       *string     `json:"space_id,omitempty"`
+	SpacePosition int64       `json:"space_position,omitempty"`
+	MeetURL       string      `json:"meet_url,omitempty"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedAt     time.Time   `json:"updated_at"`
+	Members       []memberDTO `json:"members,omitempty"`
 }
 
 func newBoardDTO(board domain.Board, role domain.Role) boardDTO {
-	return boardDTO{
-		ID:        board.ID.String(),
-		Name:      board.Name,
-		Role:      string(role),
-		Version:   board.Version,
-		CreatedAt: board.CreatedAt.UTC(),
-		UpdatedAt: board.UpdatedAt.UTC(),
+	dto := boardDTO{
+		ID:            board.ID.String(),
+		Name:          board.Name,
+		Role:          string(role),
+		Version:       board.Version,
+		SpacePosition: board.SpacePosition,
+		MeetURL:       board.MeetURL,
+		CreatedAt:     board.CreatedAt.UTC(),
+		UpdatedAt:     board.UpdatedAt.UTC(),
 	}
+	if board.SpaceID != nil {
+		value := board.SpaceID.String()
+		dto.SpaceID = &value
+	}
+	return dto
 }
 
 func newBoardViewDTO(view app.BoardView) boardDTO {

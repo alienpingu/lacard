@@ -24,6 +24,16 @@
 		input?.focus();
 	}
 
+	async function removeBoard(board: { id: string; name: string }): Promise<void> {
+		if (!confirm(`Delete the board “${board.name}” and all its cards? This cannot be undone.`))
+			return;
+		try {
+			await boards.remove(board.id);
+		} catch (err) {
+			toasts.push(errorMessage(err), 'error');
+		}
+	}
+
 	async function createBoard(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
 		const value = name.trim();
@@ -97,18 +107,31 @@
 	{:else}
 		<div class="grid">
 			{#each boards.items as board (board.id)}
-				<a class="board-card" href={`/b/${board.id}`}>
-					<span class="board-icon" aria-hidden="true">L</span>
-					<div>
-						<h2>{board.name}</h2>
-						<p>
-							{board.role === 'owner' ? 'You own this board' : 'Shared with you'} · updated {dateFormat.format(
-								new Date(board.updated_at)
-							)}
-						</p>
-					</div>
-					<span class="arrow"><Icon name="arrowLeft" size={16} /></span>
-				</a>
+				<div class="board-card-wrap">
+					<a class="board-card" href={`/b/${board.id}`}>
+						<span class="board-icon" aria-hidden="true">L</span>
+						<div>
+							<h2>{board.name}</h2>
+							<p>
+								{board.role === 'owner' ? 'You own this board' : 'Shared with you'} · updated {dateFormat.format(
+									new Date(board.updated_at)
+								)}
+							</p>
+						</div>
+						<span class="arrow"><Icon name="arrowLeft" size={16} /></span>
+					</a>
+					{#if board.role === 'owner'}
+						<button
+							type="button"
+							class="card-delete"
+							aria-label={`Delete ${board.name}`}
+							title="Delete board"
+							onclick={() => void removeBoard(board)}
+						>
+							<Icon name="trash" size={14} />
+						</button>
+					{/if}
+				</div>
 			{/each}
 		</div>
 	{/if}
@@ -199,6 +222,36 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
 		gap: 14px;
+	}
+
+	.board-card-wrap {
+		position: relative;
+	}
+
+	.card-delete {
+		position: absolute;
+		top: 10px;
+		right: 10px;
+		display: inline-grid;
+		place-items: center;
+		width: 28px;
+		height: 28px;
+		border: 1px solid var(--lacard-border);
+		border-radius: 7px;
+		background: var(--lacard-surface);
+		color: inherit;
+		opacity: 0;
+		transition: opacity 120ms ease;
+	}
+
+	.board-card-wrap:hover .card-delete,
+	.board-card-wrap:focus-within .card-delete {
+		opacity: 0.75;
+	}
+
+	.card-delete:hover {
+		opacity: 1;
+		color: var(--alert-error-color, #ff5630);
 	}
 
 	.board-card {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -13,6 +14,7 @@ import (
 // BoardServiceConfig wires the board use cases.
 type BoardServiceConfig struct {
 	Boards    BoardRepository
+	Spaces    SpaceRepository
 	Users     UserRepository
 	Tx        TxManager
 	IDs       IDGenerator
@@ -28,6 +30,7 @@ type BoardServiceConfig struct {
 // BoardService implements board lifecycle and membership.
 type BoardService struct {
 	boards        BoardRepository
+	spaces        SpaceRepository
 	users         UserRepository
 	tx            TxManager
 	ids           IDGenerator
@@ -52,6 +55,7 @@ func NewBoardService(cfg BoardServiceConfig) (*BoardService, error) {
 	}
 	return &BoardService{
 		boards:        cfg.Boards,
+		spaces:        cfg.Spaces,
 		users:         cfg.Users,
 		tx:            cfg.Tx,
 		ids:           cfg.IDs,
@@ -78,8 +82,13 @@ func (s *BoardService) publishBoardEvent(ctx context.Context, actor Identity, bo
 	})
 }
 
-// Create makes a board and its owner membership in one transaction.
+// Create makes a standalone board and its owner membership in one transaction.
 func (s *BoardService) Create(ctx context.Context, actor Identity, name string) (domain.Board, error) {
+	return s.CreateWithSpace(ctx, actor, name, nil)
+}
+
+// CreateWithSpace makes a board, optionally inside a space owned by the caller.
+func (s *BoardService) CreateWithSpace(ctx context.Context, actor Identity, name string, spaceID *uuid.UUID) (domain.Board, error) {
 	if !actor.CanWrite() {
 		return domain.Board{}, domain.ErrForbidden
 	}
@@ -87,6 +96,27 @@ func (s *BoardService) Create(ctx context.Context, actor Identity, name string) 
 	name = domain.NormalizeBoardName(name)
 	if err := domain.ValidateBoardName(name); err != nil {
 		return domain.Board{}, err
+	}
+	var spacePosition int64
+	if spaceID != nil {
+		if s.spaces == nil {
+			return domain.Board{}, domain.Invalid("space_id", "spaces are not available")
+		}
+		role, err := s.spaces.SpaceRole(ctx, *spaceID, actor.UserID)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return domain.Board{}, domain.ErrForbidden
+			}
+			return domain.Board{}, err
+		}
+		if !role.CanManage() {
+			return domain.Board{}, domain.ErrForbidden
+		}
+		existing, err := s.boards.BoardsBySpace(ctx, *spaceID)
+		if err != nil {
+			return domain.Board{}, err
+		}
+		spacePosition = int64(len(existing)+1) * 1024
 	}
 
 	boardID, err := s.ids.New()
@@ -96,11 +126,13 @@ func (s *BoardService) Create(ctx context.Context, actor Identity, name string) 
 
 	now := s.clock.Now()
 	board := domain.Board{
-		ID:        boardID,
-		Name:      name,
-		Version:   0,
-		CreatedAt: now,
-		UpdatedAt: now,
+		ID:            boardID,
+		Name:          name,
+		Version:       0,
+		SpaceID:       spaceID,
+		SpacePosition: spacePosition,
+		CreatedAt:     now,
+		UpdatedAt:     now,
 	}
 
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
@@ -199,6 +231,57 @@ func (s *BoardService) Rename(ctx context.Context, actor Identity, boardID uuid.
 	}
 	s.publishBoardEvent(ctx, actor, board, EventBoardUpdated, map[string]any{"name": board.Name})
 	return board, nil
+}
+
+// SetMeetURL updates the optional call link. Owner only.
+func (s *BoardService) SetMeetURL(ctx context.Context, actor Identity, boardID uuid.UUID, meetURL string) (domain.Board, error) {
+	if _, err := s.access.Owner(ctx, actor, boardID); err != nil {
+		return domain.Board{}, err
+	}
+	meetURL = domain.NormalizeMeetURL(meetURL)
+	if err := domain.ValidateMeetURL(meetURL); err != nil {
+		return domain.Board{}, err
+	}
+	board, err := s.boards.UpdateBoardMeetURL(ctx, boardID, meetURL, s.clock.Now())
+	if err != nil {
+		return domain.Board{}, err
+	}
+	s.publishBoardEvent(ctx, actor, board, EventBoardUpdated, map[string]any{"meet_url": board.MeetURL})
+	return board, nil
+}
+
+// SearchUsersForInvite returns non-member account suggestions for board owners.
+func (s *BoardService) SearchUsersForInvite(ctx context.Context, actor Identity, boardID uuid.UUID, query string) ([]domain.User, error) {
+	if _, err := s.access.Owner(ctx, actor, boardID); err != nil {
+		return nil, err
+	}
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return []domain.User{}, nil
+	}
+	users, err := s.users.ListUsers(ctx, query, 20)
+	if err != nil {
+		return nil, err
+	}
+	members, err := s.boards.Members(ctx, boardID)
+	if err != nil {
+		return nil, err
+	}
+	memberSet := make(map[uuid.UUID]bool, len(members))
+	for _, member := range members {
+		memberSet[member.UserID] = true
+	}
+	result := make([]domain.User, 0, 8)
+	for _, user := range users {
+		if memberSet[user.ID] || !user.Active() {
+			continue
+		}
+		result = append(result, user)
+		if len(result) == 8 {
+			break
+		}
+	}
+	return result, nil
 }
 
 // Delete removes a board and everything that cascades from it. Owner only.

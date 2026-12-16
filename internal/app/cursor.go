@@ -67,6 +67,7 @@ func (s *CursorService) Publish(ctx context.Context, actor Identity, boardID uui
 			ActorID:      actor.UserID,
 			At:           s.clock.Now(),
 			Data: map[string]any{
+				"board_id":     boardID.String(),
 				"user_id":      actor.UserID.String(),
 				"display_name": actor.DisplayName,
 				"x":            clampUnit(x),
