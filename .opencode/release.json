@@ -22,6 +22,16 @@
   "changelog": "CHANGELOG.md",
   "deploy": {
     "adapter": "docker-compose-ssh",
+    "sshHost": "KVM2-01",
+    "path": "/opt/lacard",
+    "composeFiles": [
+      "compose.yaml"
+    ],
+    "healthUrl": "https://lacard.solovera.work/healthz",
+    "smokeUrls": [
+      "https://lacard.solovera.work/"
+    ],
+    "backupCmd": "cd /opt/lacard && docker compose exec -T db pg_dump -U lacard -Fc lacard > backups/lacard-$(date +%Y%m%d-%H%M%S).dump",
     "envKeys": [
       "LACARD_PUBLIC_URL",
       "LACARD_PORT",
