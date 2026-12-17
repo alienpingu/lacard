@@ -23,7 +23,22 @@ describe('ObcBoardMenu', () => {
 			open: boolean;
 			options: { value: string }[];
 		};
-		expect(menu.open).toBe(true);
+		await expect.poll(() => menu.open).toBe(true);
+		await expect.poll(() => menu.matches(':popover-open')).toBe(true);
+		expect(getComputedStyle(menu).position).toBe('fixed');
+		const triggerButton = screen.container.querySelector<HTMLButtonElement>('button.menu-trigger')!;
+		await expect
+			.poll(() => {
+				const menuBox = menu.getBoundingClientRect();
+				const triggerBox = triggerButton.getBoundingClientRect();
+				return (
+					menuBox.width > 0 &&
+					menuBox.height > 0 &&
+					menuBox.top >= triggerBox.bottom &&
+					Math.abs(menuBox.right - triggerBox.right) < 2
+				);
+			})
+			.toBe(true);
 		expect(menu.options.map((option) => option.value)).toEqual(['copy', 'rename', 'move-down']);
 
 		menu.dispatchEvent(
@@ -32,6 +47,7 @@ describe('ObcBoardMenu', () => {
 		await expect.poll(() => onselect.mock.calls.length).toBe(1);
 		expect(onselect).toHaveBeenCalledWith('copy');
 		await expect.poll(() => menu.open).toBe(false);
+		await expect.poll(() => menu.matches(':popover-open')).toBe(false);
 	});
 
 	it('keeps the menu open for inside clicks and closes it on outside click or Escape', async () => {
@@ -47,18 +63,20 @@ describe('ObcBoardMenu', () => {
 		document.body.append(outside);
 		try {
 			await trigger.click();
-			expect(menu.open).toBe(true);
+			await expect.poll(() => menu.matches(':popover-open')).toBe(true);
 
 			menu.click();
 			expect(menu.open).toBe(true);
 
 			outside.click();
 			await expect.poll(() => menu.open).toBe(false);
+			await expect.poll(() => menu.matches(':popover-open')).toBe(false);
 
 			await trigger.click();
-			expect(menu.open).toBe(true);
+			await expect.poll(() => menu.matches(':popover-open')).toBe(true);
 			window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 			await expect.poll(() => menu.open).toBe(false);
+			await expect.poll(() => menu.matches(':popover-open')).toBe(false);
 		} finally {
 			outside.remove();
 		}
