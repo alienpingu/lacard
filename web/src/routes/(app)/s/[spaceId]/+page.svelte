@@ -23,6 +23,7 @@
 
 	const spaceId = $derived(page.params.spaceId ?? '');
 	const owner = $derived(space?.role === 'owner');
+	const manager = $derived(space?.role === 'owner' || space?.role === 'admin');
 	const availableBoards = $derived(
 		boards.items.filter(
 			(board) =>
@@ -119,6 +120,18 @@
 			if (!response.ok) throw new Error(`Could not add member (${response.status})`);
 			addMemberEmail = '';
 		}, 'Member added to space.');
+	}
+
+	async function changeRole(userId: string, role: string): Promise<void> {
+		await act(async () => {
+			const response = await fetch(`/api/v1/spaces/${spaceId}/members/${userId}`, {
+				method: 'PATCH',
+				credentials: 'include',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ role })
+			});
+			if (!response.ok) throw new Error(`Could not change role (${response.status})`);
+		}, 'Role updated.');
 	}
 
 	async function removeMember(userId: string): Promise<void> {
@@ -267,7 +280,7 @@
 										<strong>{board.name}</strong>
 										<small>{board.role}</small>
 									</a>
-									{#if owner}
+									{#if manager}
 										<button
 											type="button"
 											class="danger"
@@ -282,7 +295,7 @@
 						</ul>
 					{/if}
 
-					{#if owner}
+					{#if manager}
 						<form class="inline-form" onsubmit={createBoard}>
 							<input
 								bind:value={newBoardName}
@@ -316,18 +329,33 @@
 						{#each space.members ?? [] as member (member.user_id)}
 							<li>
 								<span>
-									<strong>{member.display_name}</strong>
+									<strong>
+										{member.display_name}
+										{#if member.role === 'admin'}<span class="role-badge">admin</span>{/if}
+									</strong>
 									<small>{member.email} · {member.role}</small>
 								</span>
 								{#if owner && member.role !== 'owner'}
-									<button
-										type="button"
-										class="danger"
-										disabled={busy}
-										onclick={() => void removeMember(member.user_id)}
-									>
-										Remove
-									</button>
+									<div class="member-actions">
+										<select
+											aria-label={`Role for ${member.display_name}`}
+											value={member.role}
+											disabled={busy}
+											onchange={(event) =>
+												void changeRole(member.user_id, event.currentTarget.value)}
+										>
+											<option value="member">Member</option>
+											<option value="admin">Admin</option>
+										</select>
+										<button
+											type="button"
+											class="danger"
+											disabled={busy}
+											onclick={() => void removeMember(member.user_id)}
+										>
+											Remove
+										</button>
+									</div>
 								{/if}
 							</li>
 						{/each}
@@ -396,7 +424,8 @@
 
 	button,
 	.inline-form input,
-	.inline-form select {
+	.inline-form select,
+	.member-actions select {
 		min-height: 34px;
 		padding: 5px 10px;
 		border: 1px solid var(--lacard-border);
@@ -481,6 +510,27 @@
 	.member-list small {
 		font-size: 0.68rem;
 		opacity: 0.55;
+	}
+
+	.member-actions {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		flex-shrink: 0;
+	}
+
+	.role-badge {
+		display: inline-block;
+		margin-left: 4px;
+		padding: 1px 6px;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--element-active-color) 22%, transparent);
+		color: inherit;
+		font-size: 0.6rem;
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		vertical-align: middle;
 	}
 
 	.inline-form {

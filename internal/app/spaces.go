@@ -67,7 +67,23 @@ func (s *SpaceService) memberSpace(ctx context.Context, actor Identity, spaceID 
 	return space, role, nil
 }
 
+// ownerSpace requires the space owner.
 func (s *SpaceService) ownerSpace(ctx context.Context, actor Identity, spaceID uuid.UUID) (domain.Space, error) {
+	if !actor.CanWrite() {
+		return domain.Space{}, domain.ErrForbidden
+	}
+	space, role, err := s.memberSpace(ctx, actor, spaceID)
+	if err != nil {
+		return domain.Space{}, err
+	}
+	if role != domain.RoleOwner {
+		return domain.Space{}, domain.ErrForbidden
+	}
+	return space, nil
+}
+
+// managerSpace requires the space owner or an admin.
+func (s *SpaceService) managerSpace(ctx context.Context, actor Identity, spaceID uuid.UUID) (domain.Space, error) {
 	if !actor.CanWrite() {
 		return domain.Space{}, domain.ErrForbidden
 	}
@@ -204,6 +220,50 @@ func (s *SpaceService) AddMember(ctx context.Context, actor Identity, spaceID uu
 	return member, nil
 }
 
+// UpdateMemberRole promotes or demotes a space member. Owner only.
+func (s *SpaceService) UpdateMemberRole(ctx context.Context, actor Identity, spaceID, userID uuid.UUID, role domain.Role) (domain.SpaceMember, error) {
+	if _, err := s.ownerSpace(ctx, actor, spaceID); err != nil {
+		return domain.SpaceMember{}, err
+	}
+	if role != domain.RoleAdmin && role != domain.RoleMember {
+		return domain.SpaceMember{}, domain.Invalid("role", "role must be admin or member")
+	}
+	targetRole, err := s.spaces.SpaceRole(ctx, spaceID, userID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.SpaceMember{}, fmt.Errorf("%w: user not found", domain.ErrNotFound)
+		}
+		return domain.SpaceMember{}, err
+	}
+	if targetRole == domain.RoleOwner {
+		return domain.SpaceMember{}, domain.Invalid("role", "the space owner role cannot be changed")
+	}
+	now := s.clock.Now()
+	var member domain.SpaceMember
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		updated, err := s.spaces.UpdateSpaceMemberRole(txCtx, spaceID, userID, role)
+		if err != nil {
+			return err
+		}
+		member = updated
+		boards, err := s.boards.BoardsBySpace(txCtx, spaceID)
+		if err != nil {
+			return err
+		}
+		for _, board := range boards {
+			if err := s.boards.BumpVersion(txCtx, board.ID, now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return domain.SpaceMember{}, err
+	}
+	s.publishMembers(ctx, actor, spaceID, userID, now)
+	return member, nil
+}
+
 // RemoveMember removes a member from a space. Owner only.
 func (s *SpaceService) RemoveMember(ctx context.Context, actor Identity, spaceID, userID uuid.UUID) error {
 	if _, err := s.ownerSpace(ctx, actor, spaceID); err != nil {
@@ -235,9 +295,9 @@ func (s *SpaceService) RemoveMember(ctx context.Context, actor Identity, spaceID
 	return nil
 }
 
-// AddBoard puts an owned board into a space.
+// AddBoard puts an owned board into a space. Space owner/admin only.
 func (s *SpaceService) AddBoard(ctx context.Context, actor Identity, spaceID, boardID uuid.UUID) error {
-	if _, err := s.ownerSpace(ctx, actor, spaceID); err != nil {
+	if _, err := s.managerSpace(ctx, actor, spaceID); err != nil {
 		return err
 	}
 	if _, err := s.access.Owner(ctx, actor, boardID); err != nil {
@@ -263,9 +323,9 @@ func (s *SpaceService) AddBoard(ctx context.Context, actor Identity, spaceID, bo
 	return nil
 }
 
-// RemoveBoard detaches a board from a space.
+// RemoveBoard detaches a board from a space. Space owner/admin only.
 func (s *SpaceService) RemoveBoard(ctx context.Context, actor Identity, spaceID, boardID uuid.UUID) error {
-	if _, err := s.ownerSpace(ctx, actor, spaceID); err != nil {
+	if _, err := s.managerSpace(ctx, actor, spaceID); err != nil {
 		return err
 	}
 	if _, err := s.access.Owner(ctx, actor, boardID); err != nil {
@@ -287,9 +347,9 @@ func (s *SpaceService) RemoveBoard(ctx context.Context, actor Identity, spaceID,
 	return nil
 }
 
-// ReorderBoards persists the order of boards inside a space.
+// ReorderBoards persists the order of boards inside a space. Space owner/admin only.
 func (s *SpaceService) ReorderBoards(ctx context.Context, actor Identity, spaceID uuid.UUID, boardIDs []uuid.UUID) error {
-	if _, err := s.ownerSpace(ctx, actor, spaceID); err != nil {
+	if _, err := s.managerSpace(ctx, actor, spaceID); err != nil {
 		return err
 	}
 	if len(boardIDs) == 0 {

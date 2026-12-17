@@ -19,17 +19,18 @@ type Role string
 
 const (
 	RoleOwner  Role = "owner"
+	RoleAdmin  Role = "admin"
 	RoleMember Role = "member"
 )
 
 // Valid reports whether r is a known role.
 func (r Role) Valid() bool {
-	return r == RoleOwner || r == RoleMember
+	return r == RoleOwner || r == RoleAdmin || r == RoleMember
 }
 
-// CanManage reports whether the role may change the board or its members.
+// CanManage reports whether the role may manage boards, cards, or members.
 func (r Role) CanManage() bool {
-	return r == RoleOwner
+	return r == RoleOwner || r == RoleAdmin
 }
 
 // Board is a collection of columns and cards.

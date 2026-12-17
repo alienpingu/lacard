@@ -55,6 +55,26 @@ async function remove(id: string): Promise<void> {
 	items = items.filter((item) => item.id !== id);
 }
 
+async function copy(
+	id: string,
+	options: { name?: string; targetSpaceId?: string } = {}
+): Promise<Board> {
+	const body: Record<string, string> = {};
+	const name = options.name?.trim();
+	if (name) body.name = name;
+	if (options.targetSpaceId) body.target_space_id = options.targetSpaceId;
+	const response = await fetch(`/api/v1/boards/${id}/copy`, {
+		method: 'POST',
+		credentials: 'include',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(body)
+	});
+	if (!response.ok) throw new Error(`Could not copy board (${response.status})`);
+	const board = (await response.json()) as Board;
+	await load(true);
+	return board;
+}
+
 async function createSpace(name: string): Promise<Space> {
 	const response = await fetch('/api/v1/spaces', {
 		method: 'POST',
@@ -116,6 +136,7 @@ export const boards = {
 	},
 	load,
 	create,
+	copy,
 	remove,
 	createSpace,
 	update,

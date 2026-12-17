@@ -37,6 +37,8 @@ type ContentServiceConfig struct {
 	Notifications CardNotifications
 	// Templates stores reusable card blueprints.
 	Templates CardTemplateRepository
+	// Spaces stores spaces; required for copying boards between spaces.
+	Spaces SpaceRepository
 }
 
 // ContentService implements columns, cards, checklists, tags, and snapshots.
@@ -58,6 +60,7 @@ type ContentService struct {
 	mentions      MentionNotifier
 	notifications CardNotifications
 	templates     CardTemplateRepository
+	spaces        SpaceRepository
 }
 
 // NewContentService validates dependencies.
@@ -85,6 +88,7 @@ func NewContentService(cfg ContentServiceConfig) (*ContentService, error) {
 		mentions:      cfg.Mentions,
 		notifications: cfg.Notifications,
 		templates:     cfg.Templates,
+		spaces:        cfg.Spaces,
 	}
 	if service.mentions == nil {
 		service.mentions = NoopMentionNotifier{}

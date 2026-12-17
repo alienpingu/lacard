@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 
 	import type { BoardStore } from '$lib/stores/board.svelte';
+	import { clickOutside } from '$lib/actions/clickOutside';
 
 	import Icon from './Icon.svelte';
 
@@ -56,13 +57,19 @@
 		}
 	}
 
+	function handleWindowKeydown(event: KeyboardEvent): void {
+		if (event.key === 'Escape' && open) open = false;
+	}
+
 	function format(secondsLeft: number): string {
 		const minutes = Math.floor(secondsLeft / 60);
 		return `${minutes}:${String(secondsLeft % 60).padStart(2, '0')}`;
 	}
 </script>
 
-<div class="facilitation">
+<svelte:window onkeydown={handleWindowKeydown} />
+
+<div class="facilitation" use:clickOutside={() => (open = false)}>
 	<button
 		type="button"
 		class="facilitation-trigger"

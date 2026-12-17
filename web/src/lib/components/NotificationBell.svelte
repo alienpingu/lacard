@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 
 	import type { Notification, NotificationKind } from '$lib/api/types';
+	import { clickOutside } from '$lib/actions/clickOutside';
 	import { onUserEvent } from '$lib/realtime/user';
 	import { formatRelative } from '$lib/utils/date';
 
@@ -53,6 +54,10 @@
 		}
 	}
 
+	function handleWindowKeydown(event: KeyboardEvent): void {
+		if (event.key === 'Escape' && open) open = false;
+	}
+
 	async function toggle(): Promise<void> {
 		open = !open;
 		if (open) await load();
@@ -97,7 +102,9 @@
 	}
 </script>
 
-<div class="notifications">
+<svelte:window onkeydown={handleWindowKeydown} />
+
+<div class="notifications" use:clickOutside={() => (open = false)}>
 	<button
 		type="button"
 		class="bell"

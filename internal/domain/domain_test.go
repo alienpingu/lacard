@@ -54,10 +54,10 @@ func TestBoardName(t *testing.T) {
 }
 
 func TestRoles(t *testing.T) {
-	if !domain.RoleOwner.CanManage() || domain.RoleMember.CanManage() {
-		t.Fatal("owner should manage, member should not")
+	if !domain.RoleOwner.CanManage() || !domain.RoleAdmin.CanManage() || domain.RoleMember.CanManage() {
+		t.Fatal("owner and admin should manage, member should not")
 	}
-	if !domain.RoleOwner.Valid() || !domain.RoleMember.Valid() || domain.Role("admin").Valid() {
+	if !domain.RoleOwner.Valid() || !domain.RoleAdmin.Valid() || !domain.RoleMember.Valid() || domain.Role("guest").Valid() {
 		t.Fatal("role validation is incorrect")
 	}
 }

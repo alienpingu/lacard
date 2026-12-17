@@ -50,9 +50,13 @@ func newSpaceDTO(view app.SpaceView) spaceDTO {
 		}
 	}
 	if view.Boards != nil {
+		boardRole := domain.RoleMember
+		if view.Role.CanManage() {
+			boardRole = domain.RoleOwner
+		}
 		dto.Boards = make([]boardDTO, 0, len(view.Boards))
 		for _, board := range view.Boards {
-			dto.Boards = append(dto.Boards, newBoardDTO(board, view.Role))
+			dto.Boards = append(dto.Boards, newBoardDTO(board, boardRole))
 		}
 	}
 	return dto
@@ -94,6 +98,14 @@ type spaceMemberInput struct {
 
 type spaceMemberOutput struct {
 	Body spaceMemberDTO
+}
+
+type spaceMemberRoleInput struct {
+	SpaceID string `path:"spaceID" format:"uuid"`
+	UserID  string `path:"userID" format:"uuid"`
+	Body    struct {
+		Role string `json:"role" enum:"admin,member"`
+	}
 }
 
 type spaceMemberPathInput struct {
@@ -267,6 +279,34 @@ func registerSpaceRoutes(api huma.API, deps Deps) {
 	})
 
 	huma.Register(api, huma.Operation{
+		OperationID: "spaces-update-member-role",
+		Method:      http.MethodPatch,
+		Path:        "/v1/spaces/{spaceID}/members/{userID}",
+		Summary:     "Change a space member role",
+		Description: "Owner only. Promotes or demotes a non-owner member between admin and member.",
+		Tags:        []string{"Spaces"},
+		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity},
+	}, func(ctx context.Context, in *spaceMemberRoleInput) (*spaceMemberOutput, error) {
+		identity, err := requireIdentity(ctx)
+		if err != nil {
+			return nil, apiError(ctx, deps.Logger, err)
+		}
+		spaceID, err := parseUUID(in.SpaceID)
+		if err != nil {
+			return nil, err
+		}
+		userID, err := parseUUID(in.UserID)
+		if err != nil {
+			return nil, err
+		}
+		member, err := deps.Spaces.UpdateMemberRole(ctx, identity, spaceID, userID, domain.Role(in.Body.Role))
+		if err != nil {
+			return nil, apiError(ctx, deps.Logger, err)
+		}
+		return &spaceMemberOutput{Body: newSpaceMemberDTO(member)}, nil
+	})
+
+	huma.Register(api, huma.Operation{
 		OperationID:   "spaces-remove-member",
 		Method:        http.MethodDelete,
 		Path:          "/v1/spaces/{spaceID}/members/{userID}",
@@ -299,7 +339,7 @@ func registerSpaceRoutes(api huma.API, deps Deps) {
 		Method:        http.MethodPost,
 		Path:          "/v1/spaces/{spaceID}/boards",
 		Summary:       "Add a board to a space",
-		Description:   "Space owner and board owner only.",
+		Description:   "Space owner/admin and board owner only.",
 		Tags:          []string{"Spaces"},
 		DefaultStatus: http.StatusNoContent,
 		Errors:        []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity},
@@ -354,7 +394,7 @@ func registerSpaceRoutes(api huma.API, deps Deps) {
 		Method:        http.MethodPut,
 		Path:          "/v1/spaces/{spaceID}/boards/order",
 		Summary:       "Reorder boards in a space",
-		Description:   "Owner only.",
+		Description:   "Space owner or admin only.",
 		Tags:          []string{"Spaces"},
 		DefaultStatus: http.StatusNoContent,
 		Errors:        []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity},

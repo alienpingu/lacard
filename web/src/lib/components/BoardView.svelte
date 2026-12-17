@@ -22,6 +22,7 @@
 	import BoardStats from './BoardStats.svelte';
 	import BoardTable from './BoardTable.svelte';
 	import ChatPanel from './ChatPanel.svelte';
+	import CopyBoardDialog from './CopyBoardDialog.svelte';
 	import CursorLayer from './CursorLayer.svelte';
 	import FacilitationPanel from './FacilitationPanel.svelte';
 	import Icon from './Icon.svelte';
@@ -91,6 +92,7 @@
 	let meetOpen = $state(false);
 	let meetDraft = $state('');
 	let meetSaving = $state(false);
+	let copyOpen = $state(false);
 
 	async function startBoardRename(): Promise<void> {
 		boardNameDraft = store.board?.name ?? '';
@@ -218,6 +220,9 @@
 
 <div class="board-view" class:private-mode={store.facilitation.private}>
 	<CursorLayer {store} />
+	{#if copyOpen && store.board}
+		<CopyBoardDialog board={store.board} onclose={() => (copyOpen = false)} />
+	{/if}
 	<header class="board-head">
 		<div class="title-block">
 			<p class="eyebrow">Board</p>
@@ -244,6 +249,14 @@
 				<div class="title-row">
 					<h1>{store.board?.name}</h1>
 					{#if store.board?.role === 'owner'}
+						<button
+							type="button"
+							class="copy-board-trigger"
+							title="Copy board"
+							onclick={() => (copyOpen = true)}
+						>
+							<Icon name="copy" size={14} /> Copy board
+						</button>
 						<button
 							type="button"
 							class="rename-trigger"
@@ -557,6 +570,27 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	.copy-board-trigger {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		min-height: 28px;
+		padding: 4px 9px;
+		border: 1px solid var(--lacard-border);
+		border-radius: 7px;
+		background: transparent;
+		color: inherit;
+		font-size: 0.74rem;
+		opacity: 0.8;
+		flex: none;
+	}
+
+	.copy-board-trigger:hover,
+	.copy-board-trigger:focus-visible {
+		background: var(--lacard-hover);
+		opacity: 1;
 	}
 
 	.rename-trigger {

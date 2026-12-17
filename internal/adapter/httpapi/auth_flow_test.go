@@ -165,6 +165,7 @@ func newTestStack(t *testing.T, publisher app.Publisher) *testStack {
 		Clock:      clock.System{},
 		Publisher:  publisher,
 		Templates:  store,
+		Spaces:     store,
 	})
 	if err != nil {
 		t.Fatalf("create content service: %v", err)

@@ -3,6 +3,7 @@
 	import { dndzone, SOURCES, TRIGGERS, type DndEvent } from 'svelte-dnd-action';
 
 	import type { Card, ColumnView } from '$lib/api/types';
+	import { clickOutside } from '$lib/actions/clickOutside';
 	import type { BoardStore } from '$lib/stores/board.svelte';
 	import { moveTargetFor, sameCardOrder } from '$lib/utils/dnd';
 
@@ -32,6 +33,7 @@
 	let editing = $state(false);
 	let draftTitle = $state('');
 	let menuOpen = $state(false);
+	let menuElement: HTMLDetailsElement | undefined = $state();
 
 	$effect.pre(() => {
 		// Filters disable drag-and-drop; do not leave the shared flag stuck if
@@ -148,6 +150,15 @@
 		void persist(id);
 	}
 
+	function closeMenu(): void {
+		if (menuElement) menuElement.open = false;
+		menuOpen = false;
+	}
+
+	function handleWindowKeydown(event: KeyboardEvent): void {
+		if (event.key === 'Escape' && menuOpen) closeMenu();
+	}
+
 	async function persist(movedId: string): Promise<void> {
 		const target = moveTargetFor(items, movedId);
 		if (!target || sameCardOrder(items, column.cards)) {
@@ -168,6 +179,8 @@
 		<CardTile {card} />
 	{/each}
 {/snippet}
+
+<svelte:window onkeydown={handleWindowKeydown} />
 
 <section
 	class="column"
@@ -205,7 +218,7 @@
 
 		<span class="count">{column.cards?.length ?? 0}</span>
 
-		<details class="menu" bind:open={menuOpen}>
+		<details class="menu" bind:open={menuOpen} use:clickOutside={() => (menuOpen = false)}>
 			<summary aria-label="Column actions"><Icon name="more" size={16} /></summary>
 			<div class="menu-panel">
 				<button type="button" onclick={startEdit}>Rename</button>
