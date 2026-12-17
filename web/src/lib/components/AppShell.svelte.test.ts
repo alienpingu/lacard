@@ -92,17 +92,27 @@ describe('AppShell', () => {
 
 		const trigger = roadmapRow.querySelector<HTMLButtonElement>('button.menu-trigger')!;
 		trigger.click();
-		const menu = roadmapRow.querySelector('obc-context-menu-input') as HTMLElement & {
-			open: boolean;
-			options: { label: string }[];
-		};
 		await expect.poll(() => trigger.getAttribute('aria-expanded')).toBe('true');
-		await expect.poll(() => menu.open).toBe(true);
-		await expect.poll(() => menu.matches(':popover-open')).toBe(true);
-		expect(getComputedStyle(menu).position).toBe('fixed');
-		expect(menu.options.map((option) => option.label)).toEqual(['Copy board', 'Rename', 'Delete']);
+		const menu = Array.from(document.querySelectorAll('obc-context-menu-input')).find(
+			(node) => (node as HTMLElement).style.display === 'block'
+		) as
+			| (HTMLElement & {
+					open: boolean;
+					options: { label: string }[];
+			  })
+			| undefined;
+		expect(menu).toBeDefined();
+		await expect.poll(() => menu!.open).toBe(true);
+		expect(getComputedStyle(menu!).position).toBe('fixed');
+		expect(getComputedStyle(menu!).zIndex).toBe('1000');
+		expect(menu!.options.map((option) => option.label)).toEqual(['Copy board', 'Rename', 'Delete']);
+		const menuBox = menu!.getBoundingClientRect();
+		const triggerBox = trigger.getBoundingClientRect();
+		expect(menuBox.top).toBeGreaterThanOrEqual(triggerBox.bottom);
+		const topmost = document.elementFromPoint(menuBox.left + menuBox.width / 2, menuBox.top + 8);
+		expect(topmost === menu || Boolean(topmost && menu!.contains(topmost))).toBe(true);
 
-		menu.dispatchEvent(
+		menu!.dispatchEvent(
 			new CustomEvent('item-click', {
 				detail: { value: 'copy', option: { value: 'copy', label: 'Copy board' } }
 			})

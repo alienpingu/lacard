@@ -5,8 +5,6 @@
 		ObcContextMenuInputItemClickEvent
 	} from '@oicl/openbridge-webcomponents/dist/components/context-menu-input/context-menu-input.js';
 
-	import { clickOutside } from '$lib/actions/clickOutside';
-
 	import Icon from '../Icon.svelte';
 
 	type MenuElement = HTMLElement & {
@@ -17,6 +15,15 @@
 		selectedValues: string[];
 		focusFirstItem?: () => void;
 	};
+
+	function portal(node: HTMLElement) {
+		document.body.appendChild(node);
+		return {
+			destroy() {
+				node.remove();
+			}
+		};
+	}
 
 	let {
 		boardName,
@@ -34,15 +41,72 @@
 
 	$effect(() => {
 		if (!element) return;
-		element.softDismiss = true;
+		element.softDismiss = false;
 		element.type = 'regular';
 		element.options = options;
 		element.selectedValues = [];
 	});
 
+	function positionMenu(): void {
+		if (!trigger || !element) return;
+		const triggerBox = trigger.getBoundingClientRect();
+		const menuBox = element.getBoundingClientRect();
+		const width = menuBox.width || 180;
+		const height = menuBox.height || options.length * 40 + 16;
+		const gap = 4;
+		const margin = 8;
+
+		let left = triggerBox.right - width;
+		left = Math.max(margin, Math.min(left, window.innerWidth - width - margin));
+		let top = triggerBox.bottom + gap;
+		if (top + height > window.innerHeight - margin) {
+			top = Math.max(margin, triggerBox.top - height - gap);
+		}
+
+		element.style.left = `${Math.round(left)}px`;
+		element.style.top = `${Math.round(top)}px`;
+	}
+
 	$effect(() => {
 		if (!element) return;
 		element.open = menuOpen;
+		element.style.display = menuOpen ? 'block' : 'none';
+		if (!menuOpen) return;
+
+		positionMenu();
+		let active = true;
+		const frame = requestAnimationFrame(() => {
+			if (!active) return;
+			positionMenu();
+			element?.focusFirstItem?.();
+		});
+		const reposition = () => positionMenu();
+		window.addEventListener('resize', reposition);
+		window.addEventListener('scroll', reposition, true);
+
+		const handleOutsideClick = (event: MouseEvent) => {
+			const target = event.target;
+			if (!(target instanceof Node)) return;
+			const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
+			if (
+				trigger?.contains(target) ||
+				element?.contains(target) ||
+				path.includes(trigger as EventTarget) ||
+				path.includes(element as EventTarget)
+			) {
+				return;
+			}
+			menuOpen = false;
+		};
+		document.addEventListener('click', handleOutsideClick, true);
+
+		return () => {
+			active = false;
+			cancelAnimationFrame(frame);
+			window.removeEventListener('resize', reposition);
+			window.removeEventListener('scroll', reposition, true);
+			document.removeEventListener('click', handleOutsideClick, true);
+		};
 	});
 
 	$effect(() => {
@@ -82,14 +146,7 @@
 
 <svelte:window onkeydown={handleWindowKeydown} />
 
-<div
-	class="board-menu"
-	role="group"
-	aria-label={`Board actions for ${boardName}`}
-	use:clickOutside={() => {
-		menuOpen = false;
-	}}
->
+<div class="board-menu" role="group" aria-label={`Board actions for ${boardName}`}>
 	<button
 		bind:this={trigger}
 		type="button"
@@ -108,7 +165,8 @@
 		<Icon name="more" size={16} />
 	</button>
 
-	<obc-context-menu-input bind:this={element} class="board-menu-panel"></obc-context-menu-input>
+	<obc-context-menu-input bind:this={element} class="board-menu-panel" use:portal
+	></obc-context-menu-input>
 </div>
 
 <style>
@@ -120,7 +178,6 @@
 	}
 
 	.menu-trigger {
-		anchor-name: --lacard-board-menu;
 		display: inline-grid;
 		place-items: center;
 		width: 28px;
@@ -142,12 +199,8 @@
 
 	.board-menu-panel {
 		position: fixed;
-		position-anchor: --lacard-board-menu;
-		top: calc(anchor(bottom) + 4px);
-		left: anchor(right);
-		right: auto;
-		transform: translateX(-100%);
-		position-try-fallbacks: flip-block;
+		z-index: 1000;
+		display: none;
 		margin: 0;
 		padding: 0;
 		border: none;
