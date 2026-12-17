@@ -98,6 +98,8 @@ describe('AppShell', () => {
 		};
 		await expect.poll(() => trigger.getAttribute('aria-expanded')).toBe('true');
 		await expect.poll(() => menu.open).toBe(true);
+		await expect.poll(() => menu.matches(':popover-open')).toBe(true);
+		expect(getComputedStyle(menu).position).toBe('fixed');
 		expect(menu.options.map((option) => option.label)).toEqual(['Copy board', 'Rename', 'Delete']);
 
 		menu.dispatchEvent(

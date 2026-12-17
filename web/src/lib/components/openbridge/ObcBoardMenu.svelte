@@ -34,7 +34,7 @@
 
 	$effect(() => {
 		if (!element) return;
-		element.softDismiss = false;
+		element.softDismiss = true;
 		element.type = 'regular';
 		element.options = options;
 		element.selectedValues = [];
@@ -43,9 +43,6 @@
 	$effect(() => {
 		if (!element) return;
 		element.open = menuOpen;
-		if (menuOpen) {
-			queueMicrotask(() => element?.focusFirstItem?.());
-		}
 	});
 
 	$effect(() => {
@@ -58,11 +55,17 @@
 		const handleClose = () => {
 			menuOpen = false;
 		};
+		const handleToggle = (event: Event) => {
+			const newState = (event as Event & { newState?: string }).newState;
+			if (newState === 'open') element?.focusFirstItem?.();
+		};
 		element.addEventListener('item-click', handleItemClick);
 		element.addEventListener('close', handleClose);
+		element.addEventListener('toggle', handleToggle);
 		return () => {
 			element?.removeEventListener('item-click', handleItemClick);
 			element?.removeEventListener('close', handleClose);
+			element?.removeEventListener('toggle', handleToggle);
 		};
 	});
 
@@ -105,8 +108,7 @@
 		<Icon name="more" size={16} />
 	</button>
 
-	<obc-context-menu-input bind:this={element} class="board-menu-panel" class:open={menuOpen}
-	></obc-context-menu-input>
+	<obc-context-menu-input bind:this={element} class="board-menu-panel"></obc-context-menu-input>
 </div>
 
 <style>
@@ -118,6 +120,7 @@
 	}
 
 	.menu-trigger {
+		anchor-name: --lacard-board-menu;
 		display: inline-grid;
 		place-items: center;
 		width: 28px;
@@ -138,14 +141,17 @@
 	}
 
 	.board-menu-panel {
-		position: absolute;
-		top: calc(100% + 4px);
-		right: 0;
-		z-index: 60;
-		display: none;
-	}
-
-	.board-menu-panel.open {
-		display: block;
+		position: fixed;
+		position-anchor: --lacard-board-menu;
+		top: calc(anchor(bottom) + 4px);
+		left: anchor(right);
+		right: auto;
+		transform: translateX(-100%);
+		position-try-fallbacks: flip-block;
+		margin: 0;
+		padding: 0;
+		border: none;
+		background: none;
+		overflow: visible;
 	}
 </style>
