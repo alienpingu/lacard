@@ -315,6 +315,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/boards/{boardID}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy a board
+         * @description Copies columns, cards, sub-cards, checklists, tags, and templates into a destination space or outside any space. Comments, chat, invites, members, and the call link are not copied.
+         */
+        post: operations["boards-copy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/boards/{boardID}/cursor": {
         parameters: {
             query?: never;
@@ -1107,7 +1127,7 @@ export interface paths {
         put?: never;
         /**
          * Add a board to a space
-         * @description Space owner and board owner only.
+         * @description Space owner/admin and board owner only.
          */
         post: operations["spaces-add-board"];
         delete?: never;
@@ -1126,7 +1146,7 @@ export interface paths {
         get?: never;
         /**
          * Reorder boards in a space
-         * @description Owner only.
+         * @description Space owner or admin only.
          */
         put: operations["spaces-reorder-boards"];
         post?: never;
@@ -1190,7 +1210,11 @@ export interface paths {
         delete: operations["spaces-remove-member"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change a space member role
+         * @description Owner only. Promotes or demotes a non-owner member between admin and member.
+         */
+        patch: operations["spaces-update-member-role"];
         trace?: never;
     };
     "/v1/tags/{tagID}": {
@@ -1450,12 +1474,21 @@ export interface components {
         CommentListOutputBody: {
             items: components["schemas"]["CommentDTO"][] | null;
         };
+        CopyBoardInputBody: {
+            /** @description Optional name; defaults to the source name plus copy */
+            name?: string;
+            /**
+             * Format: uuid
+             * @description Destination space (owner or admin); omitted copies outside any space
+             */
+            target_space_id?: string;
+        };
         CreateBoardInputBody: {
             /** @description Board name */
             name: string;
             /**
              * Format: uuid
-             * @description Optional destination space (owner only)
+             * @description Optional destination space (space owner or admin)
              */
             space_id?: string;
         };
@@ -1830,6 +1863,10 @@ export interface components {
         SpaceMemberInputBody: {
             /** Format: email */
             email: string;
+        };
+        SpaceMemberRoleInputBody: {
+            /** @enum {string} */
+            role: "admin" | "member";
         };
         SpaceReorderInputBody: {
             board_ids: string[] | null;
@@ -3282,6 +3319,77 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "boards-copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                boardID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopyBoardInputBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardDTO"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7337,6 +7445,78 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "spaces-update-member-role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceID: string;
+                userID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpaceMemberRoleInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceMemberDTO"];
+                };
             };
             /** @description Unauthorized */
             401: {

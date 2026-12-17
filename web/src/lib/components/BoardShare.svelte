@@ -2,6 +2,7 @@
 	import { getContext, tick } from 'svelte';
 
 	import type { BoardInvite, InviteCreated, UserSuggestion } from '$lib/api/types';
+	import { clickOutside } from '$lib/actions/clickOutside';
 	import type { BoardStore } from '$lib/stores/board.svelte';
 	import { toasts } from '$lib/stores/toast.svelte';
 
@@ -37,7 +38,7 @@
 	}
 
 	async function closeShare(): Promise<void> {
-		if (submitting || inviteBusy) return;
+		if (!sharing || submitting || inviteBusy) return;
 		sharing = false;
 		email = '';
 		suggestions = [];
@@ -176,14 +177,26 @@
 	}
 
 	function handleKeydown(event: KeyboardEvent): void {
-		if (event.key !== 'Escape') return;
+		if (event.key !== 'Escape' || !sharing) return;
 		event.preventDefault();
 		void closeShare();
 	}
+
+	function dismiss(): void {
+		if (!sharing || submitting || inviteBusy) return;
+		sharing = false;
+		email = '';
+		suggestions = [];
+		activeIndex = -1;
+		created = null;
+		copied = false;
+	}
 </script>
 
+<svelte:window onkeydown={handleKeydown} />
+
 {#if store.board?.role === 'owner'}
-	<div class="share">
+	<div class="share" use:clickOutside={dismiss}>
 		<button
 			bind:this={trigger}
 			type="button"

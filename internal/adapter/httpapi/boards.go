@@ -6,18 +6,27 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/alienpingu/lacard/internal/app"
 	"github.com/alienpingu/lacard/internal/domain"
 )
 
 type createBoardInput struct {
 	Body struct {
 		Name    string `json:"name" minLength:"1" maxLength:"100" doc:"Board name"`
-		SpaceID string `json:"space_id,omitempty" format:"uuid" doc:"Optional destination space (owner only)"`
+		SpaceID string `json:"space_id,omitempty" format:"uuid" doc:"Optional destination space (space owner or admin)"`
 	}
 }
 
 type boardPathInput struct {
 	BoardID string `path:"boardID" format:"uuid"`
+}
+
+type copyBoardInput struct {
+	BoardID string `path:"boardID" format:"uuid"`
+	Body    struct {
+		Name          *string `json:"name,omitempty" minLength:"1" maxLength:"100" doc:"Optional name; defaults to the source name plus copy"`
+		TargetSpaceID *string `json:"target_space_id,omitempty" format:"uuid" doc:"Destination space (owner or admin); omitted copies outside any space"`
+	}
 }
 
 type boardOutput struct {
@@ -87,6 +96,40 @@ func registerBoardRoutes(api huma.API, deps Deps) {
 		}
 		return &boardOutput{Body: newBoardDTO(board, domain.RoleOwner)}, nil
 	})
+
+	if deps.Content != nil {
+		huma.Register(api, huma.Operation{
+			OperationID:   "boards-copy",
+			Method:        http.MethodPost,
+			Path:          "/v1/boards/{boardID}/copy",
+			Summary:       "Copy a board",
+			Description:   "Copies columns, cards, sub-cards, checklists, tags, and templates into a destination space or outside any space. Comments, chat, invites, members, and the call link are not copied.",
+			Tags:          []string{"Boards"},
+			DefaultStatus: http.StatusCreated,
+			Errors:        []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity},
+		}, func(ctx context.Context, in *copyBoardInput) (*boardOutput, error) {
+			identity, err := requireIdentity(ctx)
+			if err != nil {
+				return nil, apiError(ctx, deps.Logger, err)
+			}
+			boardID, err := parseUUID(in.BoardID)
+			if err != nil {
+				return nil, err
+			}
+			targetSpaceID, err := parseOptionalUUID(in.Body.TargetSpaceID)
+			if err != nil {
+				return nil, err
+			}
+			board, err := deps.Content.CopyBoard(ctx, identity, boardID, app.CopyBoardCommand{
+				Name:          in.Body.Name,
+				TargetSpaceID: targetSpaceID,
+			})
+			if err != nil {
+				return nil, apiError(ctx, deps.Logger, err)
+			}
+			return &boardOutput{Body: newBoardDTO(board, domain.RoleOwner)}, nil
+		})
+	}
 
 	huma.Register(api, huma.Operation{
 		OperationID: "boards-list",

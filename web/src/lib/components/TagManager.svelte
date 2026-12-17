@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { BoardStore } from '$lib/stores/board.svelte';
+	import { clickOutside } from '$lib/actions/clickOutside';
 	import { flattenCards } from '$lib/utils/tree';
 
 	import Icon from './Icon.svelte';
@@ -22,6 +23,10 @@
 		}
 		return result;
 	});
+
+	function handleWindowKeydown(event: KeyboardEvent): void {
+		if (event.key === 'Escape' && open) open = false;
+	}
 
 	async function run(action: () => Promise<unknown>): Promise<void> {
 		busy = true;
@@ -80,7 +85,9 @@
 	}
 </script>
 
-<div class="tag-manager">
+<svelte:window onkeydown={handleWindowKeydown} />
+
+<div class="tag-manager" use:clickOutside={() => (open = false)}>
 	<button type="button" class="trigger" aria-expanded={open} onclick={() => (open = !open)}>
 		<Icon name="tag" size={15} /> Tags
 	</button>

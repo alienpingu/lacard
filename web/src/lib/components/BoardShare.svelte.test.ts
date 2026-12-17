@@ -45,6 +45,33 @@ describe('BoardShare', () => {
 		await expect.poll(() => screen.container.querySelector('#board-share-form')).toBeNull();
 	});
 
+	it('closes on outside click and Escape, but not on inside clicks', async () => {
+		const screen = await render(BoardShare, {
+			context: new Map([['board', boardStore('owner')]])
+		});
+
+		await screen.getByRole('button', { name: 'Share board' }).click();
+		const panel = screen.container.querySelector<HTMLElement>('#board-share-form')!;
+		const input = screen.getByRole('textbox', { name: 'Email address' });
+		panel.click();
+		await input.click();
+		expect(screen.container.querySelector('#board-share-form')).not.toBeNull();
+
+		const outside = document.createElement('button');
+		document.body.append(outside);
+		try {
+			outside.click();
+			await expect.poll(() => screen.container.querySelector('#board-share-form')).toBeNull();
+		} finally {
+			outside.remove();
+		}
+
+		await screen.getByRole('button', { name: 'Share board' }).click();
+		expect(screen.container.querySelector('#board-share-form')).not.toBeNull();
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+		await expect.poll(() => screen.container.querySelector('#board-share-form')).toBeNull();
+	});
+
 	it('keeps the email and form open when adding fails', async () => {
 		const addMember = vi.fn(() => Promise.reject(new Error('user not found')));
 		const screen = await render(BoardShare, {

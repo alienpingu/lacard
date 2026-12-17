@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { BoardStore } from '$lib/stores/board.svelte';
+	import { clickOutside } from '$lib/actions/clickOutside';
 
 	import Icon from './Icon.svelte';
 
@@ -33,6 +34,10 @@
 		});
 	}
 
+	function handleWindowKeydown(event: KeyboardEvent): void {
+		if (event.key === 'Escape' && open) open = false;
+	}
+
 	function assigned(memberId: string): string[] {
 		return store.memberTagAssignments
 			.filter((assignment) => assignment.user_id === memberId)
@@ -64,8 +69,10 @@
 	}
 </script>
 
+<svelte:window onkeydown={handleWindowKeydown} />
+
 {#if store.board?.role === 'owner'}
-	<div class="member-labels">
+	<div class="member-labels" use:clickOutside={() => (open = false)}>
 		<button type="button" class="trigger" aria-expanded={open} onclick={() => (open = !open)}>
 			<Icon name="tag" size={15} /> Member tags
 		</button>

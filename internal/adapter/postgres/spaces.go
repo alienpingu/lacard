@@ -121,13 +121,27 @@ func (s *Store) spaceMember(ctx context.Context, spaceID, userID uuid.UUID) (dom
 	return member, nil
 }
 
-// SpaceMembers lists a space's members, owner first.
+// UpdateSpaceMemberRole changes a space member's role.
+func (s *Store) UpdateSpaceMemberRole(ctx context.Context, spaceID, userID uuid.UUID, role domain.Role) (domain.SpaceMember, error) {
+	tag, err := s.q(ctx).Exec(ctx, `
+		UPDATE space_members SET role = $3 WHERE space_id = $1 AND user_id = $2
+	`, spaceID, userID, role)
+	if err != nil {
+		return domain.SpaceMember{}, writeError(err)
+	}
+	if err := requireAffected(tag); err != nil {
+		return domain.SpaceMember{}, err
+	}
+	return s.spaceMember(ctx, spaceID, userID)
+}
+
+// SpaceMembers lists a space's members, owner first, then admins.
 func (s *Store) SpaceMembers(ctx context.Context, spaceID uuid.UUID) ([]domain.SpaceMember, error) {
 	rows, err := s.q(ctx).Query(ctx, `
 		SELECT u.id, u.email, u.display_name, sm.role, sm.created_at
 		FROM space_members sm JOIN users u ON u.id = sm.user_id
 		WHERE sm.space_id = $1
-		ORDER BY CASE sm.role WHEN 'owner' THEN 0 ELSE 1 END, u.display_name, u.id
+		ORDER BY CASE sm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, u.display_name, u.id
 	`, spaceID)
 	if err != nil {
 		return nil, err

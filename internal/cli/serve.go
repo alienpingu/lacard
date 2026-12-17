@@ -234,6 +234,7 @@ func newServeCmd() *cobra.Command {
 				Mentions:      notificationService,
 				Notifications: notificationService,
 				Templates:     store,
+				Spaces:        store,
 			})
 			if err != nil {
 				return err

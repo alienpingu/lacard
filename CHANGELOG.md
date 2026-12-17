@@ -4,6 +4,40 @@ All notable changes to LaCard are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions use
 semantic versioning.
 
+## v0.1.6 — 2026-12-17
+
+### Added
+
+- **Space admin role** — space owners can promote and demote non-owner members
+  to `admin`. Admins manage and create boards inside the space (including
+  standalone boards outside any space), but cannot delete the space, change
+  ownership, or manage space membership. Adds
+  `PATCH /v1/spaces/{spaceID}/members/{userID}`, role selector, admin badge,
+  and admin-visible new-board action. Refs #39.
+- **Board copy** — `POST /v1/boards/{boardID}/copy` copies columns, cards,
+  sub-cards, checklists, tags, card-tag links, and templates into another
+  space or outside any space (`target_space_id` omitted), remapping internal
+  blockers and keeping assignees only when they belong to the destination.
+  Comments, chat, notifications, invites, members, and the Meet link are
+  excluded. Adds the **Copy board** action with a destination picker
+  (`No space`) in the board header and sidebar menu. Refs #41.
+
+### Changed
+
+- **Sidebar refactor** — spaces use OpenBridge accordions, board actions move
+  into a `⋮` overlay menu, reorder arrows point in the correct direction, board
+  titles have stronger contrast and larger type, and the mobile sidebar uses
+  an opaque readable background at ≤820px. Refs #40.
+
+### Fixed
+
+- **Outside-click dismissal** — every overlay, popover, and menu (card modal,
+  board chat, mobile sidebar, notifications, templates, board share, tags,
+  member tags, facilitation, user menu, column menu, and the new sidebar board
+  menu) closes on outside click while keeping inside clicks, Escape, and focus
+  behavior intact. Refs #42.
+- Bumped the web package version to 0.1.6.
+
 ## v0.1.5 — 2026-12-16
 
 ### Added

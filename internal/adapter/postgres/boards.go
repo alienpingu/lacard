@@ -54,7 +54,7 @@ func (s *Store) ListBoards(ctx context.Context, userID uuid.UUID) ([]domain.Boar
 	rows, err := s.q(ctx).Query(ctx, `
 		SELECT b.id, b.name, b.version, b.space_id, b.space_position, COALESCE(b.meet_url, ''),
 		       b.created_at, b.updated_at,
-		       CASE WHEN bm.role = 'owner' OR sm.role = 'owner' THEN 'owner' ELSE 'member' END AS role
+		       CASE WHEN bm.role = 'owner' OR sm.role IN ('owner', 'admin') THEN 'owner' ELSE 'member' END AS role
 		FROM boards b
 		LEFT JOIN board_members bm ON bm.board_id = b.id AND bm.user_id = $1
 		LEFT JOIN space_members sm ON sm.space_id = b.space_id AND sm.user_id = $1
@@ -113,7 +113,7 @@ func (s *Store) BoardByID(ctx context.Context, boardID uuid.UUID) (domain.Board,
 func (s *Store) Role(ctx context.Context, boardID, userID uuid.UUID) (domain.Role, error) {
 	var role string
 	err := s.q(ctx).QueryRow(ctx, `
-		SELECT CASE WHEN bm.role = 'owner' OR sm.role = 'owner' THEN 'owner' ELSE 'member' END
+		SELECT CASE WHEN bm.role = 'owner' OR sm.role IN ('owner', 'admin') THEN 'owner' ELSE 'member' END
 		FROM boards b
 		LEFT JOIN board_members bm ON bm.board_id = b.id AND bm.user_id = $2
 		LEFT JOIN space_members sm ON sm.space_id = b.space_id AND sm.user_id = $2
@@ -235,7 +235,7 @@ func (s *Store) Members(ctx context.Context, boardID uuid.UUID) ([]domain.Member
 				SELECT m.user_id, m.role, m.created_at
 				FROM board_members m WHERE m.board_id = $1
 				UNION ALL
-				SELECT sm.user_id, sm.role, sm.created_at
+				SELECT sm.user_id, CASE sm.role WHEN 'admin' THEN 'owner' ELSE sm.role END, sm.created_at
 				FROM boards b JOIN space_members sm ON sm.space_id = b.space_id
 				WHERE b.id = $1
 			) x

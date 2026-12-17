@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { BoardStore } from '$lib/stores/board.svelte';
+	import { clickOutside } from '$lib/actions/clickOutside';
 
 	import Icon from './Icon.svelte';
 
@@ -14,6 +15,10 @@
 	function nodeCount(node: { children?: unknown[] | null }): number {
 		const children = (node.children ?? []) as { children?: unknown[] | null }[];
 		return children.reduce((total, child) => total + 1 + nodeCount(child), 0);
+	}
+
+	function handleWindowKeydown(event: KeyboardEvent): void {
+		if (event.key === 'Escape' && open) open = false;
 	}
 
 	async function toggle(): Promise<void> {
@@ -56,7 +61,9 @@
 	}
 </script>
 
-<div class="templates">
+<svelte:window onkeydown={handleWindowKeydown} />
+
+<div class="templates" use:clickOutside={() => (open = false)}>
 	<button type="button" class="trigger" aria-expanded={open} onclick={() => void toggle()}>
 		<Icon name="copy" size={15} /> Templates
 	</button>

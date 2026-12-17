@@ -4,6 +4,7 @@
 	import { errorMessage } from '$lib/api/client';
 	import { SOURCE_URL } from '$lib/app';
 	import type { Board } from '$lib/api/types';
+	import { clickOutside } from '$lib/actions/clickOutside';
 	import { boards } from '$lib/stores/boards.svelte';
 	import { session } from '$lib/stores/session.svelte';
 	import { theme, type Theme } from '$lib/stores/theme.svelte';
@@ -12,8 +13,11 @@
 	import type { Snippet } from 'svelte';
 
 	import Avatar from './Avatar.svelte';
+	import CopyBoardDialog from './CopyBoardDialog.svelte';
 	import Icon from './Icon.svelte';
 	import NotificationBell from './NotificationBell.svelte';
+	import ObcBoardMenu from './openbridge/ObcBoardMenu.svelte';
+	import ObcSpaceAccordion from './openbridge/ObcSpaceAccordion.svelte';
 
 	let { children }: { children: Snippet } = $props();
 
@@ -29,6 +33,9 @@
 	let editingId = $state<string | null>(null);
 	let editName = $state('');
 	let renameInput: HTMLInputElement | undefined = $state();
+	let copyBoard = $state<Board | null>(null);
+	let userMenuOpen = $state(false);
+	let userMenuElement: HTMLDetailsElement | undefined = $state();
 	const activeBoard = $derived(boards.items.find((board) => board.id === page.params.boardId));
 	const displayName = $derived(session.user?.display_name ?? 'Account');
 	const ungroupedBoards = $derived(boards.items.filter((board) => !board.space_id));
@@ -89,6 +96,50 @@
 		if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
 		event.preventDefault();
 		void moveBoard(board, event.key === 'ArrowUp' ? -1 : 1, group);
+	}
+
+	function boardMenuOptions(board: Board, index: number, group: Board[]) {
+		const options: { value: string; label: string }[] = [];
+		if (board.role === 'owner') options.push({ value: 'copy', label: 'Copy board' });
+		if (board.role === 'owner') options.push({ value: 'rename', label: 'Rename' });
+		if (index > 0) options.push({ value: 'move-up', label: '↑ Move up' });
+		if (index < group.length - 1) options.push({ value: 'move-down', label: '↓ Move down' });
+		if (board.role === 'owner') options.push({ value: 'delete', label: 'Delete' });
+		return options;
+	}
+
+	function handleBoardAction(board: Board, value: string, group: Board[]): void {
+		switch (value) {
+			case 'copy':
+				copyBoard = board;
+				break;
+			case 'rename':
+				void startRename(board);
+				break;
+			case 'move-up':
+				void moveBoard(board, -1, group);
+				break;
+			case 'move-down':
+				void moveBoard(board, 1, group);
+				break;
+			case 'delete':
+				void deleteBoard(board);
+				break;
+		}
+	}
+
+	function closeUserMenu(): void {
+		if (userMenuElement) userMenuElement.open = false;
+		userMenuOpen = false;
+	}
+
+	function handleShellKeydown(event: KeyboardEvent): void {
+		if (event.key !== 'Escape') return;
+		if (userMenuOpen || userMenuElement?.open) {
+			closeUserMenu();
+			return;
+		}
+		if (sidebarOpen) sidebarOpen = false;
 	}
 
 	async function deleteBoard(board: Board): Promise<void> {
@@ -225,51 +276,20 @@
 				<span class="board-name">{board.name}</span>
 				{#if board.role === 'owner'}<span class="owner" title="Owner">owner</span>{/if}
 			</a>
-			<div class="row-tools">
-				<button
-					type="button"
-					class="board-rename"
-					aria-label={`Move ${board.name} up`}
-					title="Move up"
-					disabled={index === 0}
-					onclick={() => void moveBoard(board, -1, group)}
-				>
-					<Icon name="chevron" size={12} />
-				</button>
-				<button
-					type="button"
-					class="board-rename arrow-down"
-					aria-label={`Move ${board.name} down`}
-					title="Move down"
-					disabled={index === group.length - 1}
-					onclick={() => void moveBoard(board, 1, group)}
-				>
-					<Icon name="chevron" size={12} />
-				</button>
-				{#if board.role === 'owner'}
-					<button
-						type="button"
-						class="board-rename"
-						aria-label={`Rename ${board.name}`}
-						title="Rename board"
-						onclick={() => void startRename(board)}
-					>
-						<Icon name="edit" size={12} />
-					</button>
-					<button
-						type="button"
-						class="board-rename danger"
-						aria-label={`Delete ${board.name}`}
-						title="Delete board"
-						onclick={() => void deleteBoard(board)}
-					>
-						<Icon name="trash" size={12} />
-					</button>
-				{/if}
-			</div>
+			<ObcBoardMenu
+				boardName={board.name}
+				options={boardMenuOptions(board, index, group)}
+				onselect={(value: string) => handleBoardAction(board, value, group)}
+			/>
 		</div>
 	{/if}
 {/snippet}
+
+<svelte:window onkeydown={handleShellKeydown} />
+
+{#if copyBoard}
+	<CopyBoardDialog board={copyBoard} onclose={() => (copyBoard = null)} />
+{/if}
 
 <div class="shell">
 	<header class="topbar">
@@ -315,7 +335,12 @@
 			<span>My cards</span>
 		</a>
 
-		<details class="user-menu">
+		<details
+			class="user-menu"
+			bind:this={userMenuElement}
+			bind:open={userMenuOpen}
+			use:clickOutside={closeUserMenu}
+		>
 			<summary>
 				<Avatar name={displayName} size={30} title={session.user?.email ?? ''} />
 				<span class="user-name">{displayName}</span>
@@ -427,15 +452,15 @@
 				{#each boards.spaces as space (space.id)}
 					{@const group = boardsInSpace(space.id)}
 					<div class="space-group">
-						<div class="space-head">
+						<ObcSpaceAccordion title={`${space.name} · ${group.length}`}>
 							<a class="space-link" href={`/s/${space.id}`} onclick={() => (sidebarOpen = false)}>
-								<span class="space-name">{space.name}</span>
-								<span class="space-count">{group.length}</span>
+								<span class="space-name">Open space</span>
+								<span class="space-count" aria-hidden="true">↗</span>
 							</a>
-						</div>
-						{#each group as board, index (board.id)}
-							{@render boardRow(board, index, group)}
-						{/each}
+							{#each group as board, index (board.id)}
+								{@render boardRow(board, index, group)}
+							{/each}
+						</ObcSpaceAccordion>
 					</div>
 				{/each}
 
@@ -744,7 +769,7 @@
 		min-height: 0;
 		padding: 16px 12px;
 		border-right: 1px solid var(--lacard-border);
-		background: color-mix(in srgb, var(--container-section-color) 45%, transparent);
+		background: color-mix(in srgb, var(--container-section-color) 82%, transparent);
 	}
 
 	.sidebar-top {
@@ -836,12 +861,6 @@
 		margin-bottom: 6px;
 	}
 
-	.space-head {
-		display: flex;
-		align-items: center;
-		padding: 2px 0;
-	}
-
 	.space-link {
 		display: flex;
 		align-items: center;
@@ -875,25 +894,6 @@
 		opacity: 0.6;
 	}
 
-	.row-tools {
-		display: flex;
-		align-items: center;
-		gap: 0;
-		flex: none;
-	}
-
-	.board-rename:disabled {
-		opacity: 0.2;
-	}
-
-	.board-rename.danger:hover {
-		color: var(--alert-error-color, #ff5630);
-	}
-
-	.arrow-down {
-		transform: rotate(180deg);
-	}
-
 	.board-row {
 		display: flex;
 		align-items: center;
@@ -911,32 +911,6 @@
 		min-width: 0;
 	}
 
-	.board-rename {
-		opacity: 0;
-		display: inline-grid;
-		place-items: center;
-		width: 26px;
-		height: 26px;
-		padding: 0;
-		border: 0;
-		border-radius: 6px;
-		background: transparent;
-		color: inherit;
-		flex: none;
-		transition: opacity 120ms ease;
-	}
-
-	.board-row:hover .board-rename,
-	.board-row:focus-within .board-rename {
-		opacity: 0.6;
-	}
-
-	.board-rename:hover,
-	.board-rename:focus-visible {
-		opacity: 1;
-		background: var(--lacard-hover);
-	}
-
 	.board-row.editing {
 		padding: 2px 4px;
 		border: 1px solid var(--lacard-border-strong);
@@ -952,7 +926,7 @@
 		font: inherit;
 	}
 
-	.body.collapsed .board-rename {
+	:global(.body.collapsed .board-menu) {
 		display: none;
 	}
 
@@ -964,7 +938,8 @@
 		padding: 8px 9px;
 		border-radius: 8px;
 		color: inherit;
-		font-size: 0.84rem;
+		font-size: 0.9rem;
+		font-weight: 500;
 		text-decoration: none;
 	}
 
@@ -1007,13 +982,19 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+		color: currentColor;
+		opacity: 1;
+	}
+
+	.board-link.active .board-name {
+		font-weight: 650;
 	}
 
 	.owner {
 		font-size: 0.62rem;
 		text-transform: uppercase;
 		letter-spacing: 0.08em;
-		opacity: 0.45;
+		opacity: 0.65;
 	}
 
 	.muted {
@@ -1074,6 +1055,7 @@
 			bottom: 0;
 			left: 0;
 			width: min(300px, 84vw);
+			background: var(--container-section-color);
 			transform: translateX(-104%);
 			transition: transform 180ms ease;
 			box-shadow: 18px 0 48px rgb(0 0 0 / 30%);

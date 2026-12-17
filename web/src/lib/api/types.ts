@@ -12,7 +12,7 @@ export type Board = Schemas['BoardDTO'] & {
 export type Space = {
 	id: string;
 	name: string;
-	role: 'owner' | 'member';
+	role: 'owner' | 'admin' | 'member';
 	created_by?: string;
 	created_at?: string;
 	updated_at?: string;

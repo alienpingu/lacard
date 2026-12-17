@@ -67,6 +67,7 @@ type SpaceRepository interface {
 	UpdateSpace(ctx context.Context, id uuid.UUID, name string, updatedAt time.Time) (domain.Space, error)
 	DeleteSpace(ctx context.Context, id uuid.UUID) error
 	AddSpaceMember(ctx context.Context, spaceID, userID uuid.UUID, role domain.Role, at time.Time) (domain.SpaceMember, error)
+	UpdateSpaceMemberRole(ctx context.Context, spaceID, userID uuid.UUID, role domain.Role) (domain.SpaceMember, error)
 	SpaceMembers(ctx context.Context, spaceID uuid.UUID) ([]domain.SpaceMember, error)
 	RemoveSpaceMember(ctx context.Context, spaceID, userID uuid.UUID) error
 	CountSpaceBoards(ctx context.Context, spaceID uuid.UUID) (int, error)
