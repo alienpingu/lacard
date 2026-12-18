@@ -15,7 +15,7 @@
 	const colors = ['#ff8b00', '#36b37e', '#6554c0', '#ff5630', '#00a3bf', '#c14fa1'];
 
 	const visible = $derived(
-		cursorSettings.receive && !store.facilitation.private
+		cursorSettings.receive
 			? Object.values(store.cursors).filter(
 					(cursor) =>
 						cursor.user_id !== session.user?.id &&

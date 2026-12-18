@@ -36,10 +36,9 @@ const (
 	EventTagUpdated = "tag.updated"
 	EventTagDeleted = "tag.deleted"
 
-	// Live-session events are ephemeral or board-session scoped. They never
-	// bump boards.version, so clients handle them before version gating.
-	EventFacilitationUpdated = "facilitation.updated"
-	EventCursorMoved         = "cursor.moved"
+	// Live-session events are ephemeral. They never bump boards.version, so
+	// clients handle them before version gating.
+	EventCursorMoved = "cursor.moved"
 
 	EventChatMessage         = "chat.message"
 	EventDMMessage           = "dm.message"

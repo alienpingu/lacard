@@ -346,33 +346,9 @@ export interface paths {
         put?: never;
         /**
          * Broadcast a live cursor position
-         * @description Validates board membership and publishes an ephemeral cursor event. Nothing is stored, and private mode suppresses delivery.
+         * @description Validates board membership and publishes an ephemeral cursor event. Nothing is stored.
          */
         post: operations["cursor-publish"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/boards/{boardID}/facilitation": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get the live facilitation state
-         * @description Any board member may read the timer, lock, private mode, and spotlight state.
-         */
-        get: operations["facilitation-get"];
-        put?: never;
-        /**
-         * Control a facilitation tool
-         * @description Owner only. Tools broadcast their new state over the board channel.
-         */
-        post: operations["facilitation-control"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1613,38 +1589,6 @@ export interface components {
              * @example https://example.com/errors/example
              */
             type: string;
-        };
-        FacilitationDTO: {
-            board_id: string;
-            locked: boolean;
-            private: boolean;
-            spotlight?: components["schemas"]["FacilitationSpotlightDTO"];
-            timer: components["schemas"]["FacilitationTimerDTO"];
-            /** Format: date-time */
-            updated_at: string;
-        };
-        FacilitationInputBody: {
-            /** @enum {string} */
-            action: "timer.start" | "timer.pause" | "timer.reset" | "lock" | "unlock" | "private.on" | "private.off" | "spotlight.set" | "spotlight.clear" | "session.end";
-            /** Format: uuid */
-            card_id?: string;
-            /** Format: uuid */
-            column_id?: string;
-            /** Format: int64 */
-            duration_seconds?: number;
-        };
-        FacilitationSpotlightDTO: {
-            card_id?: string;
-            column_id?: string;
-        };
-        FacilitationTimerDTO: {
-            /** Format: int64 */
-            duration_seconds: number;
-            /** Format: date-time */
-            ends_at?: string;
-            /** Format: int64 */
-            remaining_seconds: number;
-            running: boolean;
         };
         InstantiateTemplateInputBody: {
             /**
@@ -3450,135 +3394,6 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    "facilitation-get": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                boardID: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FacilitationDTO"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    "facilitation-control": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                boardID: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FacilitationInputBody"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FacilitationDTO"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Conflict */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };

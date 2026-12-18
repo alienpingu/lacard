@@ -109,28 +109,6 @@ export type OnlineUser = {
 	name: string;
 };
 
-/** Live facilitation state broadcast on the board channel. */
-export type FacilitationTimer = {
-	running: boolean;
-	duration_seconds: number;
-	ends_at?: string;
-	remaining_seconds?: number;
-};
-
-export type FacilitationSpotlight = {
-	card_id?: string;
-	column_id?: string;
-};
-
-export type FacilitationState = {
-	board_id: string;
-	timer: FacilitationTimer;
-	locked: boolean;
-	private: boolean;
-	spotlight?: FacilitationSpotlight;
-	updated_at: string;
-};
-
 /** One ephemeral cursor from another board member. */
 export type LiveCursor = {
 	user_id: string;

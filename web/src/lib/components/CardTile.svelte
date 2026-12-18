@@ -27,7 +27,6 @@
 		card.blocked_by_card_id ? store.findCard(card.blocked_by_card_id) : null
 	);
 	const href = $derived(`/b/${store.boardId}/c/${card.id}`);
-	const spotlighted = $derived(store.facilitation?.spotlight?.card_id === card.id);
 	let childrenOpen = $state(true);
 
 	async function toggleDone(event: MouseEvent): Promise<void> {
@@ -41,7 +40,7 @@
 	}
 </script>
 
-<article class="card" class:done={card.done} class:spotlighted data-card-id={card.id}>
+<article class="card" class:done={card.done} data-card-id={card.id}>
 	<div class="card-top">
 		<button
 			type="button"
@@ -284,11 +283,5 @@
 	.children-toggle:hover {
 		background: var(--lacard-hover);
 		color: inherit;
-	}
-
-	.card.spotlighted {
-		outline: 2px solid var(--element-active-color);
-		outline-offset: 2px;
-		box-shadow: 0 0 0 6px color-mix(in srgb, var(--element-active-color) 18%, transparent);
 	}
 </style>

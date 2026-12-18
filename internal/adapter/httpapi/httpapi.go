@@ -32,7 +32,6 @@ type Deps struct {
 	Boards        *app.BoardService
 	Content       *app.ContentService
 	Realtime      *app.RealtimeService
-	Facilitation  *app.FacilitationService
 	Cursors       *app.CursorService
 	Chat          *app.ChatService
 	MemberTags    *app.MemberTagService
@@ -111,9 +110,6 @@ func NewRouter(deps Deps) http.Handler {
 	}
 	if deps.Realtime != nil {
 		registerRealtimeRoutes(api, deps)
-	}
-	if deps.Facilitation != nil {
-		registerFacilitationRoutes(api, deps)
 	}
 	if deps.Cursors != nil {
 		registerCursorRoutes(api, deps)

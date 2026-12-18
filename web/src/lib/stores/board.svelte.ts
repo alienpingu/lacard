@@ -21,7 +21,6 @@ import type {
 	InviteCreated,
 	UserSuggestion,
 	OnlineUser,
-	FacilitationState,
 	LiveCursor,
 	ChatMessage,
 	MemberTag
@@ -35,16 +34,6 @@ import { toasts } from './toast.svelte';
 import { nextSyncAction } from '$lib/realtime/version';
 
 export type BoardViewMode = 'board' | 'table' | 'calendar' | 'stats';
-
-export function emptyFacilitation(boardId = ''): FacilitationState {
-	return {
-		board_id: boardId,
-		timer: { running: false, duration_seconds: 0 },
-		locked: false,
-		private: false,
-		updated_at: '1970-01-01T00:00:00.000Z'
-	};
-}
 
 export class BoardStore {
 	boardId: string;
@@ -60,7 +49,6 @@ export class BoardStore {
 	moving = $state(false);
 	dragging = $state(false);
 	presence = $state<OnlineUser[]>([]);
-	facilitation = $state<FacilitationState>(emptyFacilitation());
 	cursors = $state<Record<string, LiveCursor>>({});
 	lastChatMessage = $state<ChatMessage | null>(null);
 	templates = $state<CardTemplate[]>([]);
@@ -108,7 +96,6 @@ export class BoardStore {
 			this.calendarAnchor = new SvelteDate();
 			this.presence = [];
 			this.cursors = {};
-			this.facilitation = emptyFacilitation(boardId);
 			this.highestEventVersion = 0;
 			this.dragging = false;
 			this.moving = false;
@@ -133,7 +120,6 @@ export class BoardStore {
 			);
 			if (request !== this.request) return;
 			this.snapshot = data;
-			void this.loadFacilitation();
 			// An event may have arrived while the first snapshot was in flight.
 			if (this.highestEventVersion > data.board.version) this.scheduleSync(true);
 		} catch (err) {
@@ -154,35 +140,6 @@ export class BoardStore {
 		return findCardInColumns(this.columns, cardId);
 	}
 
-	get locked(): boolean {
-		return this.facilitation.locked && this.board?.role !== 'owner';
-	}
-
-	async loadFacilitation(): Promise<void> {
-		try {
-			const response = await fetch(`/api/v1/boards/${this.boardId}/facilitation`, {
-				credentials: 'include'
-			});
-			if (!response.ok) return;
-			this.facilitation = (await response.json()) as FacilitationState;
-		} catch {
-			// Facilitation is optional; the board still works without it.
-		}
-	}
-
-	async controlFacilitation(action: string, body: Record<string, unknown> = {}): Promise<void> {
-		const response = await fetch(`/api/v1/boards/${this.boardId}/facilitation`, {
-			method: 'POST',
-			credentials: 'include',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ action, ...body })
-		});
-		if (!response.ok) {
-			throw new Error(`Facilitation action failed (${response.status})`);
-		}
-		this.facilitation = (await response.json()) as FacilitationState;
-	}
-
 	sendCursor(x: number, y: number): void {
 		void fetch(`/api/v1/boards/${this.boardId}/cursor`, {
 			method: 'POST',
@@ -196,18 +153,9 @@ export class BoardStore {
 
 	applyEvent(event: BoardEvent): void {
 		if (event.board_id !== this.boardId) return;
-		if (event.type === 'facilitation.updated') {
-			const state = (event.data as { state?: FacilitationState } | undefined)?.state;
-			if (state) {
-				this.facilitation = state;
-				if (state.private) this.cursors = {};
-			}
-			return;
-		}
 		if (event.type === 'cursor.moved') {
 			const cursor = event.data as unknown as LiveCursor | undefined;
 			if (!cursor || !cursor.user_id) return;
-			if (this.facilitation.private) return;
 			this.cursors = { ...this.cursors, [cursor.user_id]: { ...cursor, ts: Date.now() } };
 			return;
 		}

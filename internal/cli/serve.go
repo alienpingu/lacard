@@ -12,7 +12,6 @@ import (
 
 	"github.com/alienpingu/lacard/internal/adapter/centrifugo"
 	"github.com/alienpingu/lacard/internal/adapter/httpapi"
-	"github.com/alienpingu/lacard/internal/adapter/memory"
 	"github.com/alienpingu/lacard/internal/adapter/postgres"
 	"github.com/alienpingu/lacard/internal/app"
 	"github.com/alienpingu/lacard/internal/platform/buildinfo"
@@ -65,7 +64,6 @@ func newServeCmd() *cobra.Command {
 			}
 
 			store := postgres.NewStore(db.Pool())
-			facilitationStore := memory.NewFacilitationStore()
 
 			var publisher app.Publisher
 			if cfg.CentrifugoAPIKey != "" {
@@ -164,20 +162,7 @@ func newServeCmd() *cobra.Command {
 				IDs:           id.Generator{},
 				Clock:         clock.System{},
 				Publisher:     publisher,
-				Facilitation:  facilitationStore,
 				Notifications: notificationService,
-			})
-			if err != nil {
-				return err
-			}
-
-			facilitationService, err := app.NewFacilitationService(app.FacilitationServiceConfig{
-				Boards:    store,
-				Columns:   store,
-				Cards:     store,
-				Store:     facilitationStore,
-				Publisher: publisher,
-				Clock:     clock.System{},
 			})
 			if err != nil {
 				return err
@@ -187,7 +172,6 @@ func newServeCmd() *cobra.Command {
 				Boards:    store,
 				Clock:     clock.System{},
 				Publisher: publisher,
-				Privacy:   facilitationService,
 			})
 			if err != nil {
 				return err
@@ -229,7 +213,6 @@ func newServeCmd() *cobra.Command {
 				IDs:           id.Generator{},
 				Clock:         clock.System{},
 				Publisher:     publisher,
-				Gate:          facilitationService,
 				MemberTags:    store,
 				Mentions:      notificationService,
 				Notifications: notificationService,
@@ -252,7 +235,6 @@ func newServeCmd() *cobra.Command {
 				Boards:        boardService,
 				Content:       contentService,
 				Realtime:      realtimeService,
-				Facilitation:  facilitationService,
 				Cursors:       cursorService,
 				Chat:          chatService,
 				MemberTags:    memberTagService,

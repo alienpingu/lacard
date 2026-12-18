@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { getContext, tick } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { page } from '$app/state';
 
 	import { session } from '$lib/stores/session.svelte';
 	import { boards } from '$lib/stores/boards.svelte';
@@ -24,7 +23,6 @@
 	import ChatPanel from './ChatPanel.svelte';
 	import CopyBoardDialog from './CopyBoardDialog.svelte';
 	import CursorLayer from './CursorLayer.svelte';
-	import FacilitationPanel from './FacilitationPanel.svelte';
 	import Icon from './Icon.svelte';
 	import MemberLabels from './MemberLabels.svelte';
 	import ObcTabRow from './openbridge/ObcTabRow.svelte';
@@ -84,7 +82,6 @@
 	const filtering = $derived(hasActiveFilters(filters));
 	const totalCards = $derived(countCards(store.columns));
 	const view = $derived(store.view);
-	const spotlight = $derived(store.facilitation.spotlight);
 
 	let renaming = $state(false);
 	let boardNameDraft = $state('');
@@ -158,30 +155,6 @@
 		}
 	}
 
-	$effect(() => {
-		const target = spotlight;
-		if (!target) return;
-		// Each facilitation update navigates once per tab, so closing the card
-		// does not immediately reopen it.
-		const seenKey = `lacard-focus-seen:${store.boardId}`;
-		const version = store.facilitation.updated_at;
-		try {
-			if (sessionStorage.getItem(seenKey) === version) return;
-			sessionStorage.setItem(seenKey, version);
-		} catch {
-			// Storage can be unavailable in private mode.
-		}
-		if (target.card_id) {
-			if (page.params.cardId !== target.card_id) {
-				void goto(`/b/${store.boardId}/c/${target.card_id}`, { replaceState: true });
-			}
-			return;
-		}
-		document
-			.querySelector(`[data-column-id="${target.column_id}"]`)
-			?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-	});
-
 	async function startAddColumn(): Promise<void> {
 		addingColumn = true;
 		await tick();
@@ -218,7 +191,7 @@
 	}
 </script>
 
-<div class="board-view" class:private-mode={store.facilitation.private}>
+<div class="board-view">
 	<CursorLayer {store} />
 	{#if copyOpen && store.board}
 		<CopyBoardDialog board={store.board} onclose={() => (copyOpen = false)} />
@@ -343,7 +316,7 @@
 				{/if}
 			</div>
 			<BoardShare />
-			{#if store.presence.length > 0 && !store.facilitation.private}
+			{#if store.presence.length > 0}
 				<div class="online" title="Online now">
 					{#each store.presence.slice(0, 5) as user (user.id)}
 						<span class="online-person">
@@ -362,13 +335,6 @@
 			<Icon name="alert" size={16} />
 			<span>{store.error}</span>
 			<button type="button" onclick={() => store.load()}>Retry</button>
-		</div>
-	{/if}
-
-	{#if store.locked}
-		<div class="banner lock-banner" role="status">
-			<Icon name="lock" size={16} />
-			<span>The owner has locked editing. You can still browse the board.</span>
 		</div>
 	{/if}
 
@@ -447,7 +413,6 @@
 
 		<div class="toolbar-end">
 			<ChatPanel {store} />
-			<FacilitationPanel {store} />
 		</div>
 	</div>
 
@@ -493,10 +458,10 @@
 		{:else}
 			<div class="board">
 				{#each visibleColumns as column (column.id)}
-					<BoardColumn {column} dragEnabled={!filtering && !store.locked} onMoveCard={handleMove} />
+					<BoardColumn {column} dragEnabled={!filtering} onMoveCard={handleMove} />
 				{/each}
 
-				<div class="add-column" hidden={store.locked}>
+				<div class="add-column">
 					{#if addingColumn}
 						<form class="column-form" onsubmit={addColumn}>
 							<input
@@ -519,7 +484,7 @@
 								</button>
 							</div>
 						</form>
-					{:else if !store.locked}
+					{:else}
 						<button type="button" class="add-column-trigger" onclick={startAddColumn}>
 							<Icon name="plus" size={16} /> Add column
 						</button>
@@ -828,11 +793,6 @@
 		color: inherit;
 		font-size: 0.78rem;
 		text-decoration: underline;
-	}
-
-	.lock-banner {
-		border-color: color-mix(in srgb, var(--element-active-color) 35%, transparent);
-		background: color-mix(in srgb, var(--element-active-color) 8%, transparent);
 	}
 
 	.toolbar-end {

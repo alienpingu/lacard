@@ -26,9 +26,6 @@ type ContentServiceConfig struct {
 	IDs        IDGenerator
 	Clock      Clock
 	Publisher  Publisher
-	// Gate enforces owner-controlled editing locks. Nil means no lock.
-	Gate BoardGate
-
 	// MemberTags is optional; when set, snapshots include member labels.
 	MemberTags MemberTagRepository
 	// Mentions receives @mention events; nil uses a no-op notifier.
@@ -55,7 +52,6 @@ type ContentService struct {
 	clock         Clock
 	access        Access
 	publisher     Publisher
-	gate          BoardGate
 	memberTags    MemberTagRepository
 	mentions      MentionNotifier
 	notifications CardNotifications
@@ -83,7 +79,6 @@ func NewContentService(cfg ContentServiceConfig) (*ContentService, error) {
 		clock:         cfg.Clock,
 		access:        NewAccess(cfg.Boards),
 		publisher:     cfg.Publisher,
-		gate:          cfg.Gate,
 		memberTags:    cfg.MemberTags,
 		mentions:      cfg.Mentions,
 		notifications: cfg.Notifications,
@@ -96,23 +91,9 @@ func NewContentService(cfg ContentServiceConfig) (*ContentService, error) {
 	return service, nil
 }
 
-// writer authorizes a mutation and rejects member writes while the owner has
-// locked the board. Owners can always edit.
+// writer authorizes a board mutation.
 func (s *ContentService) writer(ctx context.Context, actor Identity, boardID uuid.UUID) (domain.Role, error) {
-	role, err := s.access.Writer(ctx, actor, boardID)
-	if err != nil {
-		return "", err
-	}
-	if s.gate != nil && !role.CanManage() {
-		locked, err := s.gate.Locked(ctx, boardID)
-		if err != nil {
-			return "", err
-		}
-		if locked {
-			return "", fmt.Errorf("%w: board editing is locked by the owner", domain.ErrForbidden)
-		}
-	}
-	return role, nil
+	return s.access.Writer(ctx, actor, boardID)
 }
 
 func (s *ContentService) publishAfterCommit(ctx context.Context, actor Identity, boardID uuid.UUID, eventType string, data map[string]any) {
