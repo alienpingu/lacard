@@ -236,6 +236,16 @@ export class BoardStore {
 		await boards.load(true);
 	}
 
+	async removeMember(userId: string): Promise<void> {
+		const response = await fetch(`/api/v1/boards/${this.boardId}/members/${userId}`, {
+			method: 'DELETE',
+			credentials: 'include'
+		});
+		if (!response.ok) throw new Error(`Could not remove member (${response.status})`);
+		this.presence = this.presence.filter((user) => user.id !== userId);
+		await this.load();
+	}
+
 	async searchUsers(query: string): Promise<UserSuggestion[]> {
 		const value = query.trim();
 		if (!value) return [];

@@ -2,6 +2,8 @@
 	import { getContext, tick } from 'svelte';
 	import { goto } from '$app/navigation';
 
+	import { errorMessage } from '$lib/api/client';
+	import type { Member } from '$lib/api/types';
 	import { session } from '$lib/stores/session.svelte';
 	import { boards } from '$lib/stores/boards.svelte';
 	import { toasts } from '$lib/stores/toast.svelte';
@@ -17,6 +19,7 @@
 	import AvatarProfile from './AvatarProfile.svelte';
 	import BoardCalendar from './BoardCalendar.svelte';
 	import BoardColumn from './BoardColumn.svelte';
+	import BoardMembersMenu from './BoardMembersMenu.svelte';
 	import BoardShare from './BoardShare.svelte';
 	import BoardStats from './BoardStats.svelte';
 	import BoardTable from './BoardTable.svelte';
@@ -62,6 +65,30 @@
 	let meetDraft = $state('');
 	let meetSaving = $state(false);
 	let copyOpen = $state(false);
+	let removingMemberId = $state<string | null>(null);
+
+	function canRemoveMember(member: Member): boolean {
+		return (
+			store.board?.role === 'owner' &&
+			member.role !== 'owner' &&
+			member.user_id !== session.user?.id
+		);
+	}
+
+	async function requestRemoveMember(member: Member): Promise<void> {
+		if (!canRemoveMember(member) || removingMemberId) return;
+		const boardName = store.board?.name ?? 'this board';
+		if (!confirm(`Remove ${member.display_name} from “${boardName}”?`)) return;
+		removingMemberId = member.user_id;
+		try {
+			await store.removeMember(member.user_id);
+			toasts.push(`${member.display_name} removed from the board.`, 'success');
+		} catch (err) {
+			toasts.push(errorMessage(err), 'error');
+		} finally {
+			removingMemberId = null;
+		}
+	}
 
 	async function startBoardRename(): Promise<void> {
 		boardNameDraft = store.board?.name ?? '';
@@ -234,13 +261,26 @@
 			<div class="members" aria-label="Board members">
 				{#each store.members.slice(0, 6) as member (member.user_id)}
 					<span class="member-avatar">
-						<AvatarProfile name={member.display_name} email={member.email} size={30} />
+						<AvatarProfile
+							name={member.display_name}
+							email={member.email}
+							size={30}
+							canRemove={canRemoveMember(member)}
+							onRemove={() => requestRemoveMember(member)}
+						/>
 					</span>
 				{/each}
 				{#if store.members.length > 6}
 					<span class="more-members">+{store.members.length - 6}</span>
 				{/if}
 			</div>
+			<BoardMembersMenu
+				members={store.members}
+				canManage={store.board?.role === 'owner'}
+				canRemove={canRemoveMember}
+				removingId={removingMemberId}
+				onRemove={requestRemoveMember}
+			/>
 			<TagManager {store} />
 			<TemplateManager {store} />
 			<div class="meet">
@@ -283,12 +323,15 @@
 			{#if store.presence.length > 0}
 				<div class="online" title="Online now">
 					{#each store.presence.slice(0, 5) as user (user.id)}
+						{@const member = store.members.find((item) => item.user_id === user.id)}
 						<span class="online-person">
 							<AvatarProfile
 								name={user.name}
-								email={store.members.find((member) => member.user_id === user.id)?.email ?? ''}
+								email={member?.email ?? ''}
 								size={26}
 								align="right"
+								canRemove={member ? canRemoveMember(member) : false}
+								onRemove={() => (member ? requestRemoveMember(member) : undefined)}
 							/>
 							<span class="online-dot" aria-hidden="true"></span>
 						</span>

@@ -9,12 +9,16 @@
 		name,
 		email = '',
 		size = 30,
-		align = 'left'
+		align = 'left',
+		canRemove = false,
+		onRemove
 	}: {
 		name: string;
 		email?: string;
 		size?: number;
 		align?: 'left' | 'right';
+		canRemove?: boolean;
+		onRemove?: () => void | Promise<void>;
 	} = $props();
 
 	let open = $state(false);
@@ -80,6 +84,20 @@
 					<span>{email || 'No email available'}</span>
 				</div>
 			</div>
+			{#if canRemove && onRemove}
+				<div class="profile-actions">
+					<button
+						type="button"
+						class="remove-action"
+						onclick={() => {
+							close(false);
+							void onRemove();
+						}}
+					>
+						Remove from board
+					</button>
+				</div>
+			{/if}
 		</div>
 	{/if}
 </div>
@@ -148,5 +166,26 @@
 		white-space: nowrap;
 		font-size: 0.74rem;
 		opacity: 0.65;
+	}
+
+	.profile-actions {
+		margin-top: 10px;
+		padding-top: 8px;
+		border-top: 1px solid var(--lacard-border);
+	}
+
+	.remove-action {
+		width: 100%;
+		min-height: 30px;
+		padding: 4px 8px;
+		border: 1px solid color-mix(in srgb, var(--alert-error-color, #ff5630) 45%, transparent);
+		border-radius: 7px;
+		background: transparent;
+		color: var(--alert-error-color, #ff5630);
+		font-size: 0.74rem;
+	}
+
+	.remove-action:hover {
+		background: color-mix(in srgb, var(--alert-error-color, #ff5630) 10%, transparent);
 	}
 </style>
