@@ -121,6 +121,24 @@ describe('AppShell', () => {
 		expect(screen.container.querySelector('.dialog')?.textContent).toContain('No space');
 	});
 
+	it('keeps a single Boards label and renders standalone boards above spaces', async () => {
+		const children = createRawSnippet(() => ({ render: () => '<p>Content</p>' }));
+		const screen = await render(AppShell, { props: { children } });
+
+		const labels = Array.from(screen.container.querySelectorAll('.sidebar .label')).map((node) =>
+			node.textContent?.trim()
+		);
+		expect(labels.filter((label) => label === 'Boards')).toHaveLength(1);
+
+		const rows = Array.from(screen.container.querySelectorAll('.sidebar .board-row')).map((row) =>
+			row.textContent?.trim()
+		);
+		expect(rows.findIndex((text) => text?.includes('Personal'))).toBeLessThan(
+			rows.findIndex((text) => text?.includes('Roadmap'))
+		);
+		expect(screen.container.querySelector('.boards-head')).toBeNull();
+	});
+
 	it('closes the user menu on outside click and Escape', async () => {
 		const children = createRawSnippet(() => ({ render: () => '<p>Content</p>' }));
 		const screen = await render(AppShell, { props: { children } });

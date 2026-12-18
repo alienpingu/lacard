@@ -407,6 +407,10 @@
 			{/if}
 
 			<nav class="boards" aria-label="Boards">
+				{#each ungroupedBoards as board, index (board.id)}
+					{@render boardRow(board, index, ungroupedBoards)}
+				{/each}
+
 				{#if creatingSpace}
 					<form class="new-board" onsubmit={createSpace}>
 						<input
@@ -464,12 +468,6 @@
 					</div>
 				{/each}
 
-				<div class="boards-head">
-					<span class="label">Boards</span>
-				</div>
-				{#each ungroupedBoards as board, index (board.id)}
-					{@render boardRow(board, index, ungroupedBoards)}
-				{/each}
 				{#if boards.items.length === 0 && !boards.loading}
 					<p class="muted">No boards yet. Create one to start.</p>
 				{/if}
@@ -830,8 +828,7 @@
 		min-height: 0;
 	}
 
-	.spaces-head,
-	.boards-head {
+	.spaces-head {
 		padding: 4px 6px 2px;
 	}
 
