@@ -22,8 +22,7 @@ import type {
 	UserSuggestion,
 	OnlineUser,
 	LiveCursor,
-	ChatMessage,
-	MemberTag
+	ChatMessage
 } from '$lib/api/types';
 import { findCardInColumns, flattenCards, noFilters, type BoardFilters } from '$lib/utils/tree';
 import type { CalendarView } from '$lib/utils/calendar';
@@ -77,14 +76,6 @@ export class BoardStore {
 
 	get tags(): Tag[] {
 		return this.snapshot?.tags ?? [];
-	}
-
-	get memberTags(): MemberTag[] {
-		return this.snapshot?.member_tags ?? [];
-	}
-
-	get memberTagAssignments() {
-		return this.snapshot?.member_tag_assignments ?? [];
 	}
 
 	async open(boardId: string): Promise<void> {
@@ -589,32 +580,6 @@ export class BoardStore {
 		}
 		await this.load();
 		return affected.length;
-	}
-
-	async createMemberTag(name: string, color: string): Promise<void> {
-		await this.mutate(async () => {
-			await this.sendHttp(`/api/v1/boards/${this.boardId}/member-tags`, 'POST', { name, color });
-		});
-	}
-
-	async updateMemberTag(tagId: string, name: string, color: string): Promise<void> {
-		await this.mutate(async () => {
-			await this.sendHttp(`/api/v1/member-tags/${tagId}`, 'PATCH', { name, color });
-		});
-	}
-
-	async deleteMemberTag(tagId: string): Promise<void> {
-		await this.mutate(async () => {
-			await this.sendHttp(`/api/v1/member-tags/${tagId}`, 'DELETE');
-		});
-	}
-
-	async setMemberTags(userId: string, tagIds: string[]): Promise<void> {
-		await this.mutate(async () => {
-			await this.sendHttp(`/api/v1/boards/${this.boardId}/members/${userId}/member-tags`, 'PUT', {
-				tag_ids: tagIds
-			});
-		});
 	}
 
 	private async sendHttp(path: string, method: string, body?: unknown): Promise<void> {

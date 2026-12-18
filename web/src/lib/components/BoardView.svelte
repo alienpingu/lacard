@@ -24,7 +24,6 @@
 	import CopyBoardDialog from './CopyBoardDialog.svelte';
 	import CursorLayer from './CursorLayer.svelte';
 	import Icon from './Icon.svelte';
-	import MemberLabels from './MemberLabels.svelte';
 	import ObcTabRow from './openbridge/ObcTabRow.svelte';
 	import TagManager from './TagManager.svelte';
 	import TemplateManager from './TemplateManager.svelte';
@@ -50,34 +49,7 @@
 	];
 	const filters = $derived(store.filters);
 	const mine = $derived(filters.assignee !== '' && filters.assignee === session.user?.id);
-	const baseColumns = $derived(filterColumns(store.columns, filters));
-	let memberTagFilter = $state('');
-	const taggedUsers = $derived(
-		new Set(
-			memberTagFilter
-				? store.memberTagAssignments
-						.filter((assignment) => assignment.tag_id === memberTagFilter)
-						.map((assignment) => assignment.user_id)
-				: []
-		)
-	);
-	const visibleColumns = $derived(
-		taggedUsers.size === 0
-			? baseColumns
-			: baseColumns.map((column) => ({
-					...column,
-					cards: (column.cards ?? []).filter(
-						(card) => card.assignee_id && taggedUsers.has(card.assignee_id)
-					)
-				}))
-	);
-
-	function memberTagsFor(userId: string) {
-		const ids = store.memberTagAssignments
-			.filter((assignment) => assignment.user_id === userId)
-			.map((assignment) => assignment.tag_id);
-		return store.memberTags.filter((tag) => ids.includes(tag.id));
-	}
+	const visibleColumns = $derived(filterColumns(store.columns, filters));
 
 	const filtering = $derived(hasActiveFilters(filters));
 	const totalCards = $derived(countCards(store.columns));
@@ -267,16 +239,12 @@
 							size={30}
 							title={`${member.display_name} · ${member.email}`}
 						/>
-						{#each memberTagsFor(member.user_id) as tag (tag.id)}
-							<span class="member-tag" style={`--tag:${tag.color}`} title={tag.name}></span>
-						{/each}
 					</span>
 				{/each}
 				{#if store.members.length > 6}
 					<span class="more-members">+{store.members.length - 6}</span>
 				{/if}
 			</div>
-			<MemberLabels {store} />
 			<TagManager {store} />
 			<TemplateManager {store} />
 			<div class="meet">
@@ -378,20 +346,6 @@
 				</button>
 			{/each}
 		</div>
-
-		{#if store.memberTags.length > 0}
-			<select
-				value={memberTagFilter}
-				aria-label="Filter by member tag"
-				class="tag-filter"
-				onchange={(event) => (memberTagFilter = event.currentTarget.value)}
-			>
-				<option value="">All member tags</option>
-				{#each store.memberTags as memberTag (memberTag.id)}
-					<option value={memberTag.id}>{memberTag.name}</option>
-				{/each}
-			</select>
-		{/if}
 
 		{#if store.tags.length > 0}
 			<select
@@ -704,17 +658,6 @@
 	.member-avatar {
 		position: relative;
 		display: inline-flex;
-	}
-
-	.member-tag {
-		position: absolute;
-		right: -1px;
-		bottom: -1px;
-		width: 8px;
-		height: 8px;
-		border: 1px solid var(--container-backdrop-color);
-		border-radius: 50%;
-		background: var(--tag);
 	}
 
 	.online {

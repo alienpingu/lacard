@@ -43,23 +43,9 @@ export type BoardInvite = {
 export type InviteCreated = { invite: BoardInvite; accept_url: string };
 
 export type UserSuggestion = { id: string; email: string; display_name: string };
-export type MemberTag = {
-	id: string;
-	board_id: string;
-	name: string;
-	color: string;
-	created_at: string;
-};
-
-export type MemberTagAssignment = {
-	tag_id: string;
-	user_id: string;
-};
 
 export type Snapshot = Omit<Schemas['SnapshotDTO'], 'board'> & {
 	board: Board;
-	member_tags?: MemberTag[] | null;
-	member_tag_assignments?: MemberTagAssignment[] | null;
 };
 export type CardTemplate = Schemas['CardTemplateDTO'];
 export type CardTemplateNode = Schemas['TemplateNodeDTO'];

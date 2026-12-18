@@ -26,8 +26,6 @@ type ContentServiceConfig struct {
 	IDs        IDGenerator
 	Clock      Clock
 	Publisher  Publisher
-	// MemberTags is optional; when set, snapshots include member labels.
-	MemberTags MemberTagRepository
 	// Mentions receives @mention events; nil uses a no-op notifier.
 	Mentions MentionNotifier
 	// Notifications receives assignment, comment, due, and blocking events.
@@ -52,7 +50,6 @@ type ContentService struct {
 	clock         Clock
 	access        Access
 	publisher     Publisher
-	memberTags    MemberTagRepository
 	mentions      MentionNotifier
 	notifications CardNotifications
 	templates     CardTemplateRepository
@@ -79,7 +76,6 @@ func NewContentService(cfg ContentServiceConfig) (*ContentService, error) {
 		clock:         cfg.Clock,
 		access:        NewAccess(cfg.Boards),
 		publisher:     cfg.Publisher,
-		memberTags:    cfg.MemberTags,
 		mentions:      cfg.Mentions,
 		notifications: cfg.Notifications,
 		templates:     cfg.Templates,
@@ -181,8 +177,6 @@ type BoardSnapshot struct {
 	Members              []domain.Member
 	Columns              []ColumnView
 	Tags                 []domain.Tag
-	MemberTags           []domain.MemberTag
-	MemberTagAssignments []domain.MemberTagAssignment
 	CardCount            int
 	Truncated            bool
 }
@@ -977,20 +971,7 @@ func (s *ContentService) Snapshot(ctx context.Context, actor Identity, boardID u
 	if err != nil {
 		return BoardSnapshot{}, err
 	}
-	var memberTags []domain.MemberTag
-	var memberTagAssignments []domain.MemberTagAssignment
-	if s.memberTags != nil {
-		memberTags, err = s.memberTags.MemberTagsByBoard(ctx, boardID)
-		if err != nil {
-			return BoardSnapshot{}, err
-		}
-		memberTagAssignments, err = s.memberTags.MemberTagAssignmentsByBoard(ctx, boardID)
-		if err != nil {
-			return BoardSnapshot{}, err
-		}
-	}
-
-	return assembleSnapshot(board, role, members, columns, cards, checklist, commentCounts, tags, links, memberTags, memberTagAssignments, count, maxCards), nil
+	return assembleSnapshot(board, role, members, columns, cards, checklist, commentCounts, tags, links, count, maxCards), nil
 }
 
 // ListChecklist returns a card's checklist.
@@ -1531,8 +1512,6 @@ func assembleSnapshot(
 	commentCounts map[uuid.UUID]int,
 	tags []domain.Tag,
 	links []domain.CardTag,
-	memberTags []domain.MemberTag,
-	memberTagAssignments []domain.MemberTagAssignment,
 	count int,
 	limit int,
 ) BoardSnapshot {
@@ -1624,8 +1603,6 @@ func assembleSnapshot(
 		Members:              members,
 		Columns:              columnViews,
 		Tags:                 tags,
-		MemberTags:           memberTags,
-		MemberTagAssignments: memberTagAssignments,
 		CardCount:            count,
 		Truncated:            count > limit,
 	}

@@ -439,27 +439,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/boards/{boardID}/member-tags": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List member tags */
-        get: operations["member-tags-list"];
-        put?: never;
-        /**
-         * Create a member tag
-         * @description Owner only. Member tags are board-scoped.
-         */
-        post: operations["member-tags-create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/boards/{boardID}/members": {
         parameters: {
             query?: never;
@@ -495,26 +474,6 @@ export interface paths {
          * @description Owner only. Owners cannot remove themselves.
          */
         delete: operations["boards-remove-member"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/boards/{boardID}/members/{userID}/member-tags": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Replace a member's tags
-         * @description Owner only. Replaces the full tag set for one member.
-         */
-        put: operations["member-tags-assign"];
-        post?: never;
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -909,30 +868,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/member-tags/{tagID}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Delete a member tag
-         * @description Owner only. Deletion removes every assignment.
-         */
-        delete: operations["member-tags-delete"];
-        options?: never;
-        head?: never;
-        /**
-         * Rename or recolor a member tag
-         * @description Owner only.
-         */
-        patch: operations["member-tags-update"];
-        trace?: never;
-    };
     "/v1/notifications": {
         parameters: {
             query?: never;
@@ -1284,9 +1219,6 @@ export interface components {
         AdminUserListOutputBody: {
             items: components["schemas"]["UserDTO"][] | null;
         };
-        AssignMemberTagsInputBody: {
-            tag_ids: string[] | null;
-        };
         AuthStruct: {
             /** @enum {string} */
             kind: "session" | "token";
@@ -1505,10 +1437,6 @@ export interface components {
         CreateCommentInputBody: {
             body: string;
         };
-        CreateMemberTagInputBody: {
-            color: string;
-            name: string;
-        };
         CreateTagInputBody: {
             /** @description Hex color, e.g. #36b37e */
             color: string;
@@ -1664,29 +1592,6 @@ export interface components {
             role: string;
             user_id: string;
         };
-        MemberTagAssignmentDTO: {
-            tag_id: string;
-            user_id: string;
-        };
-        MemberTagDTO: {
-            board_id: string;
-            color: string;
-            /** Format: date-time */
-            created_at: string;
-            id: string;
-            name: string;
-        };
-        MemberTagListOutputBody: {
-            items: components["schemas"]["MemberTagOutputDTO"][] | null;
-        };
-        MemberTagOutputDTO: {
-            board_id: string;
-            color: string;
-            /** Format: date-time */
-            created_at: string;
-            id: string;
-            name: string;
-        };
         MoveCardInputBody: {
             /** Format: uuid */
             after_id?: string;
@@ -1768,8 +1673,6 @@ export interface components {
             /** Format: int64 */
             card_count: number;
             columns: components["schemas"]["ColumnViewDTO"][] | null;
-            member_tag_assignments: components["schemas"]["MemberTagAssignmentDTO"][] | null;
-            member_tags: components["schemas"]["MemberTagDTO"][] | null;
             members: components["schemas"]["MemberDTO"][] | null;
             tags: components["schemas"]["TagDTO"][] | null;
             truncated: boolean;
@@ -1904,10 +1807,6 @@ export interface components {
         };
         UpdateCommentInputBody: {
             body: string;
-        };
-        UpdateMemberTagInputBody: {
-            color?: string;
-            name?: string;
         };
         UpdatePreferencesInputBody: {
             items: components["schemas"]["Item"][] | null;
@@ -3744,135 +3643,6 @@ export interface operations {
             };
         };
     };
-    "member-tags-list": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                boardID: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MemberTagListOutputBody"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    "member-tags-create": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                boardID: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateMemberTagInputBody"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MemberTagOutputDTO"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
     "boards-add-member": {
         parameters: {
             query?: never;
@@ -3964,76 +3734,6 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    "member-tags-assign": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                boardID: string;
-                userID: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AssignMemberTagsInputBody"];
-            };
-        };
         responses: {
             /** @description No Content */
             204: {
@@ -6064,151 +5764,6 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    "member-tags-delete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tagID: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    "member-tags-update": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tagID: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateMemberTagInputBody"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MemberTagOutputDTO"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Conflict */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
