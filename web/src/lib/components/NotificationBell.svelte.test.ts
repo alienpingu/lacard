@@ -3,6 +3,10 @@ import { render } from 'vitest-browser-svelte';
 
 import NotificationBell from './NotificationBell.svelte';
 
+function panel(): HTMLElement | null {
+	return document.body.querySelector<HTMLElement>('.panel');
+}
+
 describe('NotificationBell', () => {
 	beforeEach(() => {
 		vi.stubGlobal(
@@ -22,28 +26,49 @@ describe('NotificationBell', () => {
 		vi.unstubAllGlobals();
 	});
 
-	it('closes the panel on outside click and Escape', async () => {
+	it('renders a fixed top-layer panel beside the trigger and closes on outside click/Escape', async () => {
 		const screen = await render(NotificationBell);
+		const trigger = screen.container.querySelector<HTMLButtonElement>('button.bell')!;
+		trigger.getBoundingClientRect = () => ({
+			top: 10,
+			bottom: 46,
+			left: 300,
+			right: 336,
+			width: 36,
+			height: 36,
+			x: 300,
+			y: 10,
+			toJSON: () => ({})
+		});
 
-		const trigger = screen.getByRole('button', { name: 'Notifications' });
-		await trigger.click();
-		await expect.poll(() => screen.container.querySelector('.panel')).not.toBeNull();
+		trigger.click();
+		await expect.poll(() => panel()).not.toBeNull();
+		const popover = panel()!;
+		expect(screen.container.querySelector('.panel')).toBeNull();
+		expect(getComputedStyle(popover).position).toBe('fixed');
+		expect(getComputedStyle(popover).zIndex).toBe('1000');
+		await expect.poll(() => popover.style.left).not.toBe('');
+		expect(parseInt(popover.style.top, 10)).toBeGreaterThanOrEqual(54);
+		await expect
+			.poll(() => document.activeElement)
+			.toBe(popover.querySelector('button[aria-label="Close"]'));
 
-		screen.container.querySelector<HTMLElement>('.panel')!.click();
-		expect(screen.container.querySelector('.panel')).not.toBeNull();
+		popover.click();
+		expect(panel()).not.toBeNull();
 
 		const outside = document.createElement('button');
 		document.body.append(outside);
 		try {
-			outside.click();
-			await expect.poll(() => screen.container.querySelector('.panel')).toBeNull();
+			outside.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+			await expect.poll(() => panel()).toBeNull();
 		} finally {
 			outside.remove();
 		}
 
-		await trigger.click();
-		expect(screen.container.querySelector('.panel')).not.toBeNull();
+		trigger.click();
+		await expect.poll(() => panel()).not.toBeNull();
 		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-		await expect.poll(() => screen.container.querySelector('.panel')).toBeNull();
+		await expect.poll(() => panel()).toBeNull();
+		await expect.poll(() => document.activeElement === trigger).toBe(true);
 	});
 });

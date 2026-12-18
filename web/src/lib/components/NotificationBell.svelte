@@ -1,8 +1,7 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 
 	import type { Notification, NotificationKind } from '$lib/api/types';
-	import { clickOutside } from '$lib/actions/clickOutside';
 	import { onUserEvent } from '$lib/realtime/user';
 	import { formatRelative } from '$lib/utils/date';
 
@@ -13,6 +12,38 @@
 	let items = $state<Notification[]>([]);
 	let unread = $state(0);
 	let error = $state<string | null>(null);
+	let trigger: HTMLButtonElement | undefined = $state();
+	let panel: HTMLDivElement | undefined = $state();
+	let closeButton: HTMLButtonElement | undefined = $state();
+
+	function portal(node: HTMLElement) {
+		document.body.appendChild(node);
+		return {
+			destroy() {
+				node.remove();
+			}
+		};
+	}
+
+	function positionPanel(): void {
+		if (!trigger || !panel) return;
+		const triggerBox = trigger.getBoundingClientRect();
+		const panelBox = panel.getBoundingClientRect();
+		const width = panelBox.width || Math.min(360, window.innerWidth - 16);
+		const height = panelBox.height || 320;
+		const gap = 8;
+		const margin = 8;
+		const left = Math.min(
+			Math.max(margin, triggerBox.right - width),
+			Math.max(margin, window.innerWidth - width - margin)
+		);
+		let top = triggerBox.bottom + gap;
+		if (top + height > window.innerHeight - margin) {
+			top = Math.max(margin, triggerBox.top - height - gap);
+		}
+		panel.style.left = `${Math.round(left)}px`;
+		panel.style.top = `${Math.round(top)}px`;
+	}
 
 	const labels: Record<NotificationKind, string> = {
 		assigned: 'Assigned to you',
@@ -57,13 +88,59 @@
 	}
 
 	function handleWindowKeydown(event: KeyboardEvent): void {
-		if (event.key === 'Escape' && open) open = false;
+		if (event.key === 'Escape' && open) {
+			event.preventDefault();
+			close();
+		}
+	}
+
+	function close(restoreFocus = true): void {
+		if (!open) return;
+		open = false;
+		if (restoreFocus) trigger?.focus();
 	}
 
 	async function toggle(): Promise<void> {
-		open = !open;
-		if (open) await load();
+		if (open) {
+			close();
+			return;
+		}
+		open = true;
+		await load();
+		await tick();
+		positionPanel();
+		closeButton?.focus();
 	}
+
+	$effect(() => {
+		if (!open || !panel || !trigger) return;
+		positionPanel();
+		const frame = requestAnimationFrame(() => positionPanel());
+		const reposition = () => positionPanel();
+		window.addEventListener('resize', reposition);
+		window.addEventListener('scroll', reposition, true);
+		const handleOutsideClick = (event: PointerEvent) => {
+			const target = event.target;
+			if (!(target instanceof Node)) return;
+			const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
+			if (
+				trigger?.contains(target) ||
+				panel?.contains(target) ||
+				path.includes(trigger as EventTarget) ||
+				path.includes(panel as EventTarget)
+			) {
+				return;
+			}
+			close(false);
+		};
+		document.addEventListener('pointerdown', handleOutsideClick, true);
+		return () => {
+			cancelAnimationFrame(frame);
+			window.removeEventListener('resize', reposition);
+			window.removeEventListener('scroll', reposition, true);
+			document.removeEventListener('pointerdown', handleOutsideClick, true);
+		};
+	});
 
 	async function markRead(notification: Notification): Promise<void> {
 		if (notification.read_at) return;
@@ -108,12 +185,13 @@
 
 <svelte:window onkeydown={handleWindowKeydown} />
 
-<div class="notifications" use:clickOutside={() => (open = false)}>
+<div class="notifications">
 	<button
 		type="button"
 		class="bell"
 		aria-label="Notifications"
 		aria-expanded={open}
+		bind:this={trigger}
 		onclick={toggle}
 	>
 		<Icon name="bell" size={17} />
@@ -121,14 +199,27 @@
 	</button>
 
 	{#if open}
-		<div class="panel" role="dialog" aria-label="Notifications">
+		<div
+			class="panel"
+			role="dialog"
+			aria-label="Notifications"
+			use:portal
+			bind:this={panel}
+			style="top:-9999px;left:-9999px"
+		>
 			<header>
 				<h2>Notifications</h2>
 				<div class="actions">
 					{#if unread > 0}
 						<button type="button" class="link" onclick={markAll}>Mark all read</button>
 					{/if}
-					<button type="button" class="icon" aria-label="Close" onclick={() => (open = false)}>
+					<button
+						type="button"
+						class="icon"
+						aria-label="Close"
+						bind:this={closeButton}
+						onclick={() => close()}
+					>
 						<Icon name="close" size={14} />
 					</button>
 				</div>
@@ -196,11 +287,11 @@
 	}
 
 	.panel {
-		position: absolute;
-		z-index: 60;
-		top: calc(100% + 8px);
-		right: 0;
-		width: min(360px, 92vw);
+		position: fixed;
+		z-index: 1000;
+		top: -9999px;
+		left: -9999px;
+		width: min(360px, calc(100vw - 16px));
 		max-height: min(520px, 72vh);
 		overflow-y: auto;
 		padding: 12px;
