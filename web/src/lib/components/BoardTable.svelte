@@ -180,8 +180,12 @@
 		})
 	);
 
+	const cardById = $derived(new Map(cards.map(({ card }) => [card.id, card])));
+
 	function openCard(row: ObcTableRow): void {
-		void goto(`/b/${store.boardId}/c/${row.id}`);
+		const card = cardById.get(String(row.id));
+		const boardId = card?.board_id || store.boardId;
+		void goto(`/b/${boardId}/c/${row.id}`);
 	}
 
 	async function toggleDone(rowId: string, done: boolean): Promise<void> {

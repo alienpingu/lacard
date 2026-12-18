@@ -20,8 +20,8 @@
 		compact?: boolean;
 	} = $props();
 
-	const store = getContext<BoardStore>('board');
-	const href = $derived(`/b/${store.boardId}/c/${item.card.id}`);
+	const store = getContext<BoardStore | undefined>('board');
+	const href = $derived(`/b/${item.card.board_id || store?.boardId || ''}/c/${item.card.id}`);
 	const time = $derived(formatItemTime(item));
 	const label = $derived(
 		[
