@@ -20,11 +20,27 @@
 
 	const store = getContext<BoardStore>('board');
 	const stats = $derived(boardStats(columns, store.members));
-
-	const statusData = $derived([
-		{ label: 'Done', value: stats.done },
-		{ label: 'Open', value: stats.open }
-	]);
+	const columnPalette = [
+		'#36b37e',
+		'#6554c0',
+		'#ffab00',
+		'#ff5630',
+		'#00a3bf',
+		'#c14fa1',
+		'#4c9aff',
+		'#57d9a3'
+	];
+	const columnSlices = $derived(
+		stats.byColumn
+			.map((bucket, index) => ({
+				label: bucket.label,
+				value: bucket.total,
+				color: columnPalette[index % columnPalette.length]
+			}))
+			.filter((slice) => slice.value > 0)
+	);
+	const columnData = $derived(columnSlices.map(({ label, value }) => ({ label, value })));
+	const columnColors = $derived(columnSlices.map((slice) => slice.color));
 
 	function percent(bucket: StatBucket): number {
 		return bucket.total === 0 ? 0 : (bucket.done / bucket.total) * 100;
@@ -74,13 +90,17 @@
 
 	<section class="panels">
 		<div class="panel">
-			<h2><Icon name="chart" size={15} /> Completion</h2>
+			<h2><Icon name="chart" size={15} /> Cards by column</h2>
 			<ObcProgressBar
 				value={stats.completion}
 				label={`${stats.done} of ${stats.total} cards done`}
 			/>
 			<div class="chart-wrap">
-				<ObcDonutChart data={statusData} centerLabel="Cards" colors={['#36b37e', '#a1a1a1']} />
+				{#if stats.total > 0}
+					<ObcDonutChart data={columnData} centerLabel="Cards" colors={columnColors} />
+				{:else}
+					<p class="muted">No cards in any column.</p>
+				{/if}
 			</div>
 		</div>
 
