@@ -104,10 +104,11 @@ export type LiveCursor = {
 	ts: number;
 };
 
-/** One plain-text message in board chat. */
+/** One plain-text message in board chat or space chat. */
 export type ChatMessage = {
 	id: string;
 	board_id?: string;
+	space_id?: string;
 	author_id: string;
 	author_name: string;
 	author_email: string;

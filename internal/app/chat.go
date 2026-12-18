@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -14,18 +15,20 @@ const (
 	maxChatPageSize     = 100
 )
 
-// ChatServiceConfig wires board chat.
+// ChatServiceConfig wires board and space chat.
 type ChatServiceConfig struct {
 	Boards    BoardRepository
+	Spaces    SpaceRepository
 	Chats     ChatRepository
 	IDs       IDGenerator
 	Clock     Clock
 	Publisher Publisher
 }
 
-// ChatService implements board chat history, unread state, and posting.
+// ChatService implements board and space chat history, unread state, and posting.
 type ChatService struct {
 	boards    BoardRepository
+	spaces    SpaceRepository
 	chats     ChatRepository
 	ids       IDGenerator
 	clock     Clock
@@ -35,11 +38,12 @@ type ChatService struct {
 
 // NewChatService validates dependencies.
 func NewChatService(cfg ChatServiceConfig) (*ChatService, error) {
-	if cfg.Boards == nil || cfg.Chats == nil || cfg.IDs == nil || cfg.Clock == nil {
+	if cfg.Boards == nil || cfg.Spaces == nil || cfg.Chats == nil || cfg.IDs == nil || cfg.Clock == nil {
 		return nil, fmt.Errorf("chat service: all dependencies are required")
 	}
 	return &ChatService{
 		boards:    cfg.Boards,
+		spaces:    cfg.Spaces,
 		chats:     cfg.Chats,
 		ids:       cfg.IDs,
 		clock:     cfg.Clock,
@@ -115,6 +119,107 @@ func (s *ChatService) MarkBoardRead(ctx context.Context, actor Identity, boardID
 		return err
 	}
 	return s.chats.MarkRead(ctx, actor.UserID, domain.ChatKindBoard, boardID, s.clock.Now())
+}
+
+func (s *ChatService) spaceRole(ctx context.Context, actor Identity, spaceID uuid.UUID, write bool) error {
+	if write {
+		if !actor.CanWrite() {
+			return domain.ErrForbidden
+		}
+	} else if !actor.CanRead() {
+		return domain.ErrForbidden
+	}
+	if _, err := s.spaces.SpaceRole(ctx, spaceID, actor.UserID); err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.ErrForbidden
+		}
+		return err
+	}
+	return nil
+}
+
+// SpaceHistory returns a page of space chat messages.
+func (s *ChatService) SpaceHistory(ctx context.Context, actor Identity, spaceID uuid.UUID, beforeID *uuid.UUID, limit int) (ChatPage, error) {
+	if err := s.spaceRole(ctx, actor, spaceID, false); err != nil {
+		return ChatPage{}, err
+	}
+	limit = normalizeChatLimit(limit)
+	messages, err := s.chats.SpaceMessages(ctx, spaceID, beforeID, limit+1)
+	if err != nil {
+		return ChatPage{}, err
+	}
+	page, hasMore := reverseChatPage(messages, limit)
+	lastRead, err := s.chats.LastRead(ctx, actor.UserID, domain.ChatKindSpace, spaceID)
+	if err != nil {
+		return ChatPage{}, err
+	}
+	unread, err := s.chats.CountUnread(ctx, actor.UserID, domain.ChatKindSpace, spaceID, lastRead)
+	if err != nil {
+		return ChatPage{}, err
+	}
+	return ChatPage{Messages: page, HasMore: hasMore, Unread: unread}, nil
+}
+
+// PostSpace appends a plain-text message to space chat.
+func (s *ChatService) PostSpace(ctx context.Context, actor Identity, spaceID uuid.UUID, body string) (domain.ChatMessage, error) {
+	if err := s.spaceRole(ctx, actor, spaceID, true); err != nil {
+		return domain.ChatMessage{}, err
+	}
+	body = domain.NormalizeChatBody(body)
+	if err := domain.ValidateChatBody(body); err != nil {
+		return domain.ChatMessage{}, err
+	}
+	id, err := s.ids.New()
+	if err != nil {
+		return domain.ChatMessage{}, fmt.Errorf("generate message id: %w", err)
+	}
+	now := s.clock.Now()
+	message := domain.ChatMessage{
+		ID:          id,
+		SpaceID:     &spaceID,
+		AuthorID:    actor.UserID,
+		AuthorName:  actor.DisplayName,
+		AuthorEmail: actor.Email,
+		Body:        body,
+		CreatedAt:   now,
+	}
+	if err := s.chats.CreateSpaceMessage(ctx, message); err != nil {
+		return domain.ChatMessage{}, err
+	}
+	_ = s.chats.MarkRead(ctx, actor.UserID, domain.ChatKindSpace, spaceID, now)
+	s.publishSpaceChat(ctx, actor, spaceID, message)
+	return message, nil
+}
+
+// MarkSpaceRead clears the caller's unread count for space chat.
+func (s *ChatService) MarkSpaceRead(ctx context.Context, actor Identity, spaceID uuid.UUID) error {
+	if err := s.spaceRole(ctx, actor, spaceID, false); err != nil {
+		return err
+	}
+	return s.chats.MarkRead(ctx, actor.UserID, domain.ChatKindSpace, spaceID, s.clock.Now())
+}
+
+func (s *ChatService) publishSpaceChat(ctx context.Context, actor Identity, spaceID uuid.UUID, message domain.ChatMessage) {
+	if s.publisher == nil {
+		return
+	}
+	members, err := s.spaces.SpaceMembers(ctx, spaceID)
+	if err != nil {
+		return
+	}
+	for _, member := range members {
+		_ = s.publisher.PublishUser(ctx, UserEvent{
+			V:       1,
+			Type:    EventSpaceChatMessage,
+			UserID:  member.UserID,
+			ActorID: actor.UserID,
+			At:      s.clock.Now(),
+			Data: map[string]any{
+				"space_id": spaceID.String(),
+				"message":  message,
+			},
+		})
+	}
 }
 
 func (s *ChatService) publishBoardChat(ctx context.Context, actor Identity, boardID uuid.UUID, message domain.ChatMessage) {

@@ -182,6 +182,18 @@ func newTestStack(t *testing.T, publisher app.Publisher) *testStack {
 		t.Fatalf("create realtime service: %v", err)
 	}
 
+	chat, err := app.NewChatService(app.ChatServiceConfig{
+		Boards:    store,
+		Spaces:    store,
+		Chats:     store,
+		IDs:       id.Generator{},
+		Clock:     clock.System{},
+		Publisher: publisher,
+	})
+	if err != nil {
+		t.Fatalf("create chat service: %v", err)
+	}
+
 	publicURL, err := url.Parse("http://example.test")
 	if err != nil {
 		t.Fatalf("parse public url: %v", err)
@@ -193,6 +205,7 @@ func newTestStack(t *testing.T, publisher app.Publisher) *testStack {
 		Boards:       boards,
 		Content:      content,
 		Realtime:     realtime,
+		Chat:         chat,
 		Spaces:       spaces,
 		Invites:      invites,
 		PublicURL:    publicURL,

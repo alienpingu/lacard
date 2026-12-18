@@ -6,6 +6,7 @@
 	import { errorMessage } from '$lib/api/client';
 	import type { Board, Snapshot, Space } from '$lib/api/types';
 	import Icon from '$lib/components/Icon.svelte';
+	import SpaceChatPanel from '$lib/components/SpaceChatPanel.svelte';
 	import SpacePanel from '$lib/components/SpacePanel.svelte';
 	import SpaceViews from '$lib/components/SpaceViews.svelte';
 	import Spinner from '$lib/components/Spinner.svelte';
@@ -283,12 +284,15 @@
 
 		{#if error}<p class="error" role="alert">{error}</p>{/if}
 
-		<div class="view-tabs">
-			<ObcTabRow
-				tabs={viewTabs}
-				selected={spaceView}
-				onSelect={(id) => (spaceView = id as BoardViewMode)}
-			/>
+		<div class="space-toolbar">
+			<div class="view-tabs">
+				<ObcTabRow
+					tabs={viewTabs}
+					selected={spaceView}
+					onSelect={(id) => (spaceView = id as BoardViewMode)}
+				/>
+			</div>
+			<SpaceChatPanel {spaceId} />
 		</div>
 
 		{#if manageOpen}
@@ -626,7 +630,14 @@
 		font-weight: 600;
 	}
 
+	.space-toolbar {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+
 	.view-tabs {
+		flex: 1;
 		min-width: 0;
 		overflow-x: auto;
 		padding-bottom: 2px;
