@@ -4,6 +4,40 @@ All notable changes to LaCard are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions use
 semantic versioning.
 
+## v0.1.8 — 2026-12-19
+
+### Added
+
+- **Push coverage for chat** — opt-in `board_chat` and `space_chat` notification
+  preferences; board/space chat posts create notifications and push delivery for
+  eligible members (author excluded), mentions use the mention preference, push
+  payloads deep-link to `/b/{boardID}` or `/s/{spaceID}`, and the service worker
+  references existing icon assets. Refs #57.
+- **Board member removal UI** — owner-only boards members manager in the header
+  and "Remove from board" in the avatar profile overlay for removable non-owner
+  members, with confirmation and snapshot/presence refresh. Refs #59.
+- **Profile image URL** — additive `users.avatar_url` migration,
+  `PATCH /v1/auth/me`, Settings save/clear/preview UI, and image rendering with
+  initials fallback across members, presence, cards, comments, chats, user menu
+  and profile overlay. Refs #60.
+- **Agile point caps** — owner-managed board total and per-column point caps with
+  warn/block enforcement, active non-done load (Done column or `done` subtracts
+  points), optional day/week/month reset or Never, usage indicators in header and
+  columns, and reset-aware snapshot refresh. Refs #61.
+
+### Changed
+
+- **Notification overlay** — notifications panel now portals to a fixed z-index
+  1000 popover beside the bell, clamped to the viewport, with outside-click and
+  Escape dismissal and focus restore. Refs #58.
+- **Statistics donut** — donut now shows one slice per column (card count per
+  column) with the total equal to all cards across columns; completion progress
+  bar remains. Refs #62.
+
+### Fixed
+
+- Bumped the web package version to 0.1.8.
+
 ## v0.1.7 — 2026-12-18
 
 ### Added
