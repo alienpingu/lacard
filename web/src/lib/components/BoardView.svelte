@@ -14,7 +14,7 @@
 		type DueFilter
 	} from '$lib/utils/tree';
 
-	import Avatar from './Avatar.svelte';
+	import AvatarProfile from './AvatarProfile.svelte';
 	import BoardCalendar from './BoardCalendar.svelte';
 	import BoardColumn from './BoardColumn.svelte';
 	import BoardShare from './BoardShare.svelte';
@@ -234,11 +234,7 @@
 			<div class="members" aria-label="Board members">
 				{#each store.members.slice(0, 6) as member (member.user_id)}
 					<span class="member-avatar">
-						<Avatar
-							name={member.display_name}
-							size={30}
-							title={`${member.display_name} · ${member.email}`}
-						/>
+						<AvatarProfile name={member.display_name} email={member.email} size={30} />
 					</span>
 				{/each}
 				{#if store.members.length > 6}
@@ -288,7 +284,12 @@
 				<div class="online" title="Online now">
 					{#each store.presence.slice(0, 5) as user (user.id)}
 						<span class="online-person">
-							<Avatar name={user.name} size={26} title={`${user.name} · online`} />
+							<AvatarProfile
+								name={user.name}
+								email={store.members.find((member) => member.user_id === user.id)?.email ?? ''}
+								size={26}
+								align="right"
+							/>
 							<span class="online-dot" aria-hidden="true"></span>
 						</span>
 					{/each}
