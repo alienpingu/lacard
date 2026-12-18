@@ -5,6 +5,7 @@
 	import type { Card, ColumnView } from '$lib/api/types';
 	import { clickOutside } from '$lib/actions/clickOutside';
 	import type { BoardStore } from '$lib/stores/board.svelte';
+	import { formatEstimate } from '$lib/utils/date';
 	import { moveTargetFor, sameCardOrder } from '$lib/utils/dnd';
 
 	import CardTile from './CardTile.svelte';
@@ -213,6 +214,18 @@
 
 		<span class="count">{column.cards?.length ?? 0}</span>
 
+		{#if column.points_cap != null || (column.points_usage ?? 0) > 0}
+			<span
+				class="column-points"
+				class:over={column.points_cap != null && (column.points_usage ?? 0) > column.points_cap}
+				title={column.points_cap != null ? 'Active points / column cap' : 'Active points'}
+			>
+				{formatEstimate(column.points_usage ?? 0)}{#if column.points_cap != null}/{formatEstimate(
+						column.points_cap
+					)}{/if} pt
+			</span>
+		{/if}
+
 		<details class="menu" bind:open={menuOpen} use:clickOutside={() => (menuOpen = false)}>
 			<summary aria-label="Column actions"><Icon name="more" size={16} /></summary>
 			<div class="menu-panel">
@@ -291,6 +304,22 @@
 		border-radius: 12px;
 		background: color-mix(in srgb, var(--container-section-color) 52%, transparent);
 		flex: none;
+	}
+
+	.column-points {
+		padding: 2px 5px;
+		border-radius: 999px;
+		background: var(--lacard-hover);
+		font-size: 0.62rem;
+		white-space: nowrap;
+		opacity: 0.75;
+	}
+
+	.column-points.over {
+		background: color-mix(in srgb, var(--alert-error-color, #ff5630) 16%, transparent);
+		color: var(--alert-error-color, #ff5630);
+		opacity: 1;
+		font-weight: 600;
 	}
 
 	.column-head {

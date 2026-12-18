@@ -483,6 +483,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/boards/{boardID}/points-cap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set board point caps and reset schedule
+         * @description Owner only. Sets the board total point cap, warn/block mode, and optional reset interval (null/omitted disables).
+         */
+        patch: operations["boards-points-cap-set"];
+        trace?: never;
+    };
     "/v1/boards/{boardID}/snapshot": {
         parameters: {
             query?: never;
@@ -736,6 +756,26 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v1/columns/{columnID}/points-cap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set a column point cap
+         * @description Owner only. Sets or clears one column's active points cap.
+         */
+        patch: operations["columns-points-cap-set"];
         trace?: never;
     };
     "/v1/comments/{commentID}": {
@@ -1229,6 +1269,31 @@ export interface components {
         BoardListOutputBody: {
             items: components["schemas"]["BoardDTO"][] | null;
         };
+        BoardPointsSettingsDTO: {
+            board_id: string;
+            /** Format: double */
+            points_cap?: number;
+            points_cap_mode: string;
+            /** Format: date-time */
+            points_period_started_at?: string;
+            /** Format: date-time */
+            points_reset_at?: string;
+            /** Format: int64 */
+            points_reset_every?: number;
+            points_reset_unit?: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        BoardPointsSettingsInputBody: {
+            /** Format: double */
+            points_cap?: number;
+            /** @enum {string} */
+            points_cap_mode?: "warn" | "block";
+            /** Format: int64 */
+            points_reset_every?: number;
+            /** @enum {string} */
+            points_reset_unit?: "day" | "week" | "month";
+        };
         CardDTO: {
             assignee_id?: string;
             blocked: boolean;
@@ -1341,12 +1406,25 @@ export interface components {
         ColumnListOutputBody: {
             items: components["schemas"]["ColumnDTO"][] | null;
         };
+        ColumnPointsCapInputBody: {
+            /** Format: double */
+            points_cap?: number;
+        };
+        ColumnPointsCapOutputBody: {
+            column_id: string;
+            /** Format: double */
+            points_cap: number | null;
+        };
         ColumnViewDTO: {
             board_id: string;
             cards: components["schemas"]["CardDTO"][] | null;
             /** Format: date-time */
             created_at: string;
             id: string;
+            /** Format: double */
+            points_cap?: number;
+            /** Format: double */
+            points_usage?: number;
             /** Format: int64 */
             position: number;
             title: string;
@@ -1641,6 +1719,18 @@ export interface components {
             card_count: number;
             columns: components["schemas"]["ColumnViewDTO"][] | null;
             members: components["schemas"]["MemberDTO"][] | null;
+            /** Format: double */
+            points_cap?: number;
+            points_cap_mode?: string;
+            /** Format: date-time */
+            points_period_started_at?: string;
+            /** Format: date-time */
+            points_reset_at?: string;
+            /** Format: int64 */
+            points_reset_every?: number;
+            points_reset_unit?: string;
+            /** Format: double */
+            points_usage?: number;
             tags: components["schemas"]["TagDTO"][] | null;
             truncated: boolean;
         };
@@ -3824,6 +3914,77 @@ export interface operations {
             };
         };
     };
+    "boards-points-cap-set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                boardID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BoardPointsSettingsInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardPointsSettingsDTO"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "boards-snapshot": {
         parameters: {
             query?: {
@@ -5135,6 +5296,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ColumnDTO"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "columns-points-cap-set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                columnID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ColumnPointsCapInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ColumnPointsCapOutputBody"];
                 };
             };
             /** @description Unauthorized */

@@ -30,25 +30,29 @@ func newColumnDTO(column domain.Column) columnDTO {
 }
 
 type columnViewDTO struct {
-	ID        string    `json:"id"`
-	BoardID   string    `json:"board_id"`
-	Title     string    `json:"title"`
-	Position  int64     `json:"position"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-	Cards     []cardDTO `json:"cards"`
+	ID          string    `json:"id"`
+	BoardID     string    `json:"board_id"`
+	Title       string    `json:"title"`
+	Position    int64     `json:"position"`
+	PointsCap   *float64  `json:"points_cap,omitempty"`
+	PointsUsage float64   `json:"points_usage,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	Cards       []cardDTO `json:"cards"`
 }
 
 func newColumnViewDTO(view app.ColumnView) columnViewDTO {
 	column := newColumnDTO(view.Column)
 	dto := columnViewDTO{
-		ID:        column.ID,
-		BoardID:   column.BoardID,
-		Title:     column.Title,
-		Position:  column.Position,
-		CreatedAt: column.CreatedAt,
-		UpdatedAt: column.UpdatedAt,
-		Cards:     make([]cardDTO, 0, len(view.Cards)),
+		ID:          column.ID,
+		BoardID:     column.BoardID,
+		Title:       column.Title,
+		Position:    column.Position,
+		PointsCap:   view.PointsCap,
+		PointsUsage: view.PointsUsage,
+		CreatedAt:   column.CreatedAt,
+		UpdatedAt:   column.UpdatedAt,
+		Cards:       make([]cardDTO, 0, len(view.Cards)),
 	}
 	for _, card := range view.Cards {
 		dto.Cards = append(dto.Cards, newCardViewDTO(card))
@@ -220,22 +224,42 @@ func newCardViewDTO(view *app.CardView) cardDTO {
 }
 
 type snapshotDTO struct {
-	Board     boardDTO        `json:"board"`
-	Members   []memberDTO     `json:"members"`
-	Columns   []columnViewDTO `json:"columns"`
-	Tags      []tagDTO        `json:"tags"`
-	CardCount int             `json:"card_count"`
-	Truncated bool            `json:"truncated"`
+	Board                 boardDTO        `json:"board"`
+	Members               []memberDTO     `json:"members"`
+	Columns               []columnViewDTO `json:"columns"`
+	Tags                  []tagDTO        `json:"tags"`
+	CardCount             int             `json:"card_count"`
+	Truncated             bool            `json:"truncated"`
+	PointsCap             *float64        `json:"points_cap,omitempty"`
+	PointsCapMode         string          `json:"points_cap_mode,omitempty"`
+	PointsResetEvery      *int            `json:"points_reset_every,omitempty"`
+	PointsResetUnit       string          `json:"points_reset_unit,omitempty"`
+	PointsResetAt         *time.Time      `json:"points_reset_at,omitempty"`
+	PointsPeriodStartedAt *time.Time      `json:"points_period_started_at,omitempty"`
+	PointsUsage           float64         `json:"points_usage,omitempty"`
 }
 
 func newSnapshotDTO(snapshot app.BoardSnapshot) snapshotDTO {
 	dto := snapshotDTO{
-		Board:     newBoardDTO(snapshot.Board, snapshot.Role),
-		Members:   make([]memberDTO, 0, len(snapshot.Members)),
-		Columns:   make([]columnViewDTO, 0, len(snapshot.Columns)),
-		Tags:      make([]tagDTO, 0, len(snapshot.Tags)),
-		CardCount: snapshot.CardCount,
-		Truncated: snapshot.Truncated,
+		Board:            newBoardDTO(snapshot.Board, snapshot.Role),
+		Members:          make([]memberDTO, 0, len(snapshot.Members)),
+		Columns:          make([]columnViewDTO, 0, len(snapshot.Columns)),
+		Tags:             make([]tagDTO, 0, len(snapshot.Tags)),
+		CardCount:        snapshot.CardCount,
+		Truncated:        snapshot.Truncated,
+		PointsCap:        snapshot.PointsSettings.PointsCap,
+		PointsCapMode:    snapshot.PointsSettings.PointsCapMode,
+		PointsResetEvery: snapshot.PointsSettings.ResetEvery,
+		PointsResetUnit:  snapshot.PointsSettings.ResetUnit,
+		PointsUsage:      snapshot.PointsUsage,
+	}
+	if snapshot.PointsSettings.ResetAt != nil {
+		value := snapshot.PointsSettings.ResetAt.UTC()
+		dto.PointsResetAt = &value
+	}
+	if snapshot.PointsSettings.PeriodStartedAt != nil {
+		value := snapshot.PointsSettings.PeriodStartedAt.UTC()
+		dto.PointsPeriodStartedAt = &value
 	}
 	for _, member := range snapshot.Members {
 		dto.Members = append(dto.Members, newMemberDTO(member))

@@ -8,6 +8,7 @@
 	import { boards } from '$lib/stores/boards.svelte';
 	import { toasts } from '$lib/stores/toast.svelte';
 	import type { BoardStore, BoardViewMode } from '$lib/stores/board.svelte';
+	import { formatEstimate } from '$lib/utils/date';
 	import {
 		countCards,
 		filterColumns,
@@ -28,6 +29,7 @@
 	import CursorLayer from './CursorLayer.svelte';
 	import Icon from './Icon.svelte';
 	import ObcTabRow from './openbridge/ObcTabRow.svelte';
+	import PointsCapsPanel from './PointsCapsPanel.svelte';
 	import TagManager from './TagManager.svelte';
 	import TemplateManager from './TemplateManager.svelte';
 
@@ -255,6 +257,11 @@
 				{totalCards === 1 ? 'card' : 'cards'} · {store.members.length}
 				{store.members.length === 1 ? 'member' : 'members'}
 				{#if store.refreshing}<span class="sync">syncing…</span>{/if}
+				{#if store.pointsCap !== null}
+					<span class="points-summary" class:over={store.pointsOverCap}>
+						· {formatEstimate(store.pointsUsage)}/{formatEstimate(store.pointsCap)} pt cap
+					</span>
+				{/if}
 			</p>
 		</div>
 		<div class="people">
@@ -282,6 +289,7 @@
 				removingId={removingMemberId}
 				onRemove={requestRemoveMember}
 			/>
+			<PointsCapsPanel {store} />
 			<TagManager {store} />
 			<TemplateManager {store} />
 			<div class="meet">
@@ -627,6 +635,12 @@
 		margin: 6px 0 0;
 		font-size: 0.78rem;
 		opacity: 0.55;
+	}
+
+	.points-summary.over {
+		color: var(--alert-error-color, #ff5630);
+		opacity: 1;
+		font-weight: 600;
 	}
 
 	.sync {
