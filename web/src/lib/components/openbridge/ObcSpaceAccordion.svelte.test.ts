@@ -5,26 +5,31 @@ import { createRawSnippet } from 'svelte';
 import ObcSpaceAccordion from './ObcSpaceAccordion.svelte';
 
 describe('ObcSpaceAccordion', () => {
-	it('renders an OpenBridge accordion and toggles its content', async () => {
+	it('opens the space from the title and toggles boards from the arrow', async () => {
 		const content = createRawSnippet(() => ({
 			render: () => '<p>Board inside space</p>'
 		}));
 		const screen = await render(ObcSpaceAccordion, {
-			props: { title: 'Studio · 2', children: content }
+			props: { title: 'Studio', href: '/s/space-1', count: 2, children: content }
 		});
 
-		const accordion = screen.container.querySelector('obc-accordion-item') as HTMLElement & {
-			open: boolean;
-		};
-		expect(accordion).not.toBeNull();
-		expect(accordion.open).toBe(true);
+		const link = screen.container.querySelector<HTMLAnchorElement>('a.title-link');
+		expect(link).not.toBeNull();
+		expect(link!.getAttribute('href')).toBe('/s/space-1');
+		expect(link!.textContent).toContain('Studio');
+		expect(link!.textContent).toContain('2');
 		expect(screen.container.textContent).toContain('Board inside space');
 
-		const button = accordion.shadowRoot?.querySelector<HTMLButtonElement>('button.content-button');
-		expect(button).not.toBeNull();
-		button!.click();
-		await expect.poll(() => accordion.open).toBe(false);
-		button!.click();
-		await expect.poll(() => accordion.open).toBe(true);
+		const toggle = screen.container.querySelector<HTMLButtonElement>('button.toggle')!;
+		expect(toggle.getAttribute('aria-expanded')).toBe('true');
+		expect(toggle.getAttribute('aria-label')).toBe('Collapse Studio boards');
+		toggle.click();
+
+		await expect.poll(() => toggle.getAttribute('aria-expanded')).toBe('false');
+		expect(toggle.getAttribute('aria-label')).toBe('Expand Studio boards');
+		expect(screen.container.textContent).not.toContain('Board inside space');
+		toggle.click();
+		await expect.poll(() => toggle.getAttribute('aria-expanded')).toBe('true');
+		expect(screen.container.textContent).toContain('Board inside space');
 	});
 });

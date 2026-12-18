@@ -71,16 +71,22 @@ describe('AppShell', () => {
 		boards.clear();
 	});
 
-	it('renders spaces as OpenBridge accordions with board actions in a menu', async () => {
+	it('renders spaces as accordions with a space overview title link and arrow toggle', async () => {
 		const children = createRawSnippet(() => ({ render: () => '<p>Content</p>' }));
 		const screen = await render(AppShell, { props: { children } });
 
-		const accordion = screen.container.querySelector('obc-accordion-item') as HTMLElement & {
-			title: string;
-		};
+		const accordion = screen.container.querySelector('.space-accordion')!;
 		expect(accordion).not.toBeNull();
-		expect(accordion.title).toBe('Studio · 1');
-		expect(accordion.shadowRoot?.textContent).toContain('Studio');
+		const titleLink = accordion.querySelector<HTMLAnchorElement>('a.title-link')!;
+		expect(titleLink.textContent).toContain('Studio');
+		expect(titleLink.getAttribute('href')).toBe('/s/space-1');
+		const toggle = accordion.querySelector<HTMLButtonElement>('button.toggle')!;
+		expect(toggle.getAttribute('aria-expanded')).toBe('true');
+		toggle.click();
+		await expect.poll(() => toggle.getAttribute('aria-expanded')).toBe('false');
+		expect(accordion.textContent).not.toContain('Roadmap');
+		toggle.click();
+		await expect.poll(() => toggle.getAttribute('aria-expanded')).toBe('true');
 
 		const roadmapRow = Array.from(screen.container.querySelectorAll('.board-row')).find((row) =>
 			row.textContent?.includes('Roadmap')

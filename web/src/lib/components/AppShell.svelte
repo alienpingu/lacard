@@ -456,11 +456,7 @@
 				{#each boards.spaces as space (space.id)}
 					{@const group = boardsInSpace(space.id)}
 					<div class="space-group">
-						<ObcSpaceAccordion title={`${space.name} · ${group.length}`}>
-							<a class="space-link" href={`/s/${space.id}`} onclick={() => (sidebarOpen = false)}>
-								<span class="space-name">Open space</span>
-								<span class="space-count" aria-hidden="true">↗</span>
-							</a>
+						<ObcSpaceAccordion title={space.name} href={`/s/${space.id}`} count={group.length}>
 							{#each group as board, index (board.id)}
 								{@render boardRow(board, index, group)}
 							{/each}
@@ -856,39 +852,6 @@
 		flex-direction: column;
 		gap: 2px;
 		margin-bottom: 6px;
-	}
-
-	.space-link {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 8px;
-		flex: 1;
-		min-width: 0;
-		padding: 5px 7px;
-		border-radius: 7px;
-		color: inherit;
-		font-size: 0.72rem;
-		font-weight: 600;
-		letter-spacing: 0.04em;
-		text-decoration: none;
-		opacity: 0.62;
-	}
-
-	.space-link:hover {
-		background: var(--lacard-hover);
-		opacity: 1;
-	}
-
-	.space-name {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.space-count {
-		font-size: 0.65rem;
-		opacity: 0.6;
 	}
 
 	.board-row {
