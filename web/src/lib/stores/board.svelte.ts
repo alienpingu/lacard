@@ -34,6 +34,16 @@ import { nextSyncAction } from '$lib/realtime/version';
 
 export type BoardViewMode = 'board' | 'table' | 'calendar' | 'stats';
 
+const SUBCARDS_COLLAPSED_PREFIX = 'lacard-subcards-collapsed:';
+
+function readSubcardsCollapsed(boardId: string): boolean {
+	try {
+		return localStorage.getItem(`${SUBCARDS_COLLAPSED_PREFIX}${boardId}`) === '1';
+	} catch {
+		return false;
+	}
+}
+
 export class BoardStore {
 	boardId: string;
 	snapshot = $state<Snapshot | null>(null);
@@ -48,6 +58,7 @@ export class BoardStore {
 	moving = $state(false);
 	dragging = $state(false);
 	presence = $state<OnlineUser[]>([]);
+	subcardsCollapsed = $state(false);
 	cursors = $state<Record<string, LiveCursor>>({});
 	lastChatMessage = $state<ChatMessage | null>(null);
 	templates = $state<CardTemplate[]>([]);
@@ -92,9 +103,19 @@ export class BoardStore {
 			this.moving = false;
 		}
 		this.boardId = boardId;
+		this.subcardsCollapsed = readSubcardsCollapsed(boardId);
 		this.snapshot = null;
 		this.error = null;
 		await this.load();
+	}
+
+	setSubcardsCollapsed(value: boolean): void {
+		this.subcardsCollapsed = value;
+		try {
+			localStorage.setItem(`${SUBCARDS_COLLAPSED_PREFIX}${this.boardId}`, value ? '1' : '0');
+		} catch {
+			// Storage can be unavailable in private mode.
+		}
 	}
 
 	async load(): Promise<void> {

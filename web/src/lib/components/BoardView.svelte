@@ -366,6 +366,16 @@
 		{/if}
 
 		<div class="toolbar-end">
+			<button
+				type="button"
+				class="subcards-toggle"
+				aria-pressed={store.subcardsCollapsed}
+				title="Default state for sub-cards on cards"
+				onclick={() => store.setSubcardsCollapsed(!store.subcardsCollapsed)}
+			>
+				<Icon name="list" size={14} />
+				Sub-cards {store.subcardsCollapsed ? 'collapsed' : 'expanded'}
+			</button>
 			<ChatPanel {store} />
 		</div>
 	</div>
@@ -815,7 +825,28 @@
 	}
 
 	.toolbar-end {
+		display: flex;
+		align-items: center;
+		gap: 6px;
 		margin-left: auto;
+	}
+
+	.subcards-toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		min-height: 32px;
+		padding: 4px 9px;
+		border: 1px solid var(--lacard-border);
+		border-radius: 8px;
+		background: transparent;
+		color: inherit;
+		font-size: 0.76rem;
+	}
+
+	.subcards-toggle:hover,
+	.subcards-toggle[aria-pressed='true'] {
+		background: var(--lacard-hover);
 	}
 
 	.clear {
