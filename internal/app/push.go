@@ -159,7 +159,9 @@ func pushPayload(notification domain.Notification) map[string]any {
 		"kind":  notification.Kind,
 		"tag":   notification.ID.String(),
 	}
-	if cardID, ok := notification.Payload["card_id"].(string); ok && cardID != "" {
+	if spaceID, ok := notification.Payload["space_id"].(string); ok && spaceID != "" {
+		payload["url"] = fmt.Sprintf("/s/%s", spaceID)
+	} else if cardID, ok := notification.Payload["card_id"].(string); ok && cardID != "" {
 		boardID, _ := notification.Payload["board_id"].(string)
 		if boardID != "" {
 			payload["url"] = fmt.Sprintf("/b/%s/c/%s", boardID, cardID)
@@ -176,7 +178,10 @@ func pushCopy(notification domain.Notification) (string, string) {
 		title = value
 	} else if value, ok := notification.Payload["board_name"].(string); ok && value != "" {
 		title = value
+	} else if value, ok := notification.Payload["space_name"].(string); ok && value != "" {
+		title = value
 	}
+	preview, _ := notification.Payload["body"].(string)
 
 	switch notification.Kind {
 	case domain.NotificationAssigned:
@@ -188,11 +193,27 @@ func pushCopy(notification domain.Notification) (string, string) {
 	case domain.NotificationComment:
 		return title, "New comment on a card"
 	case domain.NotificationMention:
+		if source, _ := notification.Payload["source"].(string); source == "board_chat" || source == "space_chat" {
+			if preview != "" {
+				return title, "You were mentioned: " + preview
+			}
+			return title, "You were mentioned in chat"
+		}
 		return title, "You were mentioned"
 	case domain.NotificationBoardAdded:
 		return title, "You were added to a board"
 	case domain.NotificationBlockingCompleted:
 		return title, "A blocking card is complete"
+	case domain.NotificationBoardChat:
+		if preview != "" {
+			return title, preview
+		}
+		return title, "New message in board chat"
+	case domain.NotificationSpaceChat:
+		if preview != "" {
+			return title, preview
+		}
+		return title, "New message in space chat"
 	default:
 		return title, "You have a new notification"
 	}

@@ -21,7 +21,9 @@
 		comment: 'New comment',
 		mention: 'You were mentioned',
 		board_added: 'Added to a board',
-		blocking_completed: 'Blocking card completed'
+		blocking_completed: 'Blocking card completed',
+		board_chat: 'New board chat message',
+		space_chat: 'New space chat message'
 	};
 
 	onMount(() => {
@@ -94,8 +96,10 @@
 
 	function href(notification: Notification): string {
 		const payload = notification.payload;
+		const spaceId = typeof payload.space_id === 'string' ? payload.space_id : '';
 		const boardId = typeof payload.board_id === 'string' ? payload.board_id : '';
 		const cardId = typeof payload.card_id === 'string' ? payload.card_id : '';
+		if (spaceId) return `/s/${spaceId}`;
 		if (boardId && cardId) return `/b/${boardId}/c/${cardId}`;
 		if (boardId) return `/b/${boardId}`;
 		return '/boards';

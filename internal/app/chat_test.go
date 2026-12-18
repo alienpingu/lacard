@@ -18,11 +18,13 @@ func (c chatClock) Now() time.Time { return time.Time(c) }
 type chatBoards struct {
 	BoardRepository
 	boardID uuid.UUID
+	name    string
 	role    domain.Role
+	members []domain.Member
 }
 
 func (b chatBoards) BoardByID(context.Context, uuid.UUID) (domain.Board, error) {
-	return domain.Board{ID: b.boardID}, nil
+	return domain.Board{ID: b.boardID, Name: b.name}, nil
 }
 
 func (b chatBoards) Role(context.Context, uuid.UUID, uuid.UUID) (domain.Role, error) {
@@ -32,11 +34,23 @@ func (b chatBoards) Role(context.Context, uuid.UUID, uuid.UUID) (domain.Role, er
 	return b.role, nil
 }
 
+func (b chatBoards) Members(context.Context, uuid.UUID) ([]domain.Member, error) {
+	return append([]domain.Member(nil), b.members...), nil
+}
+
 type chatSpaces struct {
 	SpaceRepository
 	spaceID uuid.UUID
+	name    string
 	roles   map[uuid.UUID]domain.Role
 	members []domain.SpaceMember
+}
+
+func (s chatSpaces) SpaceByID(_ context.Context, id uuid.UUID) (domain.Space, error) {
+	if id != s.spaceID {
+		return domain.Space{}, domain.ErrNotFound
+	}
+	return domain.Space{ID: s.spaceID, Name: s.name}, nil
 }
 
 func (s chatSpaces) SpaceRole(_ context.Context, spaceID, userID uuid.UUID) (domain.Role, error) {
@@ -99,12 +113,42 @@ func (r *chatRepo) CountUnread(context.Context, uuid.UUID, string, uuid.UUID, ti
 }
 
 type chatFixture struct {
-	service *ChatService
-	repo    *chatRepo
-	boardID uuid.UUID
-	spaceID uuid.UUID
-	aliceID uuid.UUID
-	bobID   uuid.UUID
+	service  *ChatService
+	repo     *chatRepo
+	notifier *chatNotifier
+	boardID  uuid.UUID
+	spaceID  uuid.UUID
+	aliceID  uuid.UUID
+	bobID    uuid.UUID
+}
+
+type chatBoardCall struct {
+	boardID    uuid.UUID
+	boardName  string
+	recipients []uuid.UUID
+	mentions   []uuid.UUID
+	body       string
+}
+
+type chatSpaceCall struct {
+	spaceID    uuid.UUID
+	spaceName  string
+	recipients []uuid.UUID
+	mentions   []uuid.UUID
+	body       string
+}
+
+type chatNotifier struct {
+	boardCalls []chatBoardCall
+	spaceCalls []chatSpaceCall
+}
+
+func (n *chatNotifier) NotifyBoardChat(_ context.Context, _ Identity, boardID uuid.UUID, boardName string, recipients, mentions []uuid.UUID, body string) {
+	n.boardCalls = append(n.boardCalls, chatBoardCall{boardID, boardName, append([]uuid.UUID(nil), recipients...), append([]uuid.UUID(nil), mentions...), body})
+}
+
+func (n *chatNotifier) NotifySpaceChat(_ context.Context, _ Identity, spaceID uuid.UUID, spaceName string, recipients, mentions []uuid.UUID, body string) {
+	n.spaceCalls = append(n.spaceCalls, chatSpaceCall{spaceID, spaceName, append([]uuid.UUID(nil), recipients...), append([]uuid.UUID(nil), mentions...), body})
 }
 
 func newChatFixture(t *testing.T) chatFixture {
@@ -114,8 +158,10 @@ func newChatFixture(t *testing.T) chatFixture {
 	alice := domain.User{ID: uuid.New(), DisplayName: "Alice", Email: "alice@example.com"}
 	bob := domain.User{ID: uuid.New(), DisplayName: "Bob", Email: "bob@example.com"}
 	repo := &chatRepo{}
+	notifier := &chatNotifier{}
 	spaces := chatSpaces{
 		spaceID: spaceID,
+		name:    "Studio",
 		roles: map[uuid.UUID]domain.Role{
 			alice.ID: domain.RoleOwner,
 			bob.ID:   domain.RoleMember,
@@ -126,16 +172,25 @@ func newChatFixture(t *testing.T) chatFixture {
 		},
 	}
 	service, err := NewChatService(ChatServiceConfig{
-		Boards: chatBoards{boardID: boardID, role: domain.RoleMember},
-		Spaces: spaces,
-		Chats:  repo,
-		IDs:    uuidGenerator{},
-		Clock:  chatClock(time.Unix(1_800_000_000, 0)),
+		Boards: chatBoards{
+			boardID: boardID,
+			name:    "Roadmap",
+			role:    domain.RoleMember,
+			members: []domain.Member{
+				{UserID: alice.ID, DisplayName: alice.DisplayName, Email: alice.Email, Role: domain.RoleOwner},
+				{UserID: bob.ID, DisplayName: bob.DisplayName, Email: bob.Email, Role: domain.RoleMember},
+			},
+		},
+		Spaces:        spaces,
+		Chats:         repo,
+		IDs:           uuidGenerator{},
+		Clock:         chatClock(time.Unix(1_800_000_000, 0)),
+		Notifications: notifier,
 	})
 	if err != nil {
 		t.Fatalf("new chat service: %v", err)
 	}
-	return chatFixture{service: service, repo: repo, boardID: boardID, spaceID: spaceID, aliceID: alice.ID, bobID: bob.ID}
+	return chatFixture{service: service, repo: repo, notifier: notifier, boardID: boardID, spaceID: spaceID, aliceID: alice.ID, bobID: bob.ID}
 }
 
 type uuidGenerator struct{}
@@ -232,5 +287,39 @@ func TestSpaceChatPublishesToMembers(t *testing.T) {
 	}
 	if !seen[f.aliceID] || !seen[f.bobID] {
 		t.Fatalf("published users = %#v", seen)
+	}
+}
+
+func TestChatNotifiesBoardAndSpaceMembersWithMentions(t *testing.T) {
+	f := newChatFixture(t)
+	alice := Identity{UserID: f.aliceID, DisplayName: "Alice", Email: "alice@example.com", Kind: domain.AuthKindSession}
+	body := "hello " + domain.FormatMention("Bob", f.bobID)
+
+	if _, err := f.service.PostBoard(context.Background(), alice, f.boardID, body); err != nil {
+		t.Fatalf("post board: %v", err)
+	}
+	if len(f.notifier.boardCalls) != 1 {
+		t.Fatalf("board notification calls = %d", len(f.notifier.boardCalls))
+	}
+	boardCall := f.notifier.boardCalls[0]
+	if boardCall.boardID != f.boardID || boardCall.boardName != "Roadmap" {
+		t.Fatalf("board call = %+v", boardCall)
+	}
+	if len(boardCall.recipients) != 2 || len(boardCall.mentions) != 1 || boardCall.mentions[0] != f.bobID {
+		t.Fatalf("board recipients/mentions = %+v", boardCall)
+	}
+
+	if _, err := f.service.PostSpace(context.Background(), alice, f.spaceID, body); err != nil {
+		t.Fatalf("post space: %v", err)
+	}
+	if len(f.notifier.spaceCalls) != 1 {
+		t.Fatalf("space notification calls = %d", len(f.notifier.spaceCalls))
+	}
+	spaceCall := f.notifier.spaceCalls[0]
+	if spaceCall.spaceID != f.spaceID || spaceCall.spaceName != "Studio" {
+		t.Fatalf("space call = %+v", spaceCall)
+	}
+	if len(spaceCall.recipients) != 2 || len(spaceCall.mentions) != 1 || spaceCall.mentions[0] != f.bobID {
+		t.Fatalf("space recipients/mentions = %+v", spaceCall)
 	}
 }

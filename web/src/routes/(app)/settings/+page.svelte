@@ -40,7 +40,9 @@
 		comment: 'New comment on my card',
 		mention: 'Mentioned in a card or comment',
 		board_added: 'Added to a board',
-		blocking_completed: 'Blocking card completed'
+		blocking_completed: 'Blocking card completed',
+		board_chat: 'New messages in board chat (opt-in)',
+		space_chat: 'New messages in space chat (opt-in)'
 	};
 
 	const dateFormat = new Intl.DateTimeFormat(undefined, {

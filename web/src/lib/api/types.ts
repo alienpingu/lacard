@@ -139,7 +139,9 @@ export type NotificationKind =
 	| 'comment'
 	| 'mention'
 	| 'board_added'
-	| 'blocking_completed';
+	| 'blocking_completed'
+	| 'board_chat'
+	| 'space_chat';
 
 export type Notification = {
 	id: string;
