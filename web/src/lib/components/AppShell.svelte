@@ -325,11 +325,6 @@
 
 		<NotificationBell />
 
-		<a class="top-link" href="/messages">
-			<Icon name="comment" size={16} />
-			<span>Messages</span>
-		</a>
-
 		<a class="top-link" href="/my">
 			<Icon name="calendar" size={16} />
 			<span>My cards</span>

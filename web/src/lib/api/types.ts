@@ -104,11 +104,10 @@ export type LiveCursor = {
 	ts: number;
 };
 
-/** One plain-text message in board chat or a direct conversation. */
+/** One plain-text message in board chat. */
 export type ChatMessage = {
 	id: string;
 	board_id?: string;
-	conversation_id?: string;
 	author_id: string;
 	author_name: string;
 	author_email: string;
@@ -120,15 +119,6 @@ export type ChatPage = {
 	messages: ChatMessage[];
 	has_more: boolean;
 	unread: number;
-};
-
-export type DMConversation = {
-	id: string;
-	peer_id: string;
-	peer_name: string;
-	peer_email: string;
-	unread: number;
-	updated_at: string;
 };
 
 /** Envelope published to user:<id>. */

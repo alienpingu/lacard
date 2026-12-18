@@ -41,7 +41,6 @@ const (
 	EventCursorMoved = "cursor.moved"
 
 	EventChatMessage         = "chat.message"
-	EventDMMessage           = "dm.message"
 	EventNotificationCreated = "notification.created"
 )
 

@@ -179,7 +179,6 @@ func newServeCmd() *cobra.Command {
 
 			chatService, err := app.NewChatService(app.ChatServiceConfig{
 				Boards:    store,
-				Users:     store,
 				Chats:     store,
 				IDs:       id.Generator{},
 				Clock:     clock.System{},
