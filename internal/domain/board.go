@@ -64,6 +64,7 @@ type Member struct {
 	UserID      uuid.UUID
 	Email       string
 	DisplayName string
+	AvatarURL   string
 	Role        Role
 	JoinedAt    time.Time
 }

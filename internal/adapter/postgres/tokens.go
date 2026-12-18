@@ -27,14 +27,14 @@ func (s *Store) APITokenByHash(ctx context.Context, hash []byte) (domain.APIToke
 
 	err := s.q(ctx).QueryRow(ctx, `
 		SELECT t.id, t.user_id, t.name, t.token_hash, t.prefix, t.scopes, t.expires_at, t.last_used_at, t.created_at,
-		       u.id, u.email, u.display_name, u.password_hash, u.is_admin, u.disabled_at, u.created_at, u.updated_at
+		       u.id, u.email, u.display_name, COALESCE(u.avatar_url, ''), u.password_hash, u.is_admin, u.disabled_at, u.created_at, u.updated_at
 		FROM api_tokens t
 		JOIN users u ON u.id = t.user_id
 		WHERE t.token_hash = $1 AND (t.expires_at IS NULL OR t.expires_at > now())
 	`, hash).Scan(
 		&token.ID, &token.UserID, &token.Name, &token.TokenHash, &token.Prefix,
 		&token.Scopes, &token.ExpiresAt, &token.LastUsedAt, &token.CreatedAt,
-		&user.ID, &user.Email, &user.DisplayName, &user.PasswordHash, &user.IsAdmin, &user.DisabledAt, &user.CreatedAt, &user.UpdatedAt,
+		&user.ID, &user.Email, &user.DisplayName, &user.AvatarURL, &user.PasswordHash, &user.IsAdmin, &user.DisabledAt, &user.CreatedAt, &user.UpdatedAt,
 	)
 	if err != nil {
 		return domain.APIToken{}, domain.User{}, readError(err)

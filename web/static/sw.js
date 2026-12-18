@@ -21,8 +21,8 @@ self.addEventListener('push', (event) => {
 			body: data.body || '',
 			tag: data.tag,
 			data: { url: data.url || '/' },
-			icon: '/icon.svg',
-			badge: '/icon.svg'
+			icon: '/icon-192.png',
+			badge: '/icon.png'
 		})
 	);
 });

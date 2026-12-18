@@ -9,6 +9,7 @@
 		TokenCreateResponse,
 		TokenListResponse
 	} from '$lib/api/types';
+	import Avatar from '$lib/components/Avatar.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Spinner from '$lib/components/Spinner.svelte';
 	import { cursorSettings } from '$lib/stores/cursorSettings.svelte';
@@ -32,6 +33,47 @@
 	let pushEnabled = $state(false);
 	let pushBusy = $state(false);
 	let pushNote = $state<string | null>(null);
+	let avatarDraft = $state('');
+	let avatarSaving = $state(false);
+	let avatarError = $state<string | null>(null);
+	let avatarLoaded = false;
+
+	$effect(() => {
+		if (avatarLoaded || !session.user) return;
+		avatarDraft = session.user.avatar_url ?? '';
+		avatarLoaded = true;
+	});
+
+	async function saveAvatar(event: SubmitEvent): Promise<void> {
+		event.preventDefault();
+		if (avatarSaving) return;
+		avatarSaving = true;
+		avatarError = null;
+		try {
+			const updated = await session.updateAvatar(avatarDraft.trim());
+			avatarDraft = updated.avatar_url ?? '';
+			toasts.push('Profile image updated.', 'success');
+		} catch (err) {
+			avatarError = errorMessage(err);
+		} finally {
+			avatarSaving = false;
+		}
+	}
+
+	async function clearAvatar(): Promise<void> {
+		if (avatarSaving) return;
+		avatarSaving = true;
+		avatarError = null;
+		try {
+			const updated = await session.updateAvatar('');
+			avatarDraft = updated.avatar_url ?? '';
+			toasts.push('Profile image cleared.', 'success');
+		} catch (err) {
+			avatarError = errorMessage(err);
+		} finally {
+			avatarSaving = false;
+		}
+	}
 
 	const notificationLabels: Record<string, string> = {
 		assigned: 'Assigned to a card',
@@ -40,7 +82,9 @@
 		comment: 'New comment on my card',
 		mention: 'Mentioned in a card or comment',
 		board_added: 'Added to a board',
-		blocking_completed: 'Blocking card completed'
+		blocking_completed: 'Blocking card completed',
+		board_chat: 'New messages in board chat (opt-in)',
+		space_chat: 'New messages in space chat (opt-in)'
 	};
 
 	const dateFormat = new Intl.DateTimeFormat(undefined, {
@@ -284,14 +328,47 @@
 	<section class="card">
 		<h2>Profile</h2>
 		<div class="profile">
-			<div>
-				<strong>{session.user?.display_name}</strong>
-				<p>{session.user?.email}</p>
+			<div class="profile-id">
+				<Avatar name={session.user?.display_name ?? '?'} imageUrl={avatarDraft.trim()} size={44} />
+				<div>
+					<strong>{session.user?.display_name}</strong>
+					<p>{session.user?.email}</p>
+				</div>
 			</div>
 			<button type="button" class="danger-outline" onclick={signOut}>
 				<Icon name="logout" size={15} /> Sign out
 			</button>
 		</div>
+		<form class="avatar-form" onsubmit={saveAvatar}>
+			<label class="field" for="profile-avatar-url">
+				<span>Profile image URL</span>
+				<input
+					id="profile-avatar-url"
+					type="url"
+					bind:value={avatarDraft}
+					placeholder="https://example.com/avatar.png"
+					maxlength="2048"
+					aria-label="Profile image URL"
+				/>
+			</label>
+			<div class="avatar-actions">
+				<button type="submit" class="primary" disabled={avatarSaving}>
+					{avatarSaving ? 'Saving…' : 'Save image'}
+				</button>
+				{#if session.user?.avatar_url}
+					<button
+						type="button"
+						class="danger-outline"
+						disabled={avatarSaving}
+						onclick={clearAvatar}
+					>
+						Clear
+					</button>
+				{/if}
+			</div>
+			<p class="help">Paste a link to a square image (http/https). Leave empty to use initials.</p>
+			{#if avatarError}<p class="avatar-error" role="alert">{avatarError}</p>{/if}
+		</form>
 	</section>
 
 	<section class="card">
@@ -541,6 +618,35 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 14px;
+	}
+
+	.profile-id {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-width: 0;
+	}
+
+	.avatar-form {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		margin-top: 14px;
+		padding-top: 12px;
+		border-top: 1px solid var(--lacard-border);
+	}
+
+	.avatar-actions {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+
+	.avatar-error {
+		margin: 0;
+		color: var(--alert-error-color, #ff5630);
+		font-size: 0.74rem;
 	}
 
 	.profile strong {

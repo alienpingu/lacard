@@ -34,6 +34,16 @@ import { nextSyncAction } from '$lib/realtime/version';
 
 export type BoardViewMode = 'board' | 'table' | 'calendar' | 'stats';
 
+async function capError(response: Response, fallback: string): Promise<string> {
+	try {
+		const data = (await response.json()) as { detail?: string };
+		if (typeof data.detail === 'string' && data.detail) return data.detail;
+	} catch {
+		// Fall back to the HTTP status when the body is not JSON.
+	}
+	return `${fallback} (${response.status})`;
+}
+
 const SUBCARDS_COLLAPSED_PREFIX = 'lacard-subcards-collapsed:';
 
 function readSubcardsCollapsed(boardId: string): boolean {
@@ -66,6 +76,7 @@ export class BoardStore {
 
 	private request = 0;
 	private syncTimer: ReturnType<typeof setTimeout> | null = null;
+	private pointsResetTimer: ReturnType<typeof setTimeout> | null = null;
 	/** Highest event version seen, even while a snapshot is still loading. */
 	private highestEventVersion = 0;
 
@@ -87,6 +98,34 @@ export class BoardStore {
 
 	get tags(): Tag[] {
 		return this.snapshot?.tags ?? [];
+	}
+
+	get pointsCap(): number | null {
+		return this.snapshot?.points_cap ?? null;
+	}
+
+	get pointsCapMode(): 'warn' | 'block' {
+		return (this.snapshot?.points_cap_mode as 'warn' | 'block' | undefined) ?? 'warn';
+	}
+
+	get pointsUsage(): number {
+		return this.snapshot?.points_usage ?? 0;
+	}
+
+	get pointsResetEvery(): number | null {
+		return this.snapshot?.points_reset_every ?? null;
+	}
+
+	get pointsResetUnit(): 'day' | 'week' | 'month' | '' {
+		return (this.snapshot?.points_reset_unit as 'day' | 'week' | 'month' | undefined) ?? '';
+	}
+
+	get pointsResetAt(): string | null {
+		return this.snapshot?.points_reset_at ?? null;
+	}
+
+	get pointsOverCap(): boolean {
+		return this.pointsCap !== null && this.pointsUsage > this.pointsCap;
 	}
 
 	async open(boardId: string): Promise<void> {
@@ -132,6 +171,7 @@ export class BoardStore {
 			);
 			if (request !== this.request) return;
 			this.snapshot = data;
+			this.schedulePointsReset();
 			// An event may have arrived while the first snapshot was in flight.
 			if (this.highestEventVersion > data.board.version) this.scheduleSync(true);
 		} catch (err) {
@@ -211,6 +251,10 @@ export class BoardStore {
 			clearTimeout(this.syncTimer);
 			this.syncTimer = null;
 		}
+		if (this.pointsResetTimer !== null) {
+			clearTimeout(this.pointsResetTimer);
+			this.pointsResetTimer = null;
+		}
 		this.presence = [];
 		this.cursors = {};
 		this.lastChatMessage = null;
@@ -234,6 +278,61 @@ export class BoardStore {
 		if (!response.ok) throw new Error(`Could not update call link (${response.status})`);
 		await this.load();
 		await boards.load(true);
+	}
+
+	async removeMember(userId: string): Promise<void> {
+		const response = await fetch(`/api/v1/boards/${this.boardId}/members/${userId}`, {
+			method: 'DELETE',
+			credentials: 'include'
+		});
+		if (!response.ok) throw new Error(`Could not remove member (${response.status})`);
+		this.presence = this.presence.filter((user) => user.id !== userId);
+		await this.load();
+	}
+
+	async setBoardPointsCap(settings: {
+		points_cap: number | null;
+		points_cap_mode: 'warn' | 'block';
+		points_reset_every: number | null;
+		points_reset_unit: 'day' | 'week' | 'month' | '';
+	}): Promise<void> {
+		const response = await fetch(`/api/v1/boards/${this.boardId}/points-cap`, {
+			method: 'PATCH',
+			credentials: 'include',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(settings)
+		});
+		if (!response.ok) throw new Error(await capError(response, 'Could not save point caps'));
+		await this.load();
+	}
+
+	async setColumnPointsCap(columnId: string, pointsCap: number | null): Promise<void> {
+		const response = await fetch(`/api/v1/columns/${columnId}/points-cap`, {
+			method: 'PATCH',
+			credentials: 'include',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ points_cap: pointsCap })
+		});
+		if (!response.ok) throw new Error(await capError(response, 'Could not save column cap'));
+		await this.load();
+	}
+
+	private schedulePointsReset(): void {
+		if (this.pointsResetTimer) {
+			clearTimeout(this.pointsResetTimer);
+			this.pointsResetTimer = null;
+		}
+		const resetAt = this.snapshot?.points_reset_at;
+		if (!resetAt) return;
+		const delay = Date.parse(resetAt) - Date.now();
+		if (!Number.isFinite(delay)) return;
+		this.pointsResetTimer = setTimeout(
+			() => {
+				this.pointsResetTimer = null;
+				void this.load();
+			},
+			Math.max(0, Math.min(delay + 800, 2_147_483_647))
+		);
 	}
 
 	async searchUsers(query: string): Promise<UserSuggestion[]> {

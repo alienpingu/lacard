@@ -16,6 +16,8 @@ const (
 	NotificationMention           = "mention"
 	NotificationBoardAdded        = "board_added"
 	NotificationBlockingCompleted = "blocking_completed"
+	NotificationBoardChat         = "board_chat"
+	NotificationSpaceChat         = "space_chat"
 )
 
 // NotificationKinds lists every kind a user can enable or disable.
@@ -27,6 +29,19 @@ var NotificationKinds = []string{
 	NotificationMention,
 	NotificationBoardAdded,
 	NotificationBlockingCompleted,
+	NotificationBoardChat,
+	NotificationSpaceChat,
+}
+
+// DefaultNotificationEnabled reports the opt-in default for a kind.
+// Chat kinds are opt-in (off by default); existing kinds stay on by default.
+func DefaultNotificationEnabled(kind string) bool {
+	switch kind {
+	case NotificationBoardChat, NotificationSpaceChat:
+		return false
+	default:
+		return true
+	}
 }
 
 // ValidNotificationKind reports whether kind is supported.

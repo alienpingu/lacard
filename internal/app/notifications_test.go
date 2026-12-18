@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -10,6 +11,40 @@ import (
 
 	"github.com/alienpingu/lacard/internal/domain"
 )
+
+type notifPusher struct {
+	mu     sync.Mutex
+	users  []uuid.UUID
+	notifs []domain.Notification
+}
+
+func (p *notifPusher) PushNotification(_ context.Context, userID uuid.UUID, notification domain.Notification) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.users = append(p.users, userID)
+	p.notifs = append(p.notifs, notification)
+	return nil
+}
+
+func (p *notifPusher) snapshot() ([]uuid.UUID, []domain.Notification) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]uuid.UUID(nil), p.users...), append([]domain.Notification(nil), p.notifs...)
+}
+
+func waitForPushCount(t *testing.T, p *notifPusher, want int) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		users, _ := p.snapshot()
+		if len(users) >= want {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	users, _ := p.snapshot()
+	t.Fatalf("push count = %d, want %d", len(users), want)
+}
 
 type notifRepo struct {
 	NotificationRepository
@@ -134,5 +169,108 @@ func TestNotificationMarkReadScoped(t *testing.T) {
 	}
 	if err := service.MarkRead(context.Background(), actor, target); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("cross-user mark read error = %v", err)
+	}
+}
+
+func TestNotificationChatOptInDefaultsMentionsAndPush(t *testing.T) {
+	service, repo, publisher := newNotificationFixture(t)
+	pusher := &notifPusher{}
+	service.push = pusher
+	actorID, bobID, carolID, boardID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	actor := Identity{UserID: actorID, DisplayName: "Alice", Kind: domain.AuthKindSession}
+	body := "hello " + domain.FormatMention("Bob", bobID)
+
+	service.NotifyBoardChat(context.Background(), actor, boardID, "Roadmap", []uuid.UUID{actorID, bobID, carolID}, []uuid.UUID{bobID}, body)
+
+	if len(repo.byUser[actorID]) != 0 {
+		t.Fatal("author received their own chat notification")
+	}
+	if len(repo.byUser[bobID]) != 1 || repo.byUser[bobID][0].Kind != domain.NotificationMention {
+		t.Fatalf("mentioned notifications = %+v", repo.byUser[bobID])
+	}
+	if len(repo.byUser[carolID]) != 0 {
+		t.Fatal("opt-in board chat notification was sent by default")
+	}
+	if len(publisher.userEvents) != 1 || publisher.userEvents[0].UserID != bobID {
+		t.Fatalf("user events = %+v", publisher.userEvents)
+	}
+	waitForPushCount(t, pusher, 1)
+
+	// Opt in Carol to board chat and verify preference persistence.
+	if err := service.SetPreference(context.Background(), actor, domain.NotificationBoardChat, true); err != nil {
+		t.Fatalf("set preference: %v", err)
+	}
+	repo.preferences = map[uuid.UUID]map[string]bool{
+		carolID: {domain.NotificationBoardChat: true},
+	}
+	service.NotifyBoardChat(context.Background(), actor, boardID, "Roadmap", []uuid.UUID{actorID, bobID, carolID}, nil, "second message")
+
+	if len(repo.byUser[carolID]) != 1 || repo.byUser[carolID][0].Kind != domain.NotificationBoardChat {
+		t.Fatalf("opted-in chat notifications = %+v", repo.byUser[carolID])
+	}
+	if repo.byUser[carolID][0].Payload["body"] != "second message" {
+		t.Fatalf("payload = %+v", repo.byUser[carolID][0].Payload)
+	}
+	waitForPushCount(t, pusher, 2)
+}
+
+func TestNotificationSpaceChatAndPreferenceDefaults(t *testing.T) {
+	service, repo, _ := newNotificationFixture(t)
+	actorID, bobID, spaceID := uuid.New(), uuid.New(), uuid.New()
+	actor := Identity{UserID: actorID, DisplayName: "Alice", Kind: domain.AuthKindSession}
+
+	preferences, err := service.Preferences(context.Background(), actor)
+	if err != nil {
+		t.Fatalf("preferences: %v", err)
+	}
+	defaults := map[string]bool{}
+	for _, preference := range preferences {
+		defaults[preference.Kind] = preference.Enabled
+	}
+	if defaults[domain.NotificationBoardChat] || defaults[domain.NotificationSpaceChat] {
+		t.Fatalf("chat kinds should default opt-in off: %+v", defaults)
+	}
+	if !defaults[domain.NotificationAssigned] {
+		t.Fatalf("existing kinds should stay on by default: %+v", defaults)
+	}
+
+	repo.preferences = map[uuid.UUID]map[string]bool{
+		bobID: {domain.NotificationSpaceChat: true},
+	}
+	service.NotifySpaceChat(context.Background(), actor, spaceID, "Studio", []uuid.UUID{actorID, bobID}, nil, "space hello")
+	if len(repo.byUser[bobID]) != 1 || repo.byUser[bobID][0].Kind != domain.NotificationSpaceChat {
+		t.Fatalf("space chat notifications = %+v", repo.byUser[bobID])
+	}
+	// Explicit opt-out still wins.
+	repo.preferences[bobID][domain.NotificationSpaceChat] = false
+	service.NotifySpaceChat(context.Background(), actor, spaceID, "Studio", []uuid.UUID{bobID}, nil, "hidden")
+	if len(repo.byUser[bobID]) != 1 {
+		t.Fatalf("opt-out notification was created: %+v", repo.byUser[bobID])
+	}
+}
+
+func TestPushPayloadChatDeepLinksAndCopy(t *testing.T) {
+	board := domain.Notification{ID: uuid.New(), Kind: domain.NotificationBoardChat, Payload: map[string]any{
+		"board_id": "b1", "board_name": "Roadmap", "body": "ship it",
+	}}
+	payload := pushPayload(board)
+	if payload["url"] != "/b/b1" || payload["title"] != "Roadmap" || payload["body"] != "ship it" {
+		t.Fatalf("board payload = %+v", payload)
+	}
+
+	space := domain.Notification{ID: uuid.New(), Kind: domain.NotificationSpaceChat, Payload: map[string]any{
+		"space_id": "s1", "space_name": "Studio", "body": "hello space",
+	}}
+	payload = pushPayload(space)
+	if payload["url"] != "/s/s1" || payload["title"] != "Studio" || payload["body"] != "hello space" {
+		t.Fatalf("space payload = %+v", payload)
+	}
+
+	mention := domain.Notification{ID: uuid.New(), Kind: domain.NotificationMention, Payload: map[string]any{
+		"space_id": "s1", "space_name": "Studio", "source": "space_chat", "body": "hi @Bob",
+	}}
+	payload = pushPayload(mention)
+	if payload["url"] != "/s/s1" || payload["body"] != "You were mentioned: hi @Bob" {
+		t.Fatalf("mention payload = %+v", payload)
 	}
 }

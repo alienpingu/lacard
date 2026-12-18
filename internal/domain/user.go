@@ -3,6 +3,7 @@ package domain
 import (
 	"fmt"
 	"net/mail"
+	"net/url"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ const (
 	MaxPasswordLength    = 200
 	MaxEmailLength       = 320
 	MaxDisplayNameLength = 80
+	MaxAvatarURLLength   = 2048
 )
 
 // User is an account. PasswordHash is a PHC-encoded Argon2id hash.
@@ -21,6 +23,7 @@ type User struct {
 	ID           uuid.UUID
 	Email        string
 	DisplayName  string
+	AvatarURL    string
 	PasswordHash string
 	IsAdmin      bool
 	DisabledAt   *time.Time
@@ -84,6 +87,24 @@ func ValidateDisplayName(name string) error {
 	}
 	if len(name) > MaxDisplayNameLength {
 		return Invalid("display_name", fmt.Sprintf("must be at most %d characters", MaxDisplayNameLength))
+	}
+	return nil
+}
+
+// NormalizeAvatarURL trims surrounding whitespace; blank clears the image.
+func NormalizeAvatarURL(raw string) string { return strings.TrimSpace(raw) }
+
+// ValidateAvatarURL accepts blank (clear) or an absolute http(s) image URL.
+func ValidateAvatarURL(raw string) error {
+	if raw == "" {
+		return nil
+	}
+	if len(raw) > MaxAvatarURLLength {
+		return Invalid("avatar_url", fmt.Sprintf("must be at most %d characters", MaxAvatarURLLength))
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return Invalid("avatar_url", "must be an http or https URL")
 	}
 	return nil
 }

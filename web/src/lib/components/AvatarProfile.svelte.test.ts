@@ -1,5 +1,5 @@
 import { userEvent } from 'vitest/browser';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
 import AvatarProfile from './AvatarProfile.svelte';
@@ -36,5 +36,25 @@ describe('AvatarProfile', () => {
 		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 		await expect.poll(() => screen.container.querySelector('.profile-panel')).toBeNull();
 		await expect.poll(() => document.activeElement === trigger).toBe(true);
+	});
+
+	it('shows Remove from board only when removal is allowed', async () => {
+		const onRemove = vi.fn();
+		const screen = await render(AvatarProfile, {
+			props: {
+				name: 'Bob Member',
+				email: 'bob@example.com',
+				canRemove: true,
+				onRemove
+			}
+		});
+		const trigger = screen.container.querySelector<HTMLButtonElement>('button.avatar-trigger')!;
+		trigger.click();
+		await expect.poll(() => screen.container.querySelector('.profile-panel')).not.toBeNull();
+		const remove = screen.container.querySelector<HTMLButtonElement>('.remove-action')!;
+		expect(remove.textContent).toBe('Remove from board');
+		remove.click();
+		await expect.poll(() => onRemove.mock.calls.length).toBe(1);
+		await expect.poll(() => screen.container.querySelector('.profile-panel')).toBeNull();
 	});
 });

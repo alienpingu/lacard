@@ -17,23 +17,25 @@ const (
 
 // ChatServiceConfig wires board and space chat.
 type ChatServiceConfig struct {
-	Boards    BoardRepository
-	Spaces    SpaceRepository
-	Chats     ChatRepository
-	IDs       IDGenerator
-	Clock     Clock
-	Publisher Publisher
+	Boards        BoardRepository
+	Spaces        SpaceRepository
+	Chats         ChatRepository
+	IDs           IDGenerator
+	Clock         Clock
+	Publisher     Publisher
+	Notifications ChatNotifications
 }
 
 // ChatService implements board and space chat history, unread state, and posting.
 type ChatService struct {
-	boards    BoardRepository
-	spaces    SpaceRepository
-	chats     ChatRepository
-	ids       IDGenerator
-	clock     Clock
-	publisher Publisher
-	access    Access
+	boards        BoardRepository
+	spaces        SpaceRepository
+	chats         ChatRepository
+	ids           IDGenerator
+	clock         Clock
+	publisher     Publisher
+	notifications ChatNotifications
+	access        Access
 }
 
 // NewChatService validates dependencies.
@@ -42,13 +44,14 @@ func NewChatService(cfg ChatServiceConfig) (*ChatService, error) {
 		return nil, fmt.Errorf("chat service: all dependencies are required")
 	}
 	return &ChatService{
-		boards:    cfg.Boards,
-		spaces:    cfg.Spaces,
-		chats:     cfg.Chats,
-		ids:       cfg.IDs,
-		clock:     cfg.Clock,
-		publisher: cfg.Publisher,
-		access:    NewAccess(cfg.Boards),
+		boards:        cfg.Boards,
+		spaces:        cfg.Spaces,
+		chats:         cfg.Chats,
+		ids:           cfg.IDs,
+		clock:         cfg.Clock,
+		publisher:     cfg.Publisher,
+		notifications: cfg.Notifications,
+		access:        NewAccess(cfg.Boards),
 	}, nil
 }
 
@@ -97,19 +100,21 @@ func (s *ChatService) PostBoard(ctx context.Context, actor Identity, boardID uui
 	}
 	now := s.clock.Now()
 	message := domain.ChatMessage{
-		ID:          id,
-		BoardID:     &boardID,
-		AuthorID:    actor.UserID,
-		AuthorName:  actor.DisplayName,
-		AuthorEmail: actor.Email,
-		Body:        body,
-		CreatedAt:   now,
+		ID:              id,
+		BoardID:         &boardID,
+		AuthorID:        actor.UserID,
+		AuthorName:      actor.DisplayName,
+		AuthorEmail:     actor.Email,
+		AuthorAvatarURL: actor.AvatarURL,
+		Body:            body,
+		CreatedAt:       now,
 	}
 	if err := s.chats.CreateBoardMessage(ctx, message); err != nil {
 		return domain.ChatMessage{}, err
 	}
 	_ = s.chats.MarkRead(ctx, actor.UserID, domain.ChatKindBoard, boardID, now)
 	s.publishBoardChat(ctx, actor, boardID, message)
+	s.notifyBoardChat(ctx, actor, boardID, body)
 	return message, nil
 }
 
@@ -175,19 +180,21 @@ func (s *ChatService) PostSpace(ctx context.Context, actor Identity, spaceID uui
 	}
 	now := s.clock.Now()
 	message := domain.ChatMessage{
-		ID:          id,
-		SpaceID:     &spaceID,
-		AuthorID:    actor.UserID,
-		AuthorName:  actor.DisplayName,
-		AuthorEmail: actor.Email,
-		Body:        body,
-		CreatedAt:   now,
+		ID:              id,
+		SpaceID:         &spaceID,
+		AuthorID:        actor.UserID,
+		AuthorName:      actor.DisplayName,
+		AuthorEmail:     actor.Email,
+		AuthorAvatarURL: actor.AvatarURL,
+		Body:            body,
+		CreatedAt:       now,
 	}
 	if err := s.chats.CreateSpaceMessage(ctx, message); err != nil {
 		return domain.ChatMessage{}, err
 	}
 	_ = s.chats.MarkRead(ctx, actor.UserID, domain.ChatKindSpace, spaceID, now)
 	s.publishSpaceChat(ctx, actor, spaceID, message)
+	s.notifySpaceChat(ctx, actor, spaceID, body)
 	return message, nil
 }
 
@@ -239,6 +246,44 @@ func (s *ChatService) publishBoardChat(ctx context.Context, actor Identity, boar
 		At:           s.clock.Now(),
 		Data:         map[string]any{"message": message},
 	})
+}
+
+func (s *ChatService) notifyBoardChat(ctx context.Context, actor Identity, boardID uuid.UUID, body string) {
+	if s.notifications == nil {
+		return
+	}
+	board, err := s.boards.BoardByID(ctx, boardID)
+	if err != nil {
+		return
+	}
+	members, err := s.boards.Members(ctx, boardID)
+	if err != nil {
+		return
+	}
+	recipients := make([]uuid.UUID, 0, len(members))
+	for _, member := range members {
+		recipients = append(recipients, member.UserID)
+	}
+	s.notifications.NotifyBoardChat(ctx, actor, boardID, board.Name, recipients, domain.ExtractMentions(body), body)
+}
+
+func (s *ChatService) notifySpaceChat(ctx context.Context, actor Identity, spaceID uuid.UUID, body string) {
+	if s.notifications == nil {
+		return
+	}
+	space, err := s.spaces.SpaceByID(ctx, spaceID)
+	if err != nil {
+		return
+	}
+	members, err := s.spaces.SpaceMembers(ctx, spaceID)
+	if err != nil {
+		return
+	}
+	recipients := make([]uuid.UUID, 0, len(members))
+	for _, member := range members {
+		recipients = append(recipients, member.UserID)
+	}
+	s.notifications.NotifySpaceChat(ctx, actor, spaceID, space.Name, recipients, domain.ExtractMentions(body), body)
 }
 
 func normalizeChatLimit(limit int) int {

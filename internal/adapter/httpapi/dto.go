@@ -11,6 +11,7 @@ type userDTO struct {
 	ID          string     `json:"id"`
 	Email       string     `json:"email"`
 	DisplayName string     `json:"display_name"`
+	AvatarURL   string     `json:"avatar_url,omitempty"`
 	IsAdmin     bool       `json:"is_admin"`
 	DisabledAt  *time.Time `json:"disabled_at,omitempty"`
 	CreatedAt   time.Time  `json:"created_at"`
@@ -21,6 +22,7 @@ func newUserDTO(user domain.User) userDTO {
 		ID:          user.ID.String(),
 		Email:       user.Email,
 		DisplayName: user.DisplayName,
+		AvatarURL:   user.AvatarURL,
 		IsAdmin:     user.IsAdmin,
 		CreatedAt:   user.CreatedAt.UTC(),
 	}
@@ -35,6 +37,7 @@ type memberDTO struct {
 	UserID      string    `json:"user_id"`
 	Email       string    `json:"email"`
 	DisplayName string    `json:"display_name"`
+	AvatarURL   string    `json:"avatar_url,omitempty"`
 	Role        string    `json:"role"`
 	JoinedAt    time.Time `json:"joined_at"`
 }
@@ -44,6 +47,7 @@ func newMemberDTO(member domain.Member) memberDTO {
 		UserID:      member.UserID.String(),
 		Email:       member.Email,
 		DisplayName: member.DisplayName,
+		AvatarURL:   member.AvatarURL,
 		Role:        string(member.Role),
 		JoinedAt:    member.JoinedAt.UTC(),
 	}

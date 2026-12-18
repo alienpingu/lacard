@@ -24,6 +24,7 @@ export type SpaceMember = {
 	user_id: string;
 	email: string;
 	display_name: string;
+	avatar_url?: string;
 	role: string;
 	joined_at: string;
 };
@@ -112,6 +113,7 @@ export type ChatMessage = {
 	author_id: string;
 	author_name: string;
 	author_email: string;
+	author_avatar_url?: string;
 	body: string;
 	created_at: string;
 };
@@ -139,7 +141,9 @@ export type NotificationKind =
 	| 'comment'
 	| 'mention'
 	| 'board_added'
-	| 'blocking_completed';
+	| 'blocking_completed'
+	| 'board_chat'
+	| 'space_chat';
 
 export type Notification = {
 	id: string;

@@ -13,7 +13,7 @@ import (
 // BoardMessages loads a page of board chat messages, newest first.
 func (s *Store) BoardMessages(ctx context.Context, boardID uuid.UUID, beforeID *uuid.UUID, limit int) ([]domain.ChatMessage, error) {
 	rows, err := s.q(ctx).Query(ctx, `
-		SELECT m.id, m.board_id, m.author_id, u.display_name, u.email, m.body, m.created_at
+		SELECT m.id, m.board_id, m.author_id, u.display_name, u.email, COALESCE(u.avatar_url, ''), m.body, m.created_at
 		FROM chat_messages m
 		JOIN users u ON u.id = m.author_id
 		WHERE m.board_id = $1
@@ -33,7 +33,7 @@ func (s *Store) BoardMessages(ctx context.Context, boardID uuid.UUID, beforeID *
 		var message domain.ChatMessage
 		var messageBoardID uuid.UUID
 		if err := rows.Scan(&message.ID, &messageBoardID, &message.AuthorID, &message.AuthorName,
-			&message.AuthorEmail, &message.Body, &message.CreatedAt); err != nil {
+			&message.AuthorEmail, &message.AuthorAvatarURL, &message.Body, &message.CreatedAt); err != nil {
 			return nil, err
 		}
 		message.BoardID = &messageBoardID
@@ -54,7 +54,7 @@ func (s *Store) CreateBoardMessage(ctx context.Context, message domain.ChatMessa
 // SpaceMessages loads a page of space chat messages, newest first.
 func (s *Store) SpaceMessages(ctx context.Context, spaceID uuid.UUID, beforeID *uuid.UUID, limit int) ([]domain.ChatMessage, error) {
 	rows, err := s.q(ctx).Query(ctx, `
-		SELECT m.id, m.space_id, m.author_id, u.display_name, u.email, m.body, m.created_at
+		SELECT m.id, m.space_id, m.author_id, u.display_name, u.email, COALESCE(u.avatar_url, ''), m.body, m.created_at
 		FROM space_chat_messages m
 		JOIN users u ON u.id = m.author_id
 		WHERE m.space_id = $1
@@ -74,7 +74,7 @@ func (s *Store) SpaceMessages(ctx context.Context, spaceID uuid.UUID, beforeID *
 		var message domain.ChatMessage
 		var messageSpaceID uuid.UUID
 		if err := rows.Scan(&message.ID, &messageSpaceID, &message.AuthorID, &message.AuthorName,
-			&message.AuthorEmail, &message.Body, &message.CreatedAt); err != nil {
+			&message.AuthorEmail, &message.AuthorAvatarURL, &message.Body, &message.CreatedAt); err != nil {
 			return nil, err
 		}
 		message.SpaceID = &messageSpaceID

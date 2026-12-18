@@ -75,6 +75,7 @@ func (s *RealtimeService) ConnectionToken(_ context.Context, actor Identity) (Re
 		"info": map[string]any{
 			"display_name": actor.DisplayName,
 			"email":        actor.Email,
+			"avatar_url":   actor.AvatarURL,
 		},
 	}
 

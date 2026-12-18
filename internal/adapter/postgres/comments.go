@@ -10,7 +10,7 @@ import (
 )
 
 const commentProjection = `
-	c.id, c.board_id, c.card_id, c.author_id, u.display_name, u.email, c.body,
+	c.id, c.board_id, c.card_id, c.author_id, u.display_name, u.email, COALESCE(u.avatar_url, ''), c.body,
 	c.created_at, c.updated_at
 `
 
@@ -18,7 +18,7 @@ func scanComment(row pgx.Row) (domain.Comment, error) {
 	var comment domain.Comment
 	err := row.Scan(
 		&comment.ID, &comment.BoardID, &comment.CardID, &comment.AuthorID,
-		&comment.AuthorName, &comment.AuthorEmail, &comment.Body,
+		&comment.AuthorName, &comment.AuthorEmail, &comment.AuthorAvatarURL, &comment.Body,
 		&comment.CreatedAt, &comment.UpdatedAt,
 	)
 	if err != nil {
@@ -31,7 +31,7 @@ func scanCommentRow(rows pgx.Rows) (domain.Comment, error) {
 	var comment domain.Comment
 	err := rows.Scan(
 		&comment.ID, &comment.BoardID, &comment.CardID, &comment.AuthorID,
-		&comment.AuthorName, &comment.AuthorEmail, &comment.Body,
+		&comment.AuthorName, &comment.AuthorEmail, &comment.AuthorAvatarURL, &comment.Body,
 		&comment.CreatedAt, &comment.UpdatedAt,
 	)
 	if err != nil {

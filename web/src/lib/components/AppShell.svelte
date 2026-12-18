@@ -337,7 +337,12 @@
 			use:clickOutside={closeUserMenu}
 		>
 			<summary>
-				<Avatar name={displayName} size={30} title={session.user?.email ?? ''} />
+				<Avatar
+					name={displayName}
+					imageUrl={session.user?.avatar_url ?? ''}
+					size={30}
+					title={session.user?.email ?? ''}
+				/>
 				<span class="user-name">{displayName}</span>
 				<Icon name="chevron" size={14} />
 			</summary>

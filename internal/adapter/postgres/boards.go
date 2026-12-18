@@ -35,12 +35,12 @@ func (s *Store) member(ctx context.Context, boardID, userID uuid.UUID) (domain.M
 	var role string
 
 	err := s.q(ctx).QueryRow(ctx, `
-		SELECT u.id, u.email, u.display_name, m.role, m.created_at
+		SELECT u.id, u.email, u.display_name, COALESCE(u.avatar_url, ''), m.role, m.created_at
 		FROM board_members m
 		JOIN users u ON u.id = m.user_id
 		WHERE m.board_id = $1 AND m.user_id = $2
 	`, boardID, userID).Scan(
-		&member.UserID, &member.Email, &member.DisplayName, &role, &member.JoinedAt,
+		&member.UserID, &member.Email, &member.DisplayName, &member.AvatarURL, &role, &member.JoinedAt,
 	)
 	if err != nil {
 		return domain.Member{}, readError(err)
@@ -228,9 +228,9 @@ func (s *Store) BumpVersion(ctx context.Context, boardID uuid.UUID, updatedAt ti
 // Members returns effective board members (direct plus space), owner first.
 func (s *Store) Members(ctx context.Context, boardID uuid.UUID) ([]domain.Member, error) {
 	rows, err := s.q(ctx).Query(ctx, `
-		SELECT id, email, display_name, role, created_at FROM (
+		SELECT id, email, display_name, avatar_url, role, created_at FROM (
 			SELECT DISTINCT ON (u.id)
-			       u.id AS id, u.email, u.display_name, x.role, x.created_at
+			       u.id AS id, u.email, u.display_name, COALESCE(u.avatar_url, '') AS avatar_url, x.role, x.created_at
 			FROM (
 				SELECT m.user_id, m.role, m.created_at
 				FROM board_members m WHERE m.board_id = $1
@@ -255,7 +255,7 @@ func (s *Store) Members(ctx context.Context, boardID uuid.UUID) ([]domain.Member
 			member domain.Member
 			role   string
 		)
-		if err := rows.Scan(&member.UserID, &member.Email, &member.DisplayName, &role, &member.JoinedAt); err != nil {
+		if err := rows.Scan(&member.UserID, &member.Email, &member.DisplayName, &member.AvatarURL, &role, &member.JoinedAt); err != nil {
 			return nil, err
 		}
 		member.Role = domain.Role(role)

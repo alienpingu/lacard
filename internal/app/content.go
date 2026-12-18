@@ -34,6 +34,8 @@ type ContentServiceConfig struct {
 	Templates CardTemplateRepository
 	// Spaces stores spaces; required for copying boards between spaces.
 	Spaces SpaceRepository
+	// PointsCaps stores owner-managed board/column point caps; nil disables caps.
+	PointsCaps PointsCapRepository
 }
 
 // ContentService implements columns, cards, checklists, tags, and snapshots.
@@ -54,6 +56,7 @@ type ContentService struct {
 	notifications CardNotifications
 	templates     CardTemplateRepository
 	spaces        SpaceRepository
+	pointsCaps    PointsCapRepository
 }
 
 // NewContentService validates dependencies.
@@ -80,6 +83,7 @@ func NewContentService(cfg ContentServiceConfig) (*ContentService, error) {
 		notifications: cfg.Notifications,
 		templates:     cfg.Templates,
 		spaces:        cfg.Spaces,
+		pointsCaps:    cfg.PointsCaps,
 	}
 	if service.mentions == nil {
 		service.mentions = NoopMentionNotifier{}
@@ -166,19 +170,23 @@ type CardView struct {
 
 // ColumnView is a column with its top-level cards.
 type ColumnView struct {
-	Column domain.Column
-	Cards  []*CardView
+	Column      domain.Column
+	Cards       []*CardView
+	PointsCap   *float64
+	PointsUsage float64
 }
 
 // BoardSnapshot is the complete board payload used by the UI, CLI, and MCP.
 type BoardSnapshot struct {
-	Board                domain.Board
-	Role                 domain.Role
-	Members              []domain.Member
-	Columns              []ColumnView
-	Tags                 []domain.Tag
-	CardCount            int
-	Truncated            bool
+	Board          domain.Board
+	Role           domain.Role
+	Members        []domain.Member
+	Columns        []ColumnView
+	Tags           []domain.Tag
+	CardCount      int
+	Truncated      bool
+	PointsSettings domain.BoardPointsSettings
+	PointsUsage    float64
 }
 
 func (s *ContentService) notifyDue(ctx context.Context, actor Identity, card domain.Card, now time.Time) {
@@ -496,6 +504,13 @@ func (s *ContentService) CreateCard(ctx context.Context, actor Identity, boardID
 		card.Blocked = !blocker.Done
 	}
 
+	if err := s.enforcePointsMutation(ctx, boardID, func(cards []domain.Card) []domain.Card {
+		next := append([]domain.Card(nil), cards...)
+		return append(next, card)
+	}); err != nil {
+		return CardView{}, err
+	}
+
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		if parent != nil {
 			if _, err := s.cards.LockCard(txCtx, parent.ID); err != nil {
@@ -554,7 +569,7 @@ func (s *ContentService) UpdateCard(ctx context.Context, actor Identity, cardID 
 	if _, err := s.writer(ctx, actor, card.BoardID); err != nil {
 		return domain.Card{}, err
 	}
-
+	original := card
 	previousAssignee := card.AssigneeID
 	previousDue := card.DueAt
 	wasDone := card.Done
@@ -656,6 +671,18 @@ func (s *ContentService) UpdateCard(ctx context.Context, actor Identity, cardID 
 	}
 	card.UpdatedAt = s.clock.Now()
 
+	if err := s.enforcePointsMutation(ctx, card.BoardID, func(cards []domain.Card) []domain.Card {
+		next := append([]domain.Card(nil), cards...)
+		for i := range next {
+			if next[i].ID == original.ID {
+				next[i] = card
+			}
+		}
+		return next
+	}); err != nil {
+		return domain.Card{}, err
+	}
+
 	var updated domain.Card
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		var err error
@@ -709,6 +736,21 @@ func (s *ContentService) MoveCard(ctx context.Context, actor Identity, cardID uu
 	}
 
 	now := s.clock.Now()
+	projected := card
+	if card.ParentID == nil && cmd.ColumnID != nil {
+		projected.ColumnID = cmd.ColumnID
+	}
+	if err := s.enforcePointsMutation(ctx, card.BoardID, func(cards []domain.Card) []domain.Card {
+		next := append([]domain.Card(nil), cards...)
+		for i := range next {
+			if next[i].ID == card.ID {
+				next[i] = projected
+			}
+		}
+		return next
+	}); err != nil {
+		return domain.Card{}, err
+	}
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		if card.ParentID != nil {
 			if cmd.ColumnID != nil {
@@ -971,7 +1013,32 @@ func (s *ContentService) Snapshot(ctx context.Context, actor Identity, boardID u
 	if err != nil {
 		return BoardSnapshot{}, err
 	}
-	return assembleSnapshot(board, role, members, columns, cards, checklist, commentCounts, tags, links, count, maxCards), nil
+	snapshot := assembleSnapshot(board, role, members, columns, cards, checklist, commentCounts, tags, links, count, maxCards)
+	if s.pointsCaps != nil {
+		now := s.clock.Now()
+		settings, err := s.pointsSettings(ctx, boardID, now)
+		if err != nil {
+			return BoardSnapshot{}, err
+		}
+		caps, err := s.pointsCaps.ColumnPointsCaps(ctx, boardID)
+		if err != nil {
+			return BoardSnapshot{}, err
+		}
+		usage := computeCapUsage(columns, cards, settings)
+		snapshot.PointsSettings = settings
+		snapshot.PointsUsage = usage.Board
+		for i := range snapshot.Columns {
+			columnID := snapshot.Columns[i].Column.ID
+			if cap, ok := caps[columnID]; ok {
+				value := cap
+				snapshot.Columns[i].PointsCap = &value
+			}
+			snapshot.Columns[i].PointsUsage = usage.Columns[columnID]
+		}
+	} else {
+		snapshot.PointsSettings = domain.BoardPointsSettings{BoardID: boardID, PointsCapMode: domain.PointsCapModeWarn}
+	}
+	return snapshot, nil
 }
 
 // ListChecklist returns a card's checklist.
@@ -1148,15 +1215,16 @@ func (s *ContentService) AddComment(ctx context.Context, actor Identity, cardID 
 	}
 	now := s.clock.Now()
 	comment := domain.Comment{
-		ID:          id,
-		BoardID:     card.BoardID,
-		CardID:      card.ID,
-		AuthorID:    actor.UserID,
-		AuthorName:  actor.DisplayName,
-		AuthorEmail: actor.Email,
-		Body:        body,
-		CreatedAt:   now,
-		UpdatedAt:   now,
+		ID:              id,
+		BoardID:         card.BoardID,
+		CardID:          card.ID,
+		AuthorID:        actor.UserID,
+		AuthorName:      actor.DisplayName,
+		AuthorEmail:     actor.Email,
+		AuthorAvatarURL: actor.AvatarURL,
+		Body:            body,
+		CreatedAt:       now,
+		UpdatedAt:       now,
 	}
 
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
@@ -1219,6 +1287,7 @@ func (s *ContentService) UpdateComment(ctx context.Context, actor Identity, comm
 		}
 		updated.AuthorName = comment.AuthorName
 		updated.AuthorEmail = comment.AuthorEmail
+		updated.AuthorAvatarURL = comment.AuthorAvatarURL
 		return s.boards.BumpVersion(txCtx, card.BoardID, comment.UpdatedAt)
 	})
 	if err != nil {
@@ -1598,12 +1667,12 @@ func assembleSnapshot(
 	}
 
 	return BoardSnapshot{
-		Board:                board,
-		Role:                 role,
-		Members:              members,
-		Columns:              columnViews,
-		Tags:                 tags,
-		CardCount:            count,
-		Truncated:            count > limit,
+		Board:     board,
+		Role:      role,
+		Members:   members,
+		Columns:   columnViews,
+		Tags:      tags,
+		CardCount: count,
+		Truncated: count > limit,
 	}
 }

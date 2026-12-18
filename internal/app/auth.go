@@ -165,6 +165,7 @@ func (s *AuthService) Authenticate(ctx context.Context, raw string) (Identity, e
 			UserID:      user.ID,
 			Email:       user.Email,
 			DisplayName: user.DisplayName,
+			AvatarURL:   user.AvatarURL,
 			Kind:        domain.AuthKindSession,
 			SessionID:   &sessionID,
 			IsAdmin:     user.IsAdmin,
@@ -184,6 +185,7 @@ func (s *AuthService) Authenticate(ctx context.Context, raw string) (Identity, e
 			UserID:      user.ID,
 			Email:       user.Email,
 			DisplayName: user.DisplayName,
+			AvatarURL:   user.AvatarURL,
 			Kind:        domain.AuthKindToken,
 			Scopes:      token.Scopes,
 			IsAdmin:     user.IsAdmin,
@@ -197,6 +199,24 @@ func (s *AuthService) Authenticate(ctx context.Context, raw string) (Identity, e
 // User returns the current account for /auth/me.
 func (s *AuthService) User(ctx context.Context, id uuid.UUID) (domain.User, error) {
 	return s.users.UserByID(ctx, id)
+}
+
+// UpdateProfile updates the caller's avatar image URL (blank clears it).
+func (s *AuthService) UpdateProfile(ctx context.Context, actor Identity, avatarURL string) (domain.User, error) {
+	if !actor.CanWrite() {
+		return domain.User{}, domain.ErrForbidden
+	}
+	avatarURL = domain.NormalizeAvatarURL(avatarURL)
+	if err := domain.ValidateAvatarURL(avatarURL); err != nil {
+		return domain.User{}, err
+	}
+	user, err := s.users.UserByID(ctx, actor.UserID)
+	if err != nil {
+		return domain.User{}, err
+	}
+	user.AvatarURL = avatarURL
+	user.UpdatedAt = s.clock.Now()
+	return s.users.UpdateUser(ctx, user)
 }
 
 // CreateTokenWithPassword verifies credentials and issues a personal access token.

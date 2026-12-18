@@ -70,7 +70,12 @@
 		{/if}
 		<div class="grow"></div>
 		{#if assignee}
-			<Avatar name={assignee.display_name} size={22} title={assignee.email} />
+			<Avatar
+				name={assignee.display_name}
+				imageUrl={assignee.avatar_url ?? ''}
+				size={22}
+				title={assignee.email}
+			/>
 		{/if}
 	</div>
 
