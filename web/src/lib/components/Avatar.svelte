@@ -4,12 +4,21 @@
 	let {
 		name,
 		size = 28,
-		title = ''
+		title = '',
+		imageUrl = ''
 	}: {
 		name: string;
 		size?: number;
 		title?: string;
+		imageUrl?: string;
 	} = $props();
+
+	let failed = $state(false);
+
+	$effect(() => {
+		void imageUrl;
+		failed = false;
+	});
 </script>
 
 <span
@@ -18,7 +27,18 @@
 	title={title || name}
 	aria-hidden={title ? undefined : 'true'}
 >
-	{initials(name)}
+	{#if imageUrl && !failed}
+		<img
+			class="avatar-image"
+			src={imageUrl}
+			alt=""
+			loading="lazy"
+			referrerpolicy="no-referrer"
+			onerror={() => (failed = true)}
+		/>
+	{:else}
+		{initials(name)}
+	{/if}
 </span>
 
 <style>
@@ -36,5 +56,13 @@
 		letter-spacing: 0.02em;
 		flex: none;
 		user-select: none;
+		overflow: hidden;
+	}
+
+	.avatar-image {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		display: block;
 	}
 </style>

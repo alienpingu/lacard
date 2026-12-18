@@ -97,28 +97,30 @@ func newChecklistItemDTO(item domain.ChecklistItem) checklistItemDTO {
 }
 
 type commentDTO struct {
-	ID          string    `json:"id"`
-	BoardID     string    `json:"board_id"`
-	CardID      string    `json:"card_id"`
-	AuthorID    string    `json:"author_id"`
-	AuthorName  string    `json:"author_name"`
-	AuthorEmail string    `json:"author_email"`
-	Body        string    `json:"body"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID              string    `json:"id"`
+	BoardID         string    `json:"board_id"`
+	CardID          string    `json:"card_id"`
+	AuthorID        string    `json:"author_id"`
+	AuthorName      string    `json:"author_name"`
+	AuthorEmail     string    `json:"author_email"`
+	AuthorAvatarURL string    `json:"author_avatar_url,omitempty"`
+	Body            string    `json:"body"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
 }
 
 func newCommentDTO(comment domain.Comment) commentDTO {
 	return commentDTO{
-		ID:          comment.ID.String(),
-		BoardID:     comment.BoardID.String(),
-		CardID:      comment.CardID.String(),
-		AuthorID:    comment.AuthorID.String(),
-		AuthorName:  comment.AuthorName,
-		AuthorEmail: comment.AuthorEmail,
-		Body:        comment.Body,
-		CreatedAt:   comment.CreatedAt.UTC(),
-		UpdatedAt:   comment.UpdatedAt.UTC(),
+		ID:              comment.ID.String(),
+		BoardID:         comment.BoardID.String(),
+		CardID:          comment.CardID.String(),
+		AuthorID:        comment.AuthorID.String(),
+		AuthorName:      comment.AuthorName,
+		AuthorEmail:     comment.AuthorEmail,
+		AuthorAvatarURL: comment.AuthorAvatarURL,
+		Body:            comment.Body,
+		CreatedAt:       comment.CreatedAt.UTC(),
+		UpdatedAt:       comment.UpdatedAt.UTC(),
 	}
 }
 
@@ -228,8 +230,8 @@ type snapshotDTO struct {
 
 func newSnapshotDTO(snapshot app.BoardSnapshot) snapshotDTO {
 	dto := snapshotDTO{
-		Board:                newBoardDTO(snapshot.Board, snapshot.Role),
-		Members:              make([]memberDTO, 0, len(snapshot.Members)),
+		Board:     newBoardDTO(snapshot.Board, snapshot.Role),
+		Members:   make([]memberDTO, 0, len(snapshot.Members)),
 		Columns:   make([]columnViewDTO, 0, len(snapshot.Columns)),
 		Tags:      make([]tagDTO, 0, len(snapshot.Tags)),
 		CardCount: snapshot.CardCount,

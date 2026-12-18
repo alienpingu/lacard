@@ -10,6 +10,7 @@
 		email = '',
 		size = 30,
 		align = 'left',
+		imageUrl = '',
 		canRemove = false,
 		onRemove
 	}: {
@@ -17,6 +18,7 @@
 		email?: string;
 		size?: number;
 		align?: 'left' | 'right';
+		imageUrl?: string;
 		canRemove?: boolean;
 		onRemove?: () => void | Promise<void>;
 	} = $props();
@@ -64,7 +66,7 @@
 		bind:this={trigger}
 		onclick={() => void toggle()}
 	>
-		<Avatar {name} {size} title={`${name}${email ? ` · ${email}` : ''}`} />
+		<Avatar {name} {imageUrl} {size} title={`${name}${email ? ` · ${email}` : ''}`} />
 	</button>
 
 	{#if open}
@@ -78,7 +80,7 @@
 			bind:this={panel}
 		>
 			<div class="profile-head">
-				<Avatar {name} size={40} title={name} />
+				<Avatar {name} {imageUrl} size={40} title={name} />
 				<div>
 					<strong>{name}</strong>
 					<span>{email || 'No email available'}</span>

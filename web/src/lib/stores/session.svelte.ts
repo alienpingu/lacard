@@ -37,6 +37,19 @@ async function login(email: string, password: string): Promise<User> {
 	return data.user;
 }
 
+async function updateAvatar(avatarUrl: string): Promise<User> {
+	const response = await fetch('/api/v1/auth/me', {
+		method: 'PATCH',
+		credentials: 'include',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ avatar_url: avatarUrl })
+	});
+	if (!response.ok) throw new Error(`Could not update profile image (${response.status})`);
+	const data = (await response.json()) as { user: User };
+	user = data.user;
+	return data.user;
+}
+
 async function logout(): Promise<void> {
 	try {
 		await api.POST('/v1/auth/logout', {});
@@ -65,5 +78,6 @@ export const session = {
 	},
 	refresh,
 	login,
+	updateAvatar,
 	logout
 };

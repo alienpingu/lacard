@@ -36,15 +36,16 @@ type checklistResponse struct {
 }
 
 type commentResponse struct {
-	ID          string    `json:"id"`
-	BoardID     string    `json:"board_id"`
-	CardID      string    `json:"card_id"`
-	AuthorID    string    `json:"author_id"`
-	AuthorName  string    `json:"author_name"`
-	AuthorEmail string    `json:"author_email"`
-	Body        string    `json:"body"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID              string    `json:"id"`
+	BoardID         string    `json:"board_id"`
+	CardID          string    `json:"card_id"`
+	AuthorID        string    `json:"author_id"`
+	AuthorName      string    `json:"author_name"`
+	AuthorEmail     string    `json:"author_email"`
+	AuthorAvatarURL string    `json:"author_avatar_url"`
+	Body            string    `json:"body"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
 }
 
 type commentListResponse struct {

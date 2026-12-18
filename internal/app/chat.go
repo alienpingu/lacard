@@ -100,13 +100,14 @@ func (s *ChatService) PostBoard(ctx context.Context, actor Identity, boardID uui
 	}
 	now := s.clock.Now()
 	message := domain.ChatMessage{
-		ID:          id,
-		BoardID:     &boardID,
-		AuthorID:    actor.UserID,
-		AuthorName:  actor.DisplayName,
-		AuthorEmail: actor.Email,
-		Body:        body,
-		CreatedAt:   now,
+		ID:              id,
+		BoardID:         &boardID,
+		AuthorID:        actor.UserID,
+		AuthorName:      actor.DisplayName,
+		AuthorEmail:     actor.Email,
+		AuthorAvatarURL: actor.AvatarURL,
+		Body:            body,
+		CreatedAt:       now,
 	}
 	if err := s.chats.CreateBoardMessage(ctx, message); err != nil {
 		return domain.ChatMessage{}, err
@@ -179,13 +180,14 @@ func (s *ChatService) PostSpace(ctx context.Context, actor Identity, spaceID uui
 	}
 	now := s.clock.Now()
 	message := domain.ChatMessage{
-		ID:          id,
-		SpaceID:     &spaceID,
-		AuthorID:    actor.UserID,
-		AuthorName:  actor.DisplayName,
-		AuthorEmail: actor.Email,
-		Body:        body,
-		CreatedAt:   now,
+		ID:              id,
+		SpaceID:         &spaceID,
+		AuthorID:        actor.UserID,
+		AuthorName:      actor.DisplayName,
+		AuthorEmail:     actor.Email,
+		AuthorAvatarURL: actor.AvatarURL,
+		Body:            body,
+		CreatedAt:       now,
 	}
 	if err := s.chats.CreateSpaceMessage(ctx, message); err != nil {
 		return domain.ChatMessage{}, err

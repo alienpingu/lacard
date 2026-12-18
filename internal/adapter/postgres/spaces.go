@@ -110,10 +110,10 @@ func (s *Store) spaceMember(ctx context.Context, spaceID, userID uuid.UUID) (dom
 	var member domain.SpaceMember
 	var role string
 	err := s.q(ctx).QueryRow(ctx, `
-		SELECT u.id, u.email, u.display_name, sm.role, sm.created_at
+		SELECT u.id, u.email, u.display_name, COALESCE(u.avatar_url, ''), sm.role, sm.created_at
 		FROM space_members sm JOIN users u ON u.id = sm.user_id
 		WHERE sm.space_id = $1 AND sm.user_id = $2
-	`, spaceID, userID).Scan(&member.UserID, &member.Email, &member.DisplayName, &role, &member.JoinedAt)
+	`, spaceID, userID).Scan(&member.UserID, &member.Email, &member.DisplayName, &member.AvatarURL, &role, &member.JoinedAt)
 	if err != nil {
 		return domain.SpaceMember{}, readError(err)
 	}
@@ -138,7 +138,7 @@ func (s *Store) UpdateSpaceMemberRole(ctx context.Context, spaceID, userID uuid.
 // SpaceMembers lists a space's members, owner first, then admins.
 func (s *Store) SpaceMembers(ctx context.Context, spaceID uuid.UUID) ([]domain.SpaceMember, error) {
 	rows, err := s.q(ctx).Query(ctx, `
-		SELECT u.id, u.email, u.display_name, sm.role, sm.created_at
+		SELECT u.id, u.email, u.display_name, COALESCE(u.avatar_url, ''), sm.role, sm.created_at
 		FROM space_members sm JOIN users u ON u.id = sm.user_id
 		WHERE sm.space_id = $1
 		ORDER BY CASE sm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, u.display_name, u.id
@@ -151,7 +151,7 @@ func (s *Store) SpaceMembers(ctx context.Context, spaceID uuid.UUID) ([]domain.S
 	for rows.Next() {
 		var member domain.SpaceMember
 		var role string
-		if err := rows.Scan(&member.UserID, &member.Email, &member.DisplayName, &role, &member.JoinedAt); err != nil {
+		if err := rows.Scan(&member.UserID, &member.Email, &member.DisplayName, &member.AvatarURL, &role, &member.JoinedAt); err != nil {
 			return nil, err
 		}
 		member.Role = domain.Role(role)

@@ -12,24 +12,26 @@ import (
 )
 
 type chatMessageDTO struct {
-	ID          string    `json:"id"`
-	BoardID     *string   `json:"board_id,omitempty"`
-	SpaceID     *string   `json:"space_id,omitempty"`
-	AuthorID    string    `json:"author_id"`
-	AuthorName  string    `json:"author_name"`
-	AuthorEmail string    `json:"author_email"`
-	Body        string    `json:"body"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID              string    `json:"id"`
+	BoardID         *string   `json:"board_id,omitempty"`
+	SpaceID         *string   `json:"space_id,omitempty"`
+	AuthorID        string    `json:"author_id"`
+	AuthorName      string    `json:"author_name"`
+	AuthorEmail     string    `json:"author_email"`
+	AuthorAvatarURL string    `json:"author_avatar_url,omitempty"`
+	Body            string    `json:"body"`
+	CreatedAt       time.Time `json:"created_at"`
 }
 
 func newChatMessageDTO(message domain.ChatMessage) chatMessageDTO {
 	dto := chatMessageDTO{
-		ID:          message.ID.String(),
-		AuthorID:    message.AuthorID.String(),
-		AuthorName:  message.AuthorName,
-		AuthorEmail: message.AuthorEmail,
-		Body:        message.Body,
-		CreatedAt:   message.CreatedAt.UTC(),
+		ID:              message.ID.String(),
+		AuthorID:        message.AuthorID.String(),
+		AuthorName:      message.AuthorName,
+		AuthorEmail:     message.AuthorEmail,
+		AuthorAvatarURL: message.AuthorAvatarURL,
+		Body:            message.Body,
+		CreatedAt:       message.CreatedAt.UTC(),
 	}
 	if message.BoardID != nil {
 		value := message.BoardID.String()

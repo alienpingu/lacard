@@ -172,13 +172,13 @@ type ColumnView struct {
 
 // BoardSnapshot is the complete board payload used by the UI, CLI, and MCP.
 type BoardSnapshot struct {
-	Board                domain.Board
-	Role                 domain.Role
-	Members              []domain.Member
-	Columns              []ColumnView
-	Tags                 []domain.Tag
-	CardCount            int
-	Truncated            bool
+	Board     domain.Board
+	Role      domain.Role
+	Members   []domain.Member
+	Columns   []ColumnView
+	Tags      []domain.Tag
+	CardCount int
+	Truncated bool
 }
 
 func (s *ContentService) notifyDue(ctx context.Context, actor Identity, card domain.Card, now time.Time) {
@@ -1148,15 +1148,16 @@ func (s *ContentService) AddComment(ctx context.Context, actor Identity, cardID 
 	}
 	now := s.clock.Now()
 	comment := domain.Comment{
-		ID:          id,
-		BoardID:     card.BoardID,
-		CardID:      card.ID,
-		AuthorID:    actor.UserID,
-		AuthorName:  actor.DisplayName,
-		AuthorEmail: actor.Email,
-		Body:        body,
-		CreatedAt:   now,
-		UpdatedAt:   now,
+		ID:              id,
+		BoardID:         card.BoardID,
+		CardID:          card.ID,
+		AuthorID:        actor.UserID,
+		AuthorName:      actor.DisplayName,
+		AuthorEmail:     actor.Email,
+		AuthorAvatarURL: actor.AvatarURL,
+		Body:            body,
+		CreatedAt:       now,
+		UpdatedAt:       now,
 	}
 
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
@@ -1219,6 +1220,7 @@ func (s *ContentService) UpdateComment(ctx context.Context, actor Identity, comm
 		}
 		updated.AuthorName = comment.AuthorName
 		updated.AuthorEmail = comment.AuthorEmail
+		updated.AuthorAvatarURL = comment.AuthorAvatarURL
 		return s.boards.BumpVersion(txCtx, card.BoardID, comment.UpdatedAt)
 	})
 	if err != nil {
@@ -1598,12 +1600,12 @@ func assembleSnapshot(
 	}
 
 	return BoardSnapshot{
-		Board:                board,
-		Role:                 role,
-		Members:              members,
-		Columns:              columnViews,
-		Tags:                 tags,
-		CardCount:            count,
-		Truncated:            count > limit,
+		Board:     board,
+		Role:      role,
+		Members:   members,
+		Columns:   columnViews,
+		Tags:      tags,
+		CardCount: count,
+		Truncated: count > limit,
 	}
 }

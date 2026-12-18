@@ -80,4 +80,3 @@ func TestCursorPublishRequiresMembership(t *testing.T) {
 		t.Fatal("non-member cursor publish succeeded")
 	}
 }
-

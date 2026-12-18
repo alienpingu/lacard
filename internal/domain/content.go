@@ -74,15 +74,16 @@ type ChecklistItem struct {
 // Comment is a plain-text message attached to a card. AuthorName and
 // AuthorEmail are projections joined from users for read responses.
 type Comment struct {
-	ID          uuid.UUID
-	BoardID     uuid.UUID
-	CardID      uuid.UUID
-	AuthorID    uuid.UUID
-	AuthorName  string
-	AuthorEmail string
-	Body        string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID              uuid.UUID
+	BoardID         uuid.UUID
+	CardID          uuid.UUID
+	AuthorID        uuid.UUID
+	AuthorName      string
+	AuthorEmail     string
+	AuthorAvatarURL string
+	Body            string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // Tag is a board-scoped tag.

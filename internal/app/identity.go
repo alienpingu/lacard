@@ -11,6 +11,7 @@ type Identity struct {
 	UserID      uuid.UUID
 	Email       string
 	DisplayName string
+	AvatarURL   string
 	Kind        domain.AuthKind
 	Scopes      []string
 	IsAdmin     bool

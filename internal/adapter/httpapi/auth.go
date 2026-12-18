@@ -36,6 +36,18 @@ type meOutput struct {
 	}
 }
 
+type updateProfileInput struct {
+	Body struct {
+		AvatarURL string `json:"avatar_url" maxLength:"2048"`
+	}
+}
+
+type profileOutput struct {
+	Body struct {
+		User userDTO `json:"user"`
+	}
+}
+
 type passwordTokenInput struct {
 	Body struct {
 		Email         string `json:"email" format:"email"`
@@ -146,6 +158,28 @@ func registerAuthRoutes(api huma.API, deps Deps) {
 		out.Body.User = newUserDTO(user)
 		out.Body.Auth.Kind = string(identity.Kind)
 		out.Body.Auth.Scopes = identity.Scopes
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "auth-update-profile",
+		Method:      http.MethodPatch,
+		Path:        "/v1/auth/me",
+		Summary:     "Update profile",
+		Description: "Updates the caller's avatar image URL. An empty string clears it; only http(s) URLs are accepted.",
+		Tags:        []string{"Auth"},
+		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusUnprocessableEntity},
+	}, func(ctx context.Context, in *updateProfileInput) (*profileOutput, error) {
+		identity, err := requireIdentity(ctx)
+		if err != nil {
+			return nil, apiError(ctx, deps.Logger, err)
+		}
+		user, err := deps.Auth.UpdateProfile(ctx, identity, in.Body.AvatarURL)
+		if err != nil {
+			return nil, apiError(ctx, deps.Logger, err)
+		}
+		out := &profileOutput{}
+		out.Body.User = newUserDTO(user)
 		return out, nil
 	})
 

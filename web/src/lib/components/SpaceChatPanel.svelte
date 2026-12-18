@@ -199,7 +199,12 @@
 				{/if}
 				{#each messages as message (message.id)}
 					<article class="message" class:mine={message.author_id === session.user?.id}>
-						<Avatar name={message.author_name} size={26} title={message.author_email} />
+						<Avatar
+							name={message.author_name}
+							imageUrl={message.author_avatar_url ?? ''}
+							size={26}
+							title={message.author_email}
+						/>
 						<div>
 							<div class="meta">
 								<strong>{message.author_name}</strong>

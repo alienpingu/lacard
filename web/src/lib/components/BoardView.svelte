@@ -264,6 +264,7 @@
 						<AvatarProfile
 							name={member.display_name}
 							email={member.email}
+							imageUrl={member.avatar_url ?? ''}
 							size={30}
 							canRemove={canRemoveMember(member)}
 							onRemove={() => requestRemoveMember(member)}
@@ -328,6 +329,7 @@
 							<AvatarProfile
 								name={user.name}
 								email={member?.email ?? ''}
+								imageUrl={member?.avatar_url ?? ''}
 								size={26}
 								align="right"
 								canRemove={member ? canRemoveMember(member) : false}

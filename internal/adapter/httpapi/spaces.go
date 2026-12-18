@@ -26,6 +26,7 @@ type spaceMemberDTO struct {
 	UserID      string    `json:"user_id"`
 	Email       string    `json:"email"`
 	DisplayName string    `json:"display_name"`
+	AvatarURL   string    `json:"avatar_url,omitempty"`
 	Role        string    `json:"role"`
 	JoinedAt    time.Time `json:"joined_at"`
 }
@@ -33,7 +34,7 @@ type spaceMemberDTO struct {
 func newSpaceMemberDTO(member domain.SpaceMember) spaceMemberDTO {
 	return spaceMemberDTO{
 		UserID: member.UserID.String(), Email: member.Email, DisplayName: member.DisplayName,
-		Role: string(member.Role), JoinedAt: member.JoinedAt.UTC(),
+		AvatarURL: member.AvatarURL, Role: string(member.Role), JoinedAt: member.JoinedAt.UTC(),
 	}
 }
 

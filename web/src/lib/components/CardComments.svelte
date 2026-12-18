@@ -93,7 +93,12 @@
 	<ul class="comments">
 		{#each comments as comment (comment.id)}
 			<li class="comment">
-				<Avatar name={comment.author_name} size={28} title={comment.author_email} />
+				<Avatar
+					name={comment.author_name}
+					imageUrl={comment.author_avatar_url ?? ''}
+					size={28}
+					title={comment.author_email}
+				/>
 				<div class="comment-body">
 					<div class="comment-head">
 						<span class="author">{comment.author_name}</span>

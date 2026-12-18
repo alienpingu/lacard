@@ -30,6 +30,7 @@ type SpaceMember struct {
 	UserID      uuid.UUID
 	Email       string
 	DisplayName string
+	AvatarURL   string
 	Role        Role
 	JoinedAt    time.Time
 }
