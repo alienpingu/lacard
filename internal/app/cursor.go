@@ -15,7 +15,6 @@ type CursorServiceConfig struct {
 	Boards    BoardRepository
 	Clock     Clock
 	Publisher Publisher
-	Privacy   BoardPrivacy
 }
 
 // CursorService broadcasts ephemeral, normalized cursor positions to board
@@ -24,7 +23,6 @@ type CursorService struct {
 	boards    BoardRepository
 	clock     Clock
 	publisher Publisher
-	privacy   BoardPrivacy
 	access    Access
 }
 
@@ -37,22 +35,17 @@ func NewCursorService(cfg CursorServiceConfig) (*CursorService, error) {
 		boards:    cfg.Boards,
 		clock:     cfg.Clock,
 		publisher: cfg.Publisher,
-		privacy:   cfg.Privacy,
 		access:    NewAccess(cfg.Boards),
 	}, nil
 }
 
-// Publish validates board membership and broadcasts one cursor move. In
-// private mode the event is accepted but not delivered.
+// Publish validates board membership and broadcasts one cursor move.
 func (s *CursorService) Publish(ctx context.Context, actor Identity, boardID uuid.UUID, x, y float64) error {
 	if _, err := s.access.Reader(ctx, actor, boardID); err != nil {
 		return err
 	}
 	if math.IsNaN(x) || math.IsNaN(y) || math.IsInf(x, 0) || math.IsInf(y, 0) {
 		return domain.Invalid("position", "must be finite coordinates")
-	}
-	if s.privacy != nil && s.privacy.Private(ctx, boardID) {
-		return nil
 	}
 	board, err := s.boards.BoardByID(ctx, boardID)
 	if err != nil {

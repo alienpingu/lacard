@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getContext } from 'svelte';
+	import { getContext, untrack } from 'svelte';
 
 	import type { Card } from '$lib/api/types';
 	import type { BoardStore } from '$lib/stores/board.svelte';
@@ -27,8 +27,17 @@
 		card.blocked_by_card_id ? store.findCard(card.blocked_by_card_id) : null
 	);
 	const href = $derived(`/b/${store.boardId}/c/${card.id}`);
-	const spotlighted = $derived(store.facilitation?.spotlight?.card_id === card.id);
-	let childrenOpen = $state(true);
+	let touched = false;
+	let childrenOpen = $state(untrack(() => !store.subcardsCollapsed));
+
+	$effect(() => {
+		if (!touched) childrenOpen = !store.subcardsCollapsed;
+	});
+
+	function toggleChildren(): void {
+		touched = true;
+		childrenOpen = !childrenOpen;
+	}
 
 	async function toggleDone(event: MouseEvent): Promise<void> {
 		event.preventDefault();
@@ -41,7 +50,7 @@
 	}
 </script>
 
-<article class="card" class:done={card.done} class:spotlighted data-card-id={card.id}>
+<article class="card" class:done={card.done} data-card-id={card.id}>
 	<div class="card-top">
 		<button
 			type="button"
@@ -104,7 +113,7 @@
 				type="button"
 				class="children-toggle"
 				aria-expanded={childrenOpen}
-				onclick={() => (childrenOpen = !childrenOpen)}
+				onclick={toggleChildren}
 			>
 				<Icon name={childrenOpen ? 'chevron' : 'chevronRight'} size={12} />
 				{descendantTotal}
@@ -284,11 +293,5 @@
 	.children-toggle:hover {
 		background: var(--lacard-hover);
 		color: inherit;
-	}
-
-	.card.spotlighted {
-		outline: 2px solid var(--element-active-color);
-		outline-offset: 2px;
-		box-shadow: 0 0 0 6px color-mix(in srgb, var(--element-active-color) 18%, transparent);
 	}
 </style>

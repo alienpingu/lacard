@@ -21,10 +21,8 @@ import type {
 	InviteCreated,
 	UserSuggestion,
 	OnlineUser,
-	FacilitationState,
 	LiveCursor,
-	ChatMessage,
-	MemberTag
+	ChatMessage
 } from '$lib/api/types';
 import { findCardInColumns, flattenCards, noFilters, type BoardFilters } from '$lib/utils/tree';
 import type { CalendarView } from '$lib/utils/calendar';
@@ -36,14 +34,14 @@ import { nextSyncAction } from '$lib/realtime/version';
 
 export type BoardViewMode = 'board' | 'table' | 'calendar' | 'stats';
 
-export function emptyFacilitation(boardId = ''): FacilitationState {
-	return {
-		board_id: boardId,
-		timer: { running: false, duration_seconds: 0 },
-		locked: false,
-		private: false,
-		updated_at: '1970-01-01T00:00:00.000Z'
-	};
+const SUBCARDS_COLLAPSED_PREFIX = 'lacard-subcards-collapsed:';
+
+function readSubcardsCollapsed(boardId: string): boolean {
+	try {
+		return localStorage.getItem(`${SUBCARDS_COLLAPSED_PREFIX}${boardId}`) === '1';
+	} catch {
+		return false;
+	}
 }
 
 export class BoardStore {
@@ -60,7 +58,7 @@ export class BoardStore {
 	moving = $state(false);
 	dragging = $state(false);
 	presence = $state<OnlineUser[]>([]);
-	facilitation = $state<FacilitationState>(emptyFacilitation());
+	subcardsCollapsed = $state(false);
 	cursors = $state<Record<string, LiveCursor>>({});
 	lastChatMessage = $state<ChatMessage | null>(null);
 	templates = $state<CardTemplate[]>([]);
@@ -91,14 +89,6 @@ export class BoardStore {
 		return this.snapshot?.tags ?? [];
 	}
 
-	get memberTags(): MemberTag[] {
-		return this.snapshot?.member_tags ?? [];
-	}
-
-	get memberTagAssignments() {
-		return this.snapshot?.member_tag_assignments ?? [];
-	}
-
 	async open(boardId: string): Promise<void> {
 		if (this.boardId === boardId && this.snapshot) return;
 		if (this.boardId !== boardId) {
@@ -108,15 +98,24 @@ export class BoardStore {
 			this.calendarAnchor = new SvelteDate();
 			this.presence = [];
 			this.cursors = {};
-			this.facilitation = emptyFacilitation(boardId);
 			this.highestEventVersion = 0;
 			this.dragging = false;
 			this.moving = false;
 		}
 		this.boardId = boardId;
+		this.subcardsCollapsed = readSubcardsCollapsed(boardId);
 		this.snapshot = null;
 		this.error = null;
 		await this.load();
+	}
+
+	setSubcardsCollapsed(value: boolean): void {
+		this.subcardsCollapsed = value;
+		try {
+			localStorage.setItem(`${SUBCARDS_COLLAPSED_PREFIX}${this.boardId}`, value ? '1' : '0');
+		} catch {
+			// Storage can be unavailable in private mode.
+		}
 	}
 
 	async load(): Promise<void> {
@@ -133,7 +132,6 @@ export class BoardStore {
 			);
 			if (request !== this.request) return;
 			this.snapshot = data;
-			void this.loadFacilitation();
 			// An event may have arrived while the first snapshot was in flight.
 			if (this.highestEventVersion > data.board.version) this.scheduleSync(true);
 		} catch (err) {
@@ -154,35 +152,6 @@ export class BoardStore {
 		return findCardInColumns(this.columns, cardId);
 	}
 
-	get locked(): boolean {
-		return this.facilitation.locked && this.board?.role !== 'owner';
-	}
-
-	async loadFacilitation(): Promise<void> {
-		try {
-			const response = await fetch(`/api/v1/boards/${this.boardId}/facilitation`, {
-				credentials: 'include'
-			});
-			if (!response.ok) return;
-			this.facilitation = (await response.json()) as FacilitationState;
-		} catch {
-			// Facilitation is optional; the board still works without it.
-		}
-	}
-
-	async controlFacilitation(action: string, body: Record<string, unknown> = {}): Promise<void> {
-		const response = await fetch(`/api/v1/boards/${this.boardId}/facilitation`, {
-			method: 'POST',
-			credentials: 'include',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ action, ...body })
-		});
-		if (!response.ok) {
-			throw new Error(`Facilitation action failed (${response.status})`);
-		}
-		this.facilitation = (await response.json()) as FacilitationState;
-	}
-
 	sendCursor(x: number, y: number): void {
 		void fetch(`/api/v1/boards/${this.boardId}/cursor`, {
 			method: 'POST',
@@ -196,18 +165,9 @@ export class BoardStore {
 
 	applyEvent(event: BoardEvent): void {
 		if (event.board_id !== this.boardId) return;
-		if (event.type === 'facilitation.updated') {
-			const state = (event.data as { state?: FacilitationState } | undefined)?.state;
-			if (state) {
-				this.facilitation = state;
-				if (state.private) this.cursors = {};
-			}
-			return;
-		}
 		if (event.type === 'cursor.moved') {
 			const cursor = event.data as unknown as LiveCursor | undefined;
 			if (!cursor || !cursor.user_id) return;
-			if (this.facilitation.private) return;
 			this.cursors = { ...this.cursors, [cursor.user_id]: { ...cursor, ts: Date.now() } };
 			return;
 		}
@@ -641,32 +601,6 @@ export class BoardStore {
 		}
 		await this.load();
 		return affected.length;
-	}
-
-	async createMemberTag(name: string, color: string): Promise<void> {
-		await this.mutate(async () => {
-			await this.sendHttp(`/api/v1/boards/${this.boardId}/member-tags`, 'POST', { name, color });
-		});
-	}
-
-	async updateMemberTag(tagId: string, name: string, color: string): Promise<void> {
-		await this.mutate(async () => {
-			await this.sendHttp(`/api/v1/member-tags/${tagId}`, 'PATCH', { name, color });
-		});
-	}
-
-	async deleteMemberTag(tagId: string): Promise<void> {
-		await this.mutate(async () => {
-			await this.sendHttp(`/api/v1/member-tags/${tagId}`, 'DELETE');
-		});
-	}
-
-	async setMemberTags(userId: string, tagIds: string[]): Promise<void> {
-		await this.mutate(async () => {
-			await this.sendHttp(`/api/v1/boards/${this.boardId}/members/${userId}/member-tags`, 'PUT', {
-				tag_ids: tagIds
-			});
-		});
 	}
 
 	private async sendHttp(path: string, method: string, body?: unknown): Promise<void> {

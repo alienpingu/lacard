@@ -4,6 +4,47 @@ All notable changes to LaCard are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions use
 semantic versioning.
 
+## v0.1.7 — 2026-12-18
+
+### Added
+
+- **Space-level chat** — dedicated chat per space (`GET/POST /v1/spaces/{spaceID}/chat`,
+  read cursor, unread count) separate from board chat, with realtime user-event
+  fan-out to space members and a `SpaceChatPanel` drawer in the space view.
+  Refs #55.
+- **Space aggregate views** — the space page now has Board / Table / Calendar /
+  Statistics tabs. Board panels stack vertically; table, calendar and statistics
+  merge data from every board in the space with board-prefixed columns. Space
+  management moved behind a Manage space toggle. Refs #51.
+- **Avatar profile overlay** — clicking member or online-user avatars opens a
+  profile popover with name and email, closing on outside click and Escape.
+  Refs #53.
+- **Per-board sub-card collapse preference** — toolbar toggle persisting the
+  default expanded/collapsed state of sub-cards per user and board. Refs #52.
+- **OpenBridge table view** — sortable columns, OpenBridge tag cells, right-aligned
+  numeric columns, narrow headers, and collapsible sub-card rows. Refs #47.
+
+### Changed
+
+- **Sidebar refinements** — removed the duplicate bottom `Boards` label, moved
+  standalone boards above spaces under the top new-board action, and split the
+  space accordion into a title link to the space overview plus an arrow toggle
+  for the board list. Refs #48, #49.
+
+### Removed
+
+- **Facilitation** — removed the facilitation panel and timer, lock, private
+  mode, and spotlight APIs, state, tests, and OpenAPI paths. Refs #46.
+- **Member tags** — removed the member-tag UI, API, app/domain/postgres code,
+  and dropped the tables in migration `00015_drop_member_tags.sql`. Refs #50.
+- **Direct messages** — removed the Messages page/route, DM API, realtime event,
+  types, and dropped DM tables in migration `00016_drop_direct_messages.sql`.
+  Refs #54.
+
+### Fixed
+
+- Bumped the web package version to 0.1.7.
+
 ## v0.1.6 — 2026-12-17
 
 ### Added

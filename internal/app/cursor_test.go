@@ -27,16 +27,27 @@ func (f cursorBoards) Role(_ context.Context, _ uuid.UUID, _ uuid.UUID) (domain.
 	return f.role, nil
 }
 
-type cursorPrivacy bool
+type cursorClock func() time.Time
 
-func (p cursorPrivacy) Private(context.Context, uuid.UUID) bool { return bool(p) }
+func (c cursorClock) Now() time.Time { return c() }
+
+type cursorPublisher struct {
+	events []BoardEvent
+}
+
+func (p *cursorPublisher) PublishBoard(_ context.Context, event BoardEvent) error {
+	p.events = append(p.events, event)
+	return nil
+}
+
+func (p *cursorPublisher) PublishUser(context.Context, UserEvent) error { return nil }
 
 func TestCursorPublishClampsAndBroadcasts(t *testing.T) {
 	boardID := uuid.New()
-	publisher := &recordingPublisher{}
+	publisher := &cursorPublisher{}
 	service, err := NewCursorService(CursorServiceConfig{
 		Boards:    cursorBoards{board: domain.Board{ID: boardID}, role: domain.RoleMember},
-		Clock:     fixtureClock(func() time.Time { return time.Unix(1_800_000_000, 0) }),
+		Clock:     cursorClock(func() time.Time { return time.Unix(1_800_000_000, 0) }),
 		Publisher: publisher,
 	})
 	if err != nil {
@@ -59,7 +70,7 @@ func TestCursorPublishRequiresMembership(t *testing.T) {
 	boardID := uuid.New()
 	service, err := NewCursorService(CursorServiceConfig{
 		Boards: cursorBoards{board: domain.Board{ID: boardID}},
-		Clock:  fixtureClock(func() time.Time { return time.Now() }),
+		Clock:  cursorClock(func() time.Time { return time.Now() }),
 	})
 	if err != nil {
 		t.Fatalf("new cursor service: %v", err)
@@ -70,23 +81,3 @@ func TestCursorPublishRequiresMembership(t *testing.T) {
 	}
 }
 
-func TestCursorPrivateModeSuppressesDelivery(t *testing.T) {
-	boardID := uuid.New()
-	publisher := &recordingPublisher{}
-	service, err := NewCursorService(CursorServiceConfig{
-		Boards:    cursorBoards{board: domain.Board{ID: boardID}, role: domain.RoleMember},
-		Clock:     fixtureClock(func() time.Time { return time.Now() }),
-		Publisher: publisher,
-		Privacy:   cursorPrivacy(true),
-	})
-	if err != nil {
-		t.Fatalf("new cursor service: %v", err)
-	}
-	actor := Identity{UserID: uuid.New(), Kind: domain.AuthKindSession}
-	if err := service.Publish(context.Background(), actor, boardID, 0.5, 0.5); err != nil {
-		t.Fatalf("publish: %v", err)
-	}
-	if len(publisher.events) != 0 {
-		t.Fatalf("private mode published %#v", publisher.events)
-	}
-}

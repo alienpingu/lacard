@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { getContext, tick } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { page } from '$app/state';
 
 	import { session } from '$lib/stores/session.svelte';
 	import { boards } from '$lib/stores/boards.svelte';
@@ -15,7 +14,7 @@
 		type DueFilter
 	} from '$lib/utils/tree';
 
-	import Avatar from './Avatar.svelte';
+	import AvatarProfile from './AvatarProfile.svelte';
 	import BoardCalendar from './BoardCalendar.svelte';
 	import BoardColumn from './BoardColumn.svelte';
 	import BoardShare from './BoardShare.svelte';
@@ -24,9 +23,7 @@
 	import ChatPanel from './ChatPanel.svelte';
 	import CopyBoardDialog from './CopyBoardDialog.svelte';
 	import CursorLayer from './CursorLayer.svelte';
-	import FacilitationPanel from './FacilitationPanel.svelte';
 	import Icon from './Icon.svelte';
-	import MemberLabels from './MemberLabels.svelte';
 	import ObcTabRow from './openbridge/ObcTabRow.svelte';
 	import TagManager from './TagManager.svelte';
 	import TemplateManager from './TemplateManager.svelte';
@@ -52,39 +49,11 @@
 	];
 	const filters = $derived(store.filters);
 	const mine = $derived(filters.assignee !== '' && filters.assignee === session.user?.id);
-	const baseColumns = $derived(filterColumns(store.columns, filters));
-	let memberTagFilter = $state('');
-	const taggedUsers = $derived(
-		new Set(
-			memberTagFilter
-				? store.memberTagAssignments
-						.filter((assignment) => assignment.tag_id === memberTagFilter)
-						.map((assignment) => assignment.user_id)
-				: []
-		)
-	);
-	const visibleColumns = $derived(
-		taggedUsers.size === 0
-			? baseColumns
-			: baseColumns.map((column) => ({
-					...column,
-					cards: (column.cards ?? []).filter(
-						(card) => card.assignee_id && taggedUsers.has(card.assignee_id)
-					)
-				}))
-	);
-
-	function memberTagsFor(userId: string) {
-		const ids = store.memberTagAssignments
-			.filter((assignment) => assignment.user_id === userId)
-			.map((assignment) => assignment.tag_id);
-		return store.memberTags.filter((tag) => ids.includes(tag.id));
-	}
+	const visibleColumns = $derived(filterColumns(store.columns, filters));
 
 	const filtering = $derived(hasActiveFilters(filters));
 	const totalCards = $derived(countCards(store.columns));
 	const view = $derived(store.view);
-	const spotlight = $derived(store.facilitation.spotlight);
 
 	let renaming = $state(false);
 	let boardNameDraft = $state('');
@@ -158,30 +127,6 @@
 		}
 	}
 
-	$effect(() => {
-		const target = spotlight;
-		if (!target) return;
-		// Each facilitation update navigates once per tab, so closing the card
-		// does not immediately reopen it.
-		const seenKey = `lacard-focus-seen:${store.boardId}`;
-		const version = store.facilitation.updated_at;
-		try {
-			if (sessionStorage.getItem(seenKey) === version) return;
-			sessionStorage.setItem(seenKey, version);
-		} catch {
-			// Storage can be unavailable in private mode.
-		}
-		if (target.card_id) {
-			if (page.params.cardId !== target.card_id) {
-				void goto(`/b/${store.boardId}/c/${target.card_id}`, { replaceState: true });
-			}
-			return;
-		}
-		document
-			.querySelector(`[data-column-id="${target.column_id}"]`)
-			?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-	});
-
 	async function startAddColumn(): Promise<void> {
 		addingColumn = true;
 		await tick();
@@ -218,7 +163,7 @@
 	}
 </script>
 
-<div class="board-view" class:private-mode={store.facilitation.private}>
+<div class="board-view">
 	<CursorLayer {store} />
 	{#if copyOpen && store.board}
 		<CopyBoardDialog board={store.board} onclose={() => (copyOpen = false)} />
@@ -289,21 +234,13 @@
 			<div class="members" aria-label="Board members">
 				{#each store.members.slice(0, 6) as member (member.user_id)}
 					<span class="member-avatar">
-						<Avatar
-							name={member.display_name}
-							size={30}
-							title={`${member.display_name} · ${member.email}`}
-						/>
-						{#each memberTagsFor(member.user_id) as tag (tag.id)}
-							<span class="member-tag" style={`--tag:${tag.color}`} title={tag.name}></span>
-						{/each}
+						<AvatarProfile name={member.display_name} email={member.email} size={30} />
 					</span>
 				{/each}
 				{#if store.members.length > 6}
 					<span class="more-members">+{store.members.length - 6}</span>
 				{/if}
 			</div>
-			<MemberLabels {store} />
 			<TagManager {store} />
 			<TemplateManager {store} />
 			<div class="meet">
@@ -343,11 +280,16 @@
 				{/if}
 			</div>
 			<BoardShare />
-			{#if store.presence.length > 0 && !store.facilitation.private}
+			{#if store.presence.length > 0}
 				<div class="online" title="Online now">
 					{#each store.presence.slice(0, 5) as user (user.id)}
 						<span class="online-person">
-							<Avatar name={user.name} size={26} title={`${user.name} · online`} />
+							<AvatarProfile
+								name={user.name}
+								email={store.members.find((member) => member.user_id === user.id)?.email ?? ''}
+								size={26}
+								align="right"
+							/>
 							<span class="online-dot" aria-hidden="true"></span>
 						</span>
 					{/each}
@@ -362,13 +304,6 @@
 			<Icon name="alert" size={16} />
 			<span>{store.error}</span>
 			<button type="button" onclick={() => store.load()}>Retry</button>
-		</div>
-	{/if}
-
-	{#if store.locked}
-		<div class="banner lock-banner" role="status">
-			<Icon name="lock" size={16} />
-			<span>The owner has locked editing. You can still browse the board.</span>
 		</div>
 	{/if}
 
@@ -413,20 +348,6 @@
 			{/each}
 		</div>
 
-		{#if store.memberTags.length > 0}
-			<select
-				value={memberTagFilter}
-				aria-label="Filter by member tag"
-				class="tag-filter"
-				onchange={(event) => (memberTagFilter = event.currentTarget.value)}
-			>
-				<option value="">All member tags</option>
-				{#each store.memberTags as memberTag (memberTag.id)}
-					<option value={memberTag.id}>{memberTag.name}</option>
-				{/each}
-			</select>
-		{/if}
-
 		{#if store.tags.length > 0}
 			<select
 				value={filters.tag}
@@ -446,8 +367,17 @@
 		{/if}
 
 		<div class="toolbar-end">
+			<button
+				type="button"
+				class="subcards-toggle"
+				aria-pressed={store.subcardsCollapsed}
+				title="Default state for sub-cards on cards"
+				onclick={() => store.setSubcardsCollapsed(!store.subcardsCollapsed)}
+			>
+				<Icon name="list" size={14} />
+				Sub-cards {store.subcardsCollapsed ? 'collapsed' : 'expanded'}
+			</button>
 			<ChatPanel {store} />
-			<FacilitationPanel {store} />
 		</div>
 	</div>
 
@@ -493,10 +423,10 @@
 		{:else}
 			<div class="board">
 				{#each visibleColumns as column (column.id)}
-					<BoardColumn {column} dragEnabled={!filtering && !store.locked} onMoveCard={handleMove} />
+					<BoardColumn {column} dragEnabled={!filtering} onMoveCard={handleMove} />
 				{/each}
 
-				<div class="add-column" hidden={store.locked}>
+				<div class="add-column">
 					{#if addingColumn}
 						<form class="column-form" onsubmit={addColumn}>
 							<input
@@ -519,7 +449,7 @@
 								</button>
 							</div>
 						</form>
-					{:else if !store.locked}
+					{:else}
 						<button type="button" class="add-column-trigger" onclick={startAddColumn}>
 							<Icon name="plus" size={16} /> Add column
 						</button>
@@ -741,17 +671,6 @@
 		display: inline-flex;
 	}
 
-	.member-tag {
-		position: absolute;
-		right: -1px;
-		bottom: -1px;
-		width: 8px;
-		height: 8px;
-		border: 1px solid var(--container-backdrop-color);
-		border-radius: 50%;
-		background: var(--tag);
-	}
-
 	.online {
 		display: flex;
 		align-items: center;
@@ -828,11 +747,6 @@
 		color: inherit;
 		font-size: 0.78rem;
 		text-decoration: underline;
-	}
-
-	.lock-banner {
-		border-color: color-mix(in srgb, var(--element-active-color) 35%, transparent);
-		background: color-mix(in srgb, var(--element-active-color) 8%, transparent);
 	}
 
 	.toolbar-end {
@@ -912,7 +826,28 @@
 	}
 
 	.toolbar-end {
+		display: flex;
+		align-items: center;
+		gap: 6px;
 		margin-left: auto;
+	}
+
+	.subcards-toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		min-height: 32px;
+		padding: 4px 9px;
+		border: 1px solid var(--lacard-border);
+		border-radius: 8px;
+		background: transparent;
+		color: inherit;
+		font-size: 0.76rem;
+	}
+
+	.subcards-toggle:hover,
+	.subcards-toggle[aria-pressed='true'] {
+		background: var(--lacard-hover);
 	}
 
 	.clear {

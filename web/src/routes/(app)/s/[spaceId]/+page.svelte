@@ -4,17 +4,26 @@
 	import { onMount } from 'svelte';
 
 	import { errorMessage } from '$lib/api/client';
-	import type { Board, Space } from '$lib/api/types';
+	import type { Board, Snapshot, Space } from '$lib/api/types';
 	import Icon from '$lib/components/Icon.svelte';
+	import SpaceChatPanel from '$lib/components/SpaceChatPanel.svelte';
 	import SpacePanel from '$lib/components/SpacePanel.svelte';
+	import SpaceViews from '$lib/components/SpaceViews.svelte';
 	import Spinner from '$lib/components/Spinner.svelte';
+	import ObcTabRow from '$lib/components/openbridge/ObcTabRow.svelte';
 	import { boards } from '$lib/stores/boards.svelte';
+	import type { BoardViewMode } from '$lib/stores/board.svelte';
 	import { toasts } from '$lib/stores/toast.svelte';
 
 	let space = $state<Space | null>(null);
 	let loading = $state(true);
 	let error = $state<string | null>(null);
-	let spaceMode = $state(false);
+	let spaceView = $state<BoardViewMode>('board');
+	let manageOpen = $state(false);
+	let snapshots = $state<Record<string, Snapshot | undefined>>({});
+	let snapshotsLoading = $state(false);
+	let snapshotsError = $state<string | null>(null);
+	let snapshotRequest = 0;
 	let activeBoardId = $state('');
 	let newBoardName = $state('');
 	let addMemberEmail = $state('');
@@ -24,6 +33,13 @@
 	const spaceId = $derived(page.params.spaceId ?? '');
 	const owner = $derived(space?.role === 'owner');
 	const manager = $derived(space?.role === 'owner' || space?.role === 'admin');
+	const spaceBoards = $derived(space?.boards ?? []);
+	const viewTabs = [
+		{ id: 'board', title: 'Board' },
+		{ id: 'table', title: 'Table' },
+		{ id: 'calendar', title: 'Calendar' },
+		{ id: 'stats', title: 'Statistics' }
+	];
 	const availableBoards = $derived(
 		boards.items.filter(
 			(board) =>
@@ -48,10 +64,35 @@
 			if (!response.ok) throw new Error(`Space unavailable (${response.status})`);
 			space = (await response.json()) as Space;
 			if (!activeBoardId && space.boards?.[0]) activeBoardId = space.boards[0].id;
+			void loadSnapshots(space.boards ?? []);
 		} catch (err) {
 			error = errorMessage(err);
 		} finally {
 			loading = false;
+		}
+	}
+
+	async function loadSnapshots(boardList: Board[]): Promise<void> {
+		const request = ++snapshotRequest;
+		snapshotsLoading = true;
+		snapshotsError = null;
+		try {
+			const entries = await Promise.all(
+				boardList.map(async (board) => {
+					const response = await fetch(`/api/v1/boards/${board.id}/snapshot`, {
+						credentials: 'include'
+					});
+					if (!response.ok) throw new Error(`Could not load ${board.name} (${response.status})`);
+					return [board.id, (await response.json()) as Snapshot] as const;
+				})
+			);
+			if (request !== snapshotRequest) return;
+			snapshots = Object.fromEntries(entries);
+		} catch (err) {
+			if (request !== snapshotRequest) return;
+			snapshotsError = errorMessage(err);
+		} finally {
+			if (request === snapshotRequest) snapshotsLoading = false;
 		}
 	}
 
@@ -186,13 +227,13 @@
 		activeBoardId = list[next].id;
 		document.getElementById(`space-panel-${activeBoardId}`)?.scrollIntoView({
 			behavior: 'smooth',
-			inline: 'center',
-			block: 'nearest'
+			inline: 'nearest',
+			block: 'start'
 		});
 	}
 
 	function handleKeydown(event: KeyboardEvent): void {
-		if (!spaceMode) return;
+		if (spaceView !== 'board') return;
 		const target = event.target as HTMLElement | null;
 		if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
 		if (event.key === 'ArrowLeft') {
@@ -230,9 +271,9 @@
 				</p>
 			</div>
 			<div class="head-actions">
-				<button type="button" class="primary" onclick={() => (spaceMode = !spaceMode)}>
-					<Icon name="board" size={15} />
-					{spaceMode ? 'Overview' : 'Space mode'}
+				<button type="button" class="primary" onclick={() => (manageOpen = !manageOpen)}>
+					<Icon name="settings" size={15} />
+					{manageOpen ? 'Hide management' : 'Manage space'}
 				</button>
 				{#if owner}
 					<button type="button" onclick={renameSpace}>Rename</button>
@@ -243,28 +284,18 @@
 
 		{#if error}<p class="error" role="alert">{error}</p>{/if}
 
-		{#if spaceMode}
-			<div class="mode-toolbar">
-				<button type="button" aria-label="Previous board" onclick={() => moveActive(-1)}>
-					<Icon name="chevronLeft" size={16} />
-				</button>
-				<span class="active-label">
-					{(space.boards ?? []).find((board) => board.id === activeBoardId)?.name ?? 'No boards'}
-				</span>
-				<button type="button" aria-label="Next board" onclick={() => moveActive(1)}>
-					<Icon name="chevronRight" size={16} />
-				</button>
+		<div class="space-toolbar">
+			<div class="view-tabs">
+				<ObcTabRow
+					tabs={viewTabs}
+					selected={spaceView}
+					onSelect={(id) => (spaceView = id as BoardViewMode)}
+				/>
 			</div>
-			{#if (space.boards ?? []).length === 0}
-				<p class="empty">No boards in this space yet.</p>
-			{:else}
-				<div class="panels">
-					{#each space.boards ?? [] as board (board.id)}
-						<SpacePanel {board} active={board.id === activeBoardId} />
-					{/each}
-				</div>
-			{/if}
-		{:else}
+			<SpaceChatPanel {spaceId} />
+		</div>
+
+		{#if manageOpen}
 			<div class="overview-grid">
 				<section class="panel">
 					<header>
@@ -373,6 +404,42 @@
 					{/if}
 				</section>
 			</div>
+		{/if}
+
+		{#if spaceView === 'board'}
+			{#if spaceBoards.length === 0}
+				<p class="empty">No boards in this space yet.</p>
+			{:else}
+				<div class="mode-toolbar">
+					<button type="button" aria-label="Previous board" onclick={() => moveActive(-1)}>
+						<Icon name="chevronLeft" size={16} />
+					</button>
+					<span class="active-label">
+						{spaceBoards.find((board) => board.id === activeBoardId)?.name ?? 'No boards'}
+					</span>
+					<button type="button" aria-label="Next board" onclick={() => moveActive(1)}>
+						<Icon name="chevronRight" size={16} />
+					</button>
+				</div>
+				<div class="panels">
+					{#each spaceBoards as board (board.id)}
+						<SpacePanel {board} active={board.id === activeBoardId} />
+					{/each}
+				</div>
+			{/if}
+		{:else if snapshotsLoading && Object.keys(snapshots).length === 0}
+			<div class="state"><Spinner /><span>Loading boards…</span></div>
+		{:else if snapshotsError}
+			<p class="error" role="alert">{snapshotsError}</p>
+		{:else if spaceBoards.length === 0}
+			<p class="empty">No boards in this space yet.</p>
+		{:else}
+			<SpaceViews
+				boards={spaceBoards}
+				{snapshots}
+				view={spaceView}
+				onRefresh={() => loadSnapshots(spaceBoards)}
+			/>
 		{/if}
 	{/if}
 </div>
@@ -563,12 +630,33 @@
 		font-weight: 600;
 	}
 
+	.space-toolbar {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.view-tabs {
+		flex: 1;
+		min-width: 0;
+		overflow-x: auto;
+		padding-bottom: 2px;
+	}
+
 	.panels {
 		display: flex;
+		flex-direction: column;
 		gap: 12px;
-		overflow-x: auto;
+		align-items: stretch;
+		overflow-x: visible;
 		padding-bottom: 8px;
-		align-items: flex-start;
+	}
+
+	.panels :global(.space-panel) {
+		min-width: 0;
+		max-width: none;
+		width: 100%;
+		max-height: none;
 	}
 
 	.empty {

@@ -43,23 +43,9 @@ export type BoardInvite = {
 export type InviteCreated = { invite: BoardInvite; accept_url: string };
 
 export type UserSuggestion = { id: string; email: string; display_name: string };
-export type MemberTag = {
-	id: string;
-	board_id: string;
-	name: string;
-	color: string;
-	created_at: string;
-};
-
-export type MemberTagAssignment = {
-	tag_id: string;
-	user_id: string;
-};
 
 export type Snapshot = Omit<Schemas['SnapshotDTO'], 'board'> & {
 	board: Board;
-	member_tags?: MemberTag[] | null;
-	member_tag_assignments?: MemberTagAssignment[] | null;
 };
 export type CardTemplate = Schemas['CardTemplateDTO'];
 export type CardTemplateNode = Schemas['TemplateNodeDTO'];
@@ -109,28 +95,6 @@ export type OnlineUser = {
 	name: string;
 };
 
-/** Live facilitation state broadcast on the board channel. */
-export type FacilitationTimer = {
-	running: boolean;
-	duration_seconds: number;
-	ends_at?: string;
-	remaining_seconds?: number;
-};
-
-export type FacilitationSpotlight = {
-	card_id?: string;
-	column_id?: string;
-};
-
-export type FacilitationState = {
-	board_id: string;
-	timer: FacilitationTimer;
-	locked: boolean;
-	private: boolean;
-	spotlight?: FacilitationSpotlight;
-	updated_at: string;
-};
-
 /** One ephemeral cursor from another board member. */
 export type LiveCursor = {
 	user_id: string;
@@ -140,11 +104,11 @@ export type LiveCursor = {
 	ts: number;
 };
 
-/** One plain-text message in board chat or a direct conversation. */
+/** One plain-text message in board chat or space chat. */
 export type ChatMessage = {
 	id: string;
 	board_id?: string;
-	conversation_id?: string;
+	space_id?: string;
 	author_id: string;
 	author_name: string;
 	author_email: string;
@@ -156,15 +120,6 @@ export type ChatPage = {
 	messages: ChatMessage[];
 	has_more: boolean;
 	unread: number;
-};
-
-export type DMConversation = {
-	id: string;
-	peer_id: string;
-	peer_name: string;
-	peer_email: string;
-	unread: number;
-	updated_at: string;
 };
 
 /** Envelope published to user:<id>. */

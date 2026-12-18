@@ -182,12 +182,7 @@
 
 <svelte:window onkeydown={handleWindowKeydown} />
 
-<section
-	class="column"
-	class:spotlighted={store.facilitation?.spotlight?.column_id === column.id}
-	data-column-id={column.id}
-	aria-label={column.title}
->
+<section class="column" data-column-id={column.id} aria-label={column.title}>
 	<header class="column-head">
 		{#if editing}
 			<form
@@ -490,10 +485,5 @@
 		.column {
 			max-height: calc(100dvh - var(--lacard-topbar) - 150px);
 		}
-	}
-
-	.column.spotlighted {
-		outline: 2px solid var(--element-active-color);
-		outline-offset: 2px;
 	}
 </style>

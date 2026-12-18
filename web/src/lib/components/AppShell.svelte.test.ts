@@ -71,16 +71,22 @@ describe('AppShell', () => {
 		boards.clear();
 	});
 
-	it('renders spaces as OpenBridge accordions with board actions in a menu', async () => {
+	it('renders spaces as accordions with a space overview title link and arrow toggle', async () => {
 		const children = createRawSnippet(() => ({ render: () => '<p>Content</p>' }));
 		const screen = await render(AppShell, { props: { children } });
 
-		const accordion = screen.container.querySelector('obc-accordion-item') as HTMLElement & {
-			title: string;
-		};
+		const accordion = screen.container.querySelector('.space-accordion')!;
 		expect(accordion).not.toBeNull();
-		expect(accordion.title).toBe('Studio · 1');
-		expect(accordion.shadowRoot?.textContent).toContain('Studio');
+		const titleLink = accordion.querySelector<HTMLAnchorElement>('a.title-link')!;
+		expect(titleLink.textContent).toContain('Studio');
+		expect(titleLink.getAttribute('href')).toBe('/s/space-1');
+		const toggle = accordion.querySelector<HTMLButtonElement>('button.toggle')!;
+		expect(toggle.getAttribute('aria-expanded')).toBe('true');
+		toggle.click();
+		await expect.poll(() => toggle.getAttribute('aria-expanded')).toBe('false');
+		expect(accordion.textContent).not.toContain('Roadmap');
+		toggle.click();
+		await expect.poll(() => toggle.getAttribute('aria-expanded')).toBe('true');
 
 		const roadmapRow = Array.from(screen.container.querySelectorAll('.board-row')).find((row) =>
 			row.textContent?.includes('Roadmap')
@@ -119,6 +125,24 @@ describe('AppShell', () => {
 		);
 		await expect.poll(() => screen.container.querySelector('.dialog')).not.toBeNull();
 		expect(screen.container.querySelector('.dialog')?.textContent).toContain('No space');
+	});
+
+	it('keeps a single Boards label and renders standalone boards above spaces', async () => {
+		const children = createRawSnippet(() => ({ render: () => '<p>Content</p>' }));
+		const screen = await render(AppShell, { props: { children } });
+
+		const labels = Array.from(screen.container.querySelectorAll('.sidebar .label')).map((node) =>
+			node.textContent?.trim()
+		);
+		expect(labels.filter((label) => label === 'Boards')).toHaveLength(1);
+
+		const rows = Array.from(screen.container.querySelectorAll('.sidebar .board-row')).map((row) =>
+			row.textContent?.trim()
+		);
+		expect(rows.findIndex((text) => text?.includes('Personal'))).toBeLessThan(
+			rows.findIndex((text) => text?.includes('Roadmap'))
+		);
+		expect(screen.container.querySelector('.boards-head')).toBeNull();
 	});
 
 	it('closes the user menu on outside click and Escape', async () => {

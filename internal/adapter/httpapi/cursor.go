@@ -21,8 +21,8 @@ func registerCursorRoutes(api huma.API, deps Deps) {
 		Method:        http.MethodPost,
 		Path:          "/v1/boards/{boardID}/cursor",
 		Summary:       "Broadcast a live cursor position",
-		Description:   "Validates board membership and publishes an ephemeral cursor event. Nothing is stored, and private mode suppresses delivery.",
-		Tags:          []string{"Facilitation"},
+		Description:   "Validates board membership and publishes an ephemeral cursor event. Nothing is stored.",
+		Tags:          []string{"Cursors"},
 		DefaultStatus: http.StatusNoContent,
 		Errors:        []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusUnprocessableEntity},
 	}, func(ctx context.Context, in *cursorInput) (*emptyOutput, error) {

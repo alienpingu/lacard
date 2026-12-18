@@ -20,9 +20,6 @@ type BoardServiceConfig struct {
 	IDs       IDGenerator
 	Clock     Clock
 	Publisher Publisher
-	// Facilitation is optional; when set, deleting a board clears its live
-	// facilitation session state.
-	Facilitation FacilitationStore
 	// Notifications receives membership events; nil disables them.
 	Notifications BoardNotifications
 }
@@ -37,7 +34,6 @@ type BoardService struct {
 	clock         Clock
 	access        Access
 	publisher     Publisher
-	facilitation  FacilitationStore
 	notifications BoardNotifications
 }
 
@@ -62,7 +58,6 @@ func NewBoardService(cfg BoardServiceConfig) (*BoardService, error) {
 		clock:         cfg.Clock,
 		access:        NewAccess(cfg.Boards),
 		publisher:     cfg.Publisher,
-		facilitation:  cfg.Facilitation,
 		notifications: cfg.Notifications,
 	}, nil
 }
@@ -295,9 +290,6 @@ func (s *BoardService) Delete(ctx context.Context, actor Identity, boardID uuid.
 	}
 	if err := s.boards.DeleteBoard(ctx, boardID); err != nil {
 		return err
-	}
-	if s.facilitation != nil {
-		s.facilitation.Delete(ctx, boardID)
 	}
 	s.publishBoardEvent(ctx, actor, board, EventBoardDeleted, nil)
 	return nil

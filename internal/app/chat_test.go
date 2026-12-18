@@ -32,24 +32,32 @@ func (b chatBoards) Role(context.Context, uuid.UUID, uuid.UUID) (domain.Role, er
 	return b.role, nil
 }
 
-type chatUsers struct {
-	UserRepository
-	users map[uuid.UUID]domain.User
+type chatSpaces struct {
+	SpaceRepository
+	spaceID uuid.UUID
+	roles   map[uuid.UUID]domain.Role
+	members []domain.SpaceMember
 }
 
-func (u chatUsers) UserByID(_ context.Context, id uuid.UUID) (domain.User, error) {
-	user, ok := u.users[id]
-	if !ok {
-		return domain.User{}, domain.ErrNotFound
+func (s chatSpaces) SpaceRole(_ context.Context, spaceID, userID uuid.UUID) (domain.Role, error) {
+	if spaceID != s.spaceID {
+		return "", domain.ErrNotFound
 	}
-	return user, nil
+	role, ok := s.roles[userID]
+	if !ok {
+		return "", domain.ErrNotFound
+	}
+	return role, nil
+}
+
+func (s chatSpaces) SpaceMembers(context.Context, uuid.UUID) ([]domain.SpaceMember, error) {
+	return append([]domain.SpaceMember(nil), s.members...), nil
 }
 
 type chatRepo struct {
 	ChatRepository
 	boardMessages []domain.ChatMessage
-	dmMessages    []domain.ChatMessage
-	conversations map[uuid.UUID]domain.DMConversation
+	spaceMessages []domain.ChatMessage
 	lastRead      map[string]time.Time
 	created       []domain.ChatMessage
 }
@@ -64,38 +72,13 @@ func (r *chatRepo) CreateBoardMessage(_ context.Context, message domain.ChatMess
 	return nil
 }
 
-func (r *chatRepo) Conversation(_ context.Context, id uuid.UUID) (domain.DMConversation, error) {
-	conversation, ok := r.conversations[id]
-	if !ok {
-		return domain.DMConversation{}, domain.ErrNotFound
-	}
-	return conversation, nil
+func (r *chatRepo) SpaceMessages(context.Context, uuid.UUID, *uuid.UUID, int) ([]domain.ChatMessage, error) {
+	return append([]domain.ChatMessage(nil), r.spaceMessages...), nil
 }
 
-func (r *chatRepo) ConversationBetween(_ context.Context, a, b uuid.UUID) (domain.DMConversation, error) {
-	for _, conversation := range r.conversations {
-		if conversation.Includes(a) && conversation.Includes(b) {
-			return conversation, nil
-		}
-	}
-	return domain.DMConversation{}, domain.ErrNotFound
-}
-
-func (r *chatRepo) CreateConversation(_ context.Context, conversation domain.DMConversation) error {
-	if r.conversations == nil {
-		r.conversations = make(map[uuid.UUID]domain.DMConversation)
-	}
-	r.conversations[conversation.ID] = conversation
-	return nil
-}
-
-func (r *chatRepo) DMMessages(context.Context, uuid.UUID, *uuid.UUID, int) ([]domain.ChatMessage, error) {
-	return append([]domain.ChatMessage(nil), r.dmMessages...), nil
-}
-
-func (r *chatRepo) CreateDMMessage(_ context.Context, message domain.ChatMessage) error {
+func (r *chatRepo) CreateSpaceMessage(_ context.Context, message domain.ChatMessage) error {
 	r.created = append(r.created, message)
-	r.dmMessages = append([]domain.ChatMessage{message}, r.dmMessages...)
+	r.spaceMessages = append([]domain.ChatMessage{message}, r.spaceMessages...)
 	return nil
 }
 
@@ -115,15 +98,36 @@ func (r *chatRepo) CountUnread(context.Context, uuid.UUID, string, uuid.UUID, ti
 	return 0, nil
 }
 
-func newChatFixture(t *testing.T) (*ChatService, *chatRepo, uuid.UUID, uuid.UUID, uuid.UUID) {
+type chatFixture struct {
+	service *ChatService
+	repo    *chatRepo
+	boardID uuid.UUID
+	spaceID uuid.UUID
+	aliceID uuid.UUID
+	bobID   uuid.UUID
+}
+
+func newChatFixture(t *testing.T) chatFixture {
 	t.Helper()
 	boardID := uuid.New()
+	spaceID := uuid.New()
 	alice := domain.User{ID: uuid.New(), DisplayName: "Alice", Email: "alice@example.com"}
 	bob := domain.User{ID: uuid.New(), DisplayName: "Bob", Email: "bob@example.com"}
 	repo := &chatRepo{}
+	spaces := chatSpaces{
+		spaceID: spaceID,
+		roles: map[uuid.UUID]domain.Role{
+			alice.ID: domain.RoleOwner,
+			bob.ID:   domain.RoleMember,
+		},
+		members: []domain.SpaceMember{
+			{UserID: alice.ID, DisplayName: alice.DisplayName, Email: alice.Email, Role: domain.RoleOwner},
+			{UserID: bob.ID, DisplayName: bob.DisplayName, Email: bob.Email, Role: domain.RoleMember},
+		},
+	}
 	service, err := NewChatService(ChatServiceConfig{
 		Boards: chatBoards{boardID: boardID, role: domain.RoleMember},
-		Users:  chatUsers{users: map[uuid.UUID]domain.User{alice.ID: alice, bob.ID: bob}},
+		Spaces: spaces,
 		Chats:  repo,
 		IDs:    uuidGenerator{},
 		Clock:  chatClock(time.Unix(1_800_000_000, 0)),
@@ -131,8 +135,12 @@ func newChatFixture(t *testing.T) (*ChatService, *chatRepo, uuid.UUID, uuid.UUID
 	if err != nil {
 		t.Fatalf("new chat service: %v", err)
 	}
-	return service, repo, boardID, alice.ID, bob.ID
+	return chatFixture{service: service, repo: repo, boardID: boardID, spaceID: spaceID, aliceID: alice.ID, bobID: bob.ID}
 }
+
+type uuidGenerator struct{}
+
+func (uuidGenerator) New() (uuid.UUID, error) { return uuid.New(), nil }
 
 type chatPublisher struct {
 	boardEvents []BoardEvent
@@ -149,52 +157,80 @@ func (p *chatPublisher) PublishUser(_ context.Context, event UserEvent) error {
 	return nil
 }
 
-type uuidGenerator struct{}
-
-func (uuidGenerator) New() (uuid.UUID, error) { return uuid.New(), nil }
-
 func TestBoardChatPostAndHistoryOrder(t *testing.T) {
-	service, _, boardID, aliceID, _ := newChatFixture(t)
-	actor := Identity{UserID: aliceID, DisplayName: "Alice", Email: "alice@example.com", Kind: domain.AuthKindSession}
+	f := newChatFixture(t)
+	actor := Identity{UserID: f.aliceID, DisplayName: "Alice", Email: "alice@example.com", Kind: domain.AuthKindSession}
 
-	_, err := service.PostBoard(context.Background(), actor, boardID, "hello")
+	_, err := f.service.PostBoard(context.Background(), actor, f.boardID, "hello")
 	if err != nil {
 		t.Fatalf("post: %v", err)
 	}
-	page, err := service.BoardHistory(context.Background(), actor, boardID, nil, 50)
+	page, err := f.service.BoardHistory(context.Background(), actor, f.boardID, nil, 50)
 	if err != nil {
 		t.Fatalf("history: %v", err)
 	}
 	if len(page.Messages) != 1 || page.Messages[0].Body != "hello" {
 		t.Fatalf("messages = %#v", page.Messages)
 	}
-	if _, err := service.PostBoard(context.Background(), actor, boardID, "   "); err == nil {
+	if _, err := f.service.PostBoard(context.Background(), actor, f.boardID, "   "); err == nil {
 		t.Fatal("blank message accepted")
 	}
 }
 
-func TestDMHistoryRejectsNonParticipant(t *testing.T) {
-	service, repo, _, aliceID, bobID := newChatFixture(t)
-	conversation := domain.DMConversation{ID: uuid.New(), UserA: aliceID, UserB: bobID}
-	repo.conversations = map[uuid.UUID]domain.DMConversation{conversation.ID: conversation}
-	third := Identity{UserID: uuid.New(), Kind: domain.AuthKindSession}
-	if _, err := service.DMHistory(context.Background(), third, conversation.ID, nil, 50); !errors.Is(err, domain.ErrForbidden) {
-		t.Fatalf("third party history error = %v", err)
+func TestSpaceChatPostHistoryAndACL(t *testing.T) {
+	f := newChatFixture(t)
+	alice := Identity{UserID: f.aliceID, DisplayName: "Alice", Email: "alice@example.com", Kind: domain.AuthKindSession}
+	bob := Identity{UserID: f.bobID, DisplayName: "Bob", Email: "bob@example.com", Kind: domain.AuthKindSession}
+	stranger := Identity{UserID: uuid.New(), Kind: domain.AuthKindSession}
+
+	if _, err := f.service.PostSpace(context.Background(), alice, f.spaceID, "hello space"); err != nil {
+		t.Fatalf("post space: %v", err)
+	}
+	page, err := f.service.SpaceHistory(context.Background(), bob, f.spaceID, nil, 50)
+	if err != nil {
+		t.Fatalf("space history: %v", err)
+	}
+	if len(page.Messages) != 1 || page.Messages[0].Body != "hello space" || page.Messages[0].SpaceID == nil || *page.Messages[0].SpaceID != f.spaceID {
+		t.Fatalf("space messages = %#v", page.Messages)
+	}
+	boardPage, err := f.service.BoardHistory(context.Background(), alice, f.boardID, nil, 50)
+	if err != nil {
+		t.Fatalf("board history: %v", err)
+	}
+	if len(boardPage.Messages) != 0 {
+		t.Fatalf("space chat leaked into board chat: %#v", boardPage.Messages)
+	}
+
+	if _, err := f.service.SpaceHistory(context.Background(), stranger, f.spaceID, nil, 50); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("stranger history error = %v", err)
+	}
+	if _, err := f.service.PostSpace(context.Background(), stranger, f.spaceID, "nope"); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("stranger post error = %v", err)
 	}
 }
 
-func TestPostDMPublishesToPeer(t *testing.T) {
-	service, repo, _, aliceID, bobID := newChatFixture(t)
+func TestSpaceChatPublishesToMembers(t *testing.T) {
+	f := newChatFixture(t)
 	publisher := &chatPublisher{}
-	// attach a publisher by rebuilding the service with the fake
-	service.publisher = publisher
-	conversation := domain.DMConversation{ID: uuid.New(), UserA: aliceID, UserB: bobID}
-	repo.conversations = map[uuid.UUID]domain.DMConversation{conversation.ID: conversation}
-	actor := Identity{UserID: aliceID, DisplayName: "Alice", Email: "alice@example.com", Kind: domain.AuthKindSession}
-	if _, err := service.PostDM(context.Background(), actor, conversation.ID, "hi"); err != nil {
-		t.Fatalf("post dm: %v", err)
+	f.service.publisher = publisher
+	alice := Identity{UserID: f.aliceID, DisplayName: "Alice", Email: "alice@example.com", Kind: domain.AuthKindSession}
+	if _, err := f.service.PostSpace(context.Background(), alice, f.spaceID, "hi team"); err != nil {
+		t.Fatalf("post space: %v", err)
 	}
-	if len(publisher.userEvents) != 1 || publisher.userEvents[0].UserID != bobID {
+	if len(publisher.userEvents) != 2 {
 		t.Fatalf("user events = %#v", publisher.userEvents)
+	}
+	seen := map[uuid.UUID]bool{}
+	for _, event := range publisher.userEvents {
+		if event.Type != EventSpaceChatMessage {
+			t.Fatalf("event type = %s", event.Type)
+		}
+		if event.Data["space_id"] != f.spaceID.String() {
+			t.Fatalf("space_id = %#v", event.Data["space_id"])
+		}
+		seen[event.UserID] = true
+	}
+	if !seen[f.aliceID] || !seen[f.bobID] {
+		t.Fatalf("published users = %#v", seen)
 	}
 }
