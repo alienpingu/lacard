@@ -8,7 +8,6 @@
 
 	import BoardCalendar from './BoardCalendar.svelte';
 	import BoardStats from './BoardStats.svelte';
-	import BoardTable from './BoardTable.svelte';
 
 	let {
 		boards,
@@ -65,9 +64,7 @@
 	setContext('board', store as unknown as BoardStore);
 </script>
 
-{#if view === 'table'}
-	<BoardTable {columns} />
-{:else if view === 'calendar'}
+{#if view === 'calendar'}
 	<BoardCalendar {columns} />
 {:else if view === 'stats'}
 	<BoardStats {columns} />

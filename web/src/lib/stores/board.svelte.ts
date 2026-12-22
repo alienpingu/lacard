@@ -32,7 +32,7 @@ import { boards } from './boards.svelte';
 import { toasts } from './toast.svelte';
 import { nextSyncAction } from '$lib/realtime/version';
 
-export type BoardViewMode = 'board' | 'table' | 'calendar' | 'stats';
+export type BoardViewMode = 'board' | 'calendar' | 'stats';
 
 async function capError(response: Response, fallback: string): Promise<string> {
 	try {

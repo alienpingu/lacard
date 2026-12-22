@@ -36,7 +36,6 @@
 	const spaceBoards = $derived(space?.boards ?? []);
 	const viewTabs = [
 		{ id: 'board', title: 'Board' },
-		{ id: 'table', title: 'Table' },
 		{ id: 'calendar', title: 'Calendar' },
 		{ id: 'stats', title: 'Statistics' }
 	];

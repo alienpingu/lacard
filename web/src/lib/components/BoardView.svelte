@@ -23,7 +23,6 @@
 	import BoardMembersMenu from './BoardMembersMenu.svelte';
 	import BoardShare from './BoardShare.svelte';
 	import BoardStats from './BoardStats.svelte';
-	import BoardTable from './BoardTable.svelte';
 	import ChatPanel from './ChatPanel.svelte';
 	import CopyBoardDialog from './CopyBoardDialog.svelte';
 	import CursorLayer from './CursorLayer.svelte';
@@ -48,7 +47,6 @@
 
 	const viewTabs = [
 		{ id: 'board', title: 'Board' },
-		{ id: 'table', title: 'Table' },
 		{ id: 'calendar', title: 'Calendar' },
 		{ id: 'stats', title: 'Statistics' }
 	];
@@ -520,8 +518,6 @@
 				</div>
 			</div>
 		{/if}
-	{:else if view === 'table'}
-		<BoardTable columns={visibleColumns} />
 	{:else if view === 'calendar'}
 		<BoardCalendar columns={visibleColumns} />
 	{:else if view === 'stats'}

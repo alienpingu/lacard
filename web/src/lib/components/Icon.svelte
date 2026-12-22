@@ -29,7 +29,6 @@
 		more: 'M5 12h.01M12 12h.01M19 12h.01',
 		arrowLeft: 'M19 12H5m6-6-6 6 6 6',
 		comment: 'M4 5h16v12H8l-4 4V5Zm4 4h8m-8 4h5',
-		table: 'M3 5h18v14H3V5Zm0 5h18M9 10v9M15 10v9',
 		chart: 'M4 20V9m5 11V4m5 16v-7m5 7V7',
 		send: 'M22 2 11 13M22 2l-7 20-4-9-9-4 20-7Z',
 		edit: 'M4 20h4L20 8l-4-4L4 16v4Zm10-14 4 4',
