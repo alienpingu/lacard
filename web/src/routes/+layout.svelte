@@ -7,7 +7,9 @@
 	import { onMount } from 'svelte';
 
 	import ToastHost from '$lib/components/ToastHost.svelte';
+	import { install } from '$lib/stores/install.svelte';
 	import { theme } from '$lib/stores/theme.svelte';
+	import { registerServiceWorker, syncPushSubscription } from '$lib/utils/pwa';
 
 	import type { LayoutProps } from './$types';
 
@@ -15,11 +17,11 @@
 
 	onMount(() => {
 		theme.init();
-		if ('serviceWorker' in navigator) {
-			void navigator.serviceWorker.register('/sw.js').catch(() => {
-				// Push and installability stay optional.
-			});
-		}
+		install.init();
+		void registerServiceWorker().then(() => {
+			// Re-register an existing device subscription after login/startup.
+			void syncPushSubscription().catch(() => {});
+		});
 	});
 </script>
 

@@ -13,9 +13,17 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import Spinner from '$lib/components/Spinner.svelte';
 	import { cursorSettings } from '$lib/stores/cursorSettings.svelte';
+	import { install } from '$lib/stores/install.svelte';
 	import { session } from '$lib/stores/session.svelte';
 	import { theme, type Theme } from '$lib/stores/theme.svelte';
 	import { toasts } from '$lib/stores/toast.svelte';
+	import {
+		disablePush,
+		enablePush,
+		isIosDevice,
+		pushGuidance,
+		pushSupported as checkPushSupported
+	} from '$lib/utils/pwa';
 
 	let tokens = $state<Token[]>([]);
 	let loading = $state(true);
@@ -33,6 +41,8 @@
 	let pushEnabled = $state(false);
 	let pushBusy = $state(false);
 	let pushNote = $state<string | null>(null);
+	let pushInstalled = $state(false);
+	let pushIos = $state(false);
 	let avatarDraft = $state('');
 	let avatarSaving = $state(false);
 	let avatarError = $state<string | null>(null);
@@ -100,30 +110,15 @@
 		void loadPush();
 	});
 
-	function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
-		const padding = '='.repeat((4 - (base64.length % 4)) % 4);
-		const normalized = (base64 + padding).replace(/-/g, '+').replace(/_/g, '/');
-		const raw = atob(normalized);
-		const bytes = new Uint8Array(new ArrayBuffer(raw.length));
-		for (let index = 0; index < raw.length; index += 1) {
-			bytes[index] = raw.charCodeAt(index);
-		}
-		return bytes;
-	}
-
-	async function pushKey(): Promise<string> {
-		const response = await fetch('/api/v1/push/public-key', { credentials: 'include' });
-		if (!response.ok) return '';
+	async function loadPush(): Promise<void> {
+		pushIos = isIosDevice(navigator.userAgent);
+		pushInstalled = install.installed;
+		pushSupported = checkPushSupported();
+		const response = await fetch('/api/v1/push/public-key', { credentials: 'include' }).catch(null);
+		if (!response?.ok) return;
 		const data = (await response.json()) as { enabled?: boolean; public_key?: string };
 		pushConfigured = Boolean(data.enabled && data.public_key);
-		return data.public_key ?? '';
-	}
-
-	async function loadPush(): Promise<void> {
-		const key = await pushKey().catch(() => '');
-		if (!key) return;
-		if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
-		pushSupported = true;
+		if (!pushSupported || !pushConfigured) return;
 		try {
 			const registration = await navigator.serviceWorker.ready;
 			pushEnabled = Boolean(await registration.pushManager.getSubscription());
@@ -132,44 +127,19 @@
 		}
 	}
 
-	async function enablePush(): Promise<void> {
+	async function enableDevicePush(): Promise<void> {
 		if (!pushSupported || pushBusy) return;
 		pushBusy = true;
 		pushNote = null;
 		try {
-			const permission = await Notification.requestPermission();
-			if (permission !== 'granted') {
+			const result = await enablePush();
+			if (result.status === 'denied') {
 				pushNote = 'Permission was denied by the browser.';
-				return;
-			}
-			const key = await pushKey();
-			if (!key) {
+			} else if (result.status === 'unconfigured') {
 				pushNote = 'Push is not configured on this server.';
-				return;
+			} else if (result.status === 'enabled') {
+				pushEnabled = true;
 			}
-			const registration = await navigator.serviceWorker.ready;
-			const subscription =
-				(await registration.pushManager.getSubscription()) ??
-				(await registration.pushManager.subscribe({
-					userVisibleOnly: true,
-					applicationServerKey: urlBase64ToUint8Array(key)
-				}));
-			const payload = subscription.toJSON() as {
-				endpoint?: string;
-				keys?: { p256dh?: string; auth?: string };
-			};
-			const response = await fetch('/api/v1/push/subscriptions', {
-				method: 'POST',
-				credentials: 'include',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					endpoint: payload.endpoint,
-					keys: payload.keys,
-					user_agent: navigator.userAgent
-				})
-			});
-			if (!response.ok) throw new Error(`Could not register this device (${response.status})`);
-			pushEnabled = true;
 		} catch (err) {
 			pushNote = err instanceof Error ? err.message : 'Could not enable notifications';
 		} finally {
@@ -177,28 +147,23 @@
 		}
 	}
 
-	async function disablePush(): Promise<void> {
+	async function disableDevicePush(): Promise<void> {
 		if (pushBusy) return;
 		pushBusy = true;
 		pushNote = null;
 		try {
-			const registration = await navigator.serviceWorker.ready;
-			const subscription = await registration.pushManager.getSubscription();
-			if (subscription) {
-				await fetch('/api/v1/push/subscriptions', {
-					method: 'DELETE',
-					credentials: 'include',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({ endpoint: subscription.endpoint })
-				});
-				await subscription.unsubscribe();
-			}
+			await disablePush();
 			pushEnabled = false;
 		} catch (err) {
 			pushNote = err instanceof Error ? err.message : 'Could not disable notifications';
 		} finally {
 			pushBusy = false;
 		}
+	}
+
+	async function promptInstall(): Promise<void> {
+		const accepted = await install.promptInstall();
+		if (accepted) toasts.push('LaCard installed.', 'success');
 	}
 
 	async function loadPreferences(): Promise<void> {
@@ -372,6 +337,35 @@
 	</section>
 
 	<section class="card">
+		<h2>Install app</h2>
+		{#if install.installed}
+			<p class="help">LaCard is installed and running in standalone mode.</p>
+		{:else}
+			<p class="help">
+				Install LaCard for a full-screen app experience, offline app shell and reliable mobile push
+				notifications.
+			</p>
+			{#if install.available}
+				<div class="avatar-actions">
+					<button type="button" class="primary" onclick={() => void promptInstall()}>
+						Install LaCard
+					</button>
+				</div>
+			{:else if pushIos}
+				<p class="help">
+					On iPhone and iPad: tap Share, then Add to Home Screen. Before installing, push
+					notifications are unavailable on iOS.
+				</p>
+			{:else}
+				<p class="help">
+					Use your browser menu (Install app or Add to Home screen) to install LaCard on this
+					device.
+				</p>
+			{/if}
+		{/if}
+	</section>
+
+	<section class="card">
 		<h2>Appearance</h2>
 		<label class="field">
 			<span>Theme</span>
@@ -419,12 +413,13 @@
 				<p class="help">
 					{#if pushEnabled}
 						Enabled on this device, even when the tab is closed.
-					{:else if pushSupported && pushConfigured}
-						Get native notifications from this app, including the installed web app.
-					{:else if pushSupported}
-						Push is not configured on this server.
 					{:else}
-						This browser does not support push notifications.
+						{pushGuidance({
+							ios: pushIos,
+							standalone: pushInstalled,
+							supported: pushSupported,
+							configured: pushConfigured
+						})}
 					{/if}
 				</p>
 			</div>
@@ -432,7 +427,7 @@
 				<button
 					type="button"
 					disabled={pushBusy}
-					onclick={() => void (pushEnabled ? disablePush() : enablePush())}
+					onclick={() => void (pushEnabled ? disableDevicePush() : enableDevicePush())}
 				>
 					{pushEnabled ? 'Disable' : 'Enable'}
 				</button>

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Offline · LaCard</title>
+		<style>
+			body {
+				margin: 0;
+				min-height: 100vh;
+				display: grid;
+				place-items: center;
+				padding: 24px;
+				background: #111317;
+				color: #f5f6f8;
+				font-family: system-ui, -apple-system, sans-serif;
+				text-align: center;
+			}
+			main {
+				max-width: 360px;
+			}
+			h1 {
+				margin: 0 0 10px;
+				font-size: 1.3rem;
+			}
+			p {
+				margin: 0 0 18px;
+				line-height: 1.5;
+				opacity: 0.75;
+			}
+			button {
+				padding: 10px 16px;
+				border: 0;
+				border-radius: 10px;
+				background: #6554c0;
+				color: #fff;
+				font: inherit;
+				cursor: pointer;
+			}
+		</style>
+	</head>
+	<body>
+		<main>
+			<h1>You are offline</h1>
+			<p>
+				LaCard could not reach the server. Reconnect and reload; cached pages remain available.
+			</p>
+			<button type="button" onclick="location.reload()">Retry</button>
+		</main>
+	</body>
+</html>
