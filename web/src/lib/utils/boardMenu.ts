@@ -38,6 +38,16 @@ export function boardMenuOptions(options: {
 			]
 		}
 	];
+	result.push({
+		value: 'data-group',
+		label: 'Import / export',
+		children: [
+			{ value: 'export-json', label: 'Export JSON' },
+			{ value: 'export-csv', label: 'Export CSV' },
+			{ value: 'import-json', label: 'Import JSON' },
+			{ value: 'import-csv', label: 'Import CSV' }
+		]
+	});
 	if (options.owner) {
 		result.push({
 			value: 'danger-group',

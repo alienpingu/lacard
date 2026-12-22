@@ -74,6 +74,10 @@
 	let meetDraft = $state('');
 	let meetSaving = $state(false);
 	let copyOpen = $state(false);
+	let importInput: HTMLInputElement | undefined = $state();
+	let importFormat = $state<'json' | 'csv'>('json');
+	let dataBusy = $state(false);
+	let dataStatus = $state<string | null>(null);
 	let removingMemberId = $state<string | null>(null);
 
 	function canRemoveMember(member: Member): boolean {
@@ -198,8 +202,104 @@
 		store.filters = { ...noFilters };
 	}
 
+	async function importErrorMessage(response: Response): Promise<string> {
+		try {
+			const data = (await response.json()) as { detail?: string; title?: string; errors?: unknown };
+			if (typeof data.detail === 'string' && data.detail) return data.detail;
+			if (typeof data.title === 'string' && data.title) return data.title;
+		} catch {
+			// Fall through to the status code.
+		}
+		return `Import failed (${response.status})`;
+	}
+
+	async function exportBoard(format: 'json' | 'csv'): Promise<void> {
+		if (dataBusy) return;
+		dataBusy = true;
+		dataStatus = `Exporting ${format.toUpperCase()}…`;
+		try {
+			const response = await fetch(
+				`/api/v1/boards/${encodeURIComponent(store.boardId)}/export?format=${format}`,
+				{ credentials: 'include' }
+			);
+			if (!response.ok) throw new Error(await importErrorMessage(response));
+			const blob = await response.blob();
+			const disposition = response.headers.get('content-disposition') ?? '';
+			const match = disposition.match(/filename="?([^";]+)"?/i);
+			const filename = match?.[1] || `lacard-board.${format}`;
+			const url = URL.createObjectURL(blob);
+			const anchor = document.createElement('a');
+			anchor.href = url;
+			anchor.download = filename;
+			document.body.append(anchor);
+			anchor.click();
+			anchor.remove();
+			setTimeout(() => URL.revokeObjectURL(url), 1000);
+			toasts.push(`Board exported as ${format.toUpperCase()}.`, 'success');
+		} catch (err) {
+			toasts.push(err instanceof Error ? err.message : 'Could not export board', 'error');
+		} finally {
+			dataBusy = false;
+			dataStatus = null;
+		}
+	}
+
+	function startImport(format: 'json' | 'csv'): void {
+		if (dataBusy || !importInput) return;
+		importFormat = format;
+		importInput.accept = format === 'csv' ? '.csv,text/csv' : '.json,application/json';
+		importInput.value = '';
+		importInput.click();
+	}
+
+	async function handleImportFile(event: Event): Promise<void> {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		if (!file) return;
+		if (file.size > 2_000_000) {
+			toasts.push('Import file must be 2 MB or smaller.', 'error');
+			return;
+		}
+		dataBusy = true;
+		dataStatus = 'Importing board…';
+		try {
+			const data = await file.text();
+			const response = await fetch(`/api/v1/boards/${encodeURIComponent(store.boardId)}/import`, {
+				method: 'POST',
+				credentials: 'include',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ format: importFormat, data })
+			});
+			if (!response.ok) throw new Error(await importErrorMessage(response));
+			const result = (await response.json()) as { cards: number; columns: number };
+			toasts.push(
+				`Imported ${result.cards} ${result.cards === 1 ? 'card' : 'cards'} and ${result.columns} ${result.columns === 1 ? 'column' : 'columns'}.`,
+				'success'
+			);
+			await store.load();
+		} catch (err) {
+			toasts.push(err instanceof Error ? err.message : 'Could not import board', 'error');
+		} finally {
+			dataBusy = false;
+			dataStatus = null;
+			input.value = '';
+		}
+	}
+
 	function handleBoardMenuAction(value: string): void {
 		switch (value) {
+			case 'export-json':
+				void exportBoard('json');
+				break;
+			case 'export-csv':
+				void exportBoard('csv');
+				break;
+			case 'import-json':
+				startImport('json');
+				break;
+			case 'import-csv':
+				startImport('csv');
+				break;
 			case 'refresh':
 				void store.load();
 				break;
@@ -227,6 +327,14 @@
 	{#if copyOpen && store.board}
 		<CopyBoardDialog board={store.board} onclose={() => (copyOpen = false)} />
 	{/if}
+	<input
+		bind:this={importInput}
+		type="file"
+		class="board-file-input"
+		aria-hidden="true"
+		tabindex="-1"
+		onchange={handleImportFile}
+	/>
 	<header class="board-head">
 		<div class="title-block">
 			<p class="eyebrow">Board</p>
@@ -294,6 +402,7 @@
 				{totalCards === 1 ? 'card' : 'cards'} · {store.members.length}
 				{store.members.length === 1 ? 'member' : 'members'}
 				{#if store.refreshing}<span class="sync">syncing…</span>{/if}
+				{#if dataBusy}<span class="sync">{dataStatus ?? 'working…'}</span>{/if}
 				{#if store.pointsCap !== null}
 					<span class="points-summary" class:over={store.pointsOverCap}>
 						· {formatEstimate(store.pointsUsage)}/{formatEstimate(store.pointsCap)} pt cap
@@ -565,6 +674,10 @@
 </div>
 
 <style>
+	.board-file-input {
+		display: none;
+	}
+
 	.board-view {
 		position: relative;
 		display: flex;
