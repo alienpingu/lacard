@@ -590,6 +590,40 @@ export class BoardStore {
 		});
 	}
 
+	async moveAllCards(columnId: string, targetColumnId: string): Promise<number> {
+		return this.mutate(async () => {
+			const result = await unwrap<{ count: number }>(
+				await api.POST('/v1/columns/{columnID}/cards/move-all', {
+					params: { path: { columnID: columnId } },
+					body: { target_column_id: targetColumnId }
+				})
+			);
+			return result.count;
+		});
+	}
+
+	async archiveAllCards(columnId: string): Promise<number> {
+		return this.mutate(async () => {
+			const result = await unwrap<{ count: number }>(
+				await api.POST('/v1/columns/{columnID}/cards/archive-all', {
+					params: { path: { columnID: columnId } }
+				})
+			);
+			return result.count;
+		});
+	}
+
+	async deleteAllCards(columnId: string): Promise<number> {
+		return this.mutate(async () => {
+			const result = await unwrap<{ count: number }>(
+				await api.DELETE('/v1/columns/{columnID}/cards', {
+					params: { path: { columnID: columnId } }
+				})
+			);
+			return result.count;
+		});
+	}
+
 	async archiveCard(cardId: string): Promise<void> {
 		await this.mutate(async () => {
 			await unwrap(

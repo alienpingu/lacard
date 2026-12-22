@@ -5,6 +5,7 @@
 	import type { Card, ColumnView } from '$lib/api/types';
 	import { clickOutside } from '$lib/actions/clickOutside';
 	import type { BoardStore } from '$lib/stores/board.svelte';
+	import { toasts } from '$lib/stores/toast.svelte';
 	import { formatEstimate } from '$lib/utils/date';
 	import { moveTargetFor, sameCardOrder } from '$lib/utils/dnd';
 
@@ -35,6 +36,8 @@
 	let draftTitle = $state('');
 	let menuOpen = $state(false);
 	let menuElement: HTMLDetailsElement | undefined = $state();
+	let movingAll = $state(false);
+	const otherColumns = $derived((store.columns ?? []).filter((item) => item.id !== column.id));
 	const archivedCards = $derived.by(() => {
 		if (!store.showArchived) return [];
 		return (store.archivedCards ?? []).filter((archive) => {
@@ -93,6 +96,51 @@
 			await store.renameColumn(column.id, title);
 		} catch {
 			draftTitle = column.title;
+		}
+	}
+
+	async function moveAllCards(targetColumnId: string): Promise<void> {
+		menuOpen = false;
+		movingAll = false;
+		if (items.length === 0) {
+			toasts.push('This column has no cards to move.', 'info');
+			return;
+		}
+		try {
+			const count = await store.moveAllCards(column.id, targetColumnId);
+			toasts.push(count === 1 ? '1 card moved.' : `${count} cards moved.`, 'success');
+		} catch {
+			// The store reports the error.
+		}
+	}
+
+	async function archiveAllCards(): Promise<void> {
+		menuOpen = false;
+		if (items.length === 0) {
+			toasts.push('This column has no cards to archive.', 'info');
+			return;
+		}
+		if (!confirm(`Archive all cards in “${column.title}”? You can restore them later.`)) return;
+		try {
+			const count = await store.archiveAllCards(column.id);
+			toasts.push(count === 1 ? '1 card archived.' : `${count} cards archived.`, 'success');
+		} catch {
+			// The store reports the error.
+		}
+	}
+
+	async function deleteAllCards(): Promise<void> {
+		menuOpen = false;
+		if (items.length === 0) {
+			toasts.push('This column has no cards to delete.', 'info');
+			return;
+		}
+		if (!confirm(`Delete all cards in “${column.title}”? This cannot be undone.`)) return;
+		try {
+			const count = await store.deleteAllCards(column.id);
+			toasts.push(count === 1 ? '1 card deleted.' : `${count} cards deleted.`, 'success');
+		} catch {
+			// The store reports the error.
 		}
 	}
 
@@ -162,6 +210,7 @@
 	function closeMenu(): void {
 		if (menuElement) menuElement.open = false;
 		menuOpen = false;
+		movingAll = false;
 	}
 
 	function handleWindowKeydown(event: KeyboardEvent): void {
@@ -238,6 +287,35 @@
 			<summary aria-label="Column actions"><Icon name="more" size={16} /></summary>
 			<div class="menu-panel">
 				<button type="button" onclick={startEdit}>Rename</button>
+				<button
+					type="button"
+					disabled={items.length === 0}
+					onclick={() => (movingAll = !movingAll)}
+				>
+					Move all cards {movingAll ? '▾' : '▸'}
+				</button>
+				{#if movingAll}
+					<div class="move-all-list" role="group" aria-label="Move all cards to">
+						{#each otherColumns as target (target.id)}
+							<button type="button" onclick={() => void moveAllCards(target.id)}>
+								{target.title}
+							</button>
+						{:else}
+							<span class="move-all-empty">No other columns</span>
+						{/each}
+					</div>
+				{/if}
+				<button type="button" disabled={items.length === 0} onclick={() => void archiveAllCards()}>
+					Archive all cards
+				</button>
+				<button
+					type="button"
+					class="danger"
+					disabled={items.length === 0}
+					onclick={() => void deleteAllCards()}
+				>
+					Delete all cards
+				</button>
 				<button type="button" class="danger" onclick={removeColumn}>Delete</button>
 			</div>
 		</details>
@@ -445,6 +523,30 @@
 
 	.menu-panel .danger {
 		color: var(--alert-error-color, #ff5630);
+	}
+
+	.menu-panel button:disabled {
+		opacity: 0.4;
+		cursor: not-allowed;
+	}
+
+	.move-all-list {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		margin: 2px 0;
+		padding: 4px 4px 4px 10px;
+		border-left: 2px solid var(--lacard-border);
+	}
+
+	.move-all-list button {
+		font-size: 0.74rem;
+	}
+
+	.move-all-empty {
+		padding: 4px 5px;
+		font-size: 0.7rem;
+		opacity: 0.5;
 	}
 
 	.cards {
