@@ -45,6 +45,7 @@ function snapshot(boardId: string, cardTitle: string): Snapshot {
 		card_count: 1,
 		truncated: false,
 		tags: [],
+		custom_fields: [],
 		columns: [column],
 		members: [
 			{

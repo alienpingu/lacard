@@ -153,20 +153,21 @@ func newTestStack(t *testing.T, publisher app.Publisher) *testStack {
 	}
 
 	content, err := app.NewContentService(app.ContentServiceConfig{
-		Boards:     store,
-		Columns:    store,
-		Cards:      store,
-		Checklists: store,
-		Comments:   store,
-		Tags:       store,
-		CardTags:   store,
-		Tx:         store,
-		IDs:        id.Generator{},
-		Clock:      clock.System{},
-		Publisher:  publisher,
-		Templates:  store,
-		Spaces:     store,
-		PointsCaps: store,
+		Boards:       store,
+		Columns:      store,
+		Cards:        store,
+		Checklists:   store,
+		Comments:     store,
+		Tags:         store,
+		CardTags:     store,
+		Tx:           store,
+		IDs:          id.Generator{},
+		Clock:        clock.System{},
+		Publisher:    publisher,
+		Templates:    store,
+		Spaces:       store,
+		PointsCaps:   store,
+		CustomFields: store,
 	})
 	if err != nil {
 		t.Fatalf("create content service: %v", err)

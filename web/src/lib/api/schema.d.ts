@@ -359,6 +359,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/boards/{boardID}/custom-fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a board custom field
+         * @description Creates a board-level custom field definition shared by every card on the board.
+         */
+        post: operations["custom-fields-create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/boards/{boardID}/invite-suggestions": {
         parameters: {
             query?: never;
@@ -642,6 +662,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cards/{cardID}/custom-fields/{fieldID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set a card custom field value
+         * @description Sets or clears one value on a card. Empty value clears it.
+         */
+        put: operations["card-custom-field-set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cards/{cardID}/move": {
         parameters: {
             query?: never;
@@ -800,6 +840,27 @@ export interface paths {
          * @description The comment author and the board owner may edit a comment.
          */
         patch: operations["comments-update"];
+        trace?: never;
+    };
+    "/v1/custom-fields/{fieldID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a custom field
+         * @description Deletes the definition and all card values for it.
+         */
+        delete: operations["custom-fields-delete"];
+        options?: never;
+        head?: never;
+        /** Update a custom field */
+        patch: operations["custom-fields-update"];
         trace?: never;
     };
     "/v1/invites/{token}": {
@@ -1308,6 +1369,9 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             created_by: string;
+            custom_field_values?: {
+                [key: string]: string;
+            };
             /** Format: int64 */
             descendant_count: number;
             /** Format: double */
@@ -1503,6 +1567,12 @@ export interface components {
         CreateCommentInputBody: {
             body: string;
         };
+        CreateCustomFieldInputBody: {
+            /** @enum {string} */
+            field_type: "text" | "number";
+            label: string;
+            required?: boolean;
+        };
         CreateTagInputBody: {
             /** @description Hex color, e.g. #36b37e */
             color: string;
@@ -1526,6 +1596,24 @@ export interface components {
              * @description Normalized y inside the board container
              */
             y: number;
+        };
+        CustomFieldDTO: {
+            board_id: string;
+            /** Format: date-time */
+            created_at: string;
+            field_type: string;
+            id: string;
+            label: string;
+            /** Format: int64 */
+            position: number;
+            required: boolean;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        CustomFieldValueOutputBody: {
+            card_id: string;
+            field_id: string;
+            value: string;
         };
         ErrorDetail: {
             /** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
@@ -1713,11 +1801,15 @@ export interface components {
         SetCardTagsInputBody: {
             tag_ids: string[] | null;
         };
+        SetCustomFieldValueInputBody: {
+            value: string;
+        };
         SnapshotDTO: {
             board: components["schemas"]["BoardDTO"];
             /** Format: int64 */
             card_count: number;
             columns: components["schemas"]["ColumnViewDTO"][] | null;
+            custom_fields: components["schemas"]["CustomFieldDTO"][] | null;
             members: components["schemas"]["MemberDTO"][] | null;
             /** Format: double */
             points_cap?: number;
@@ -1868,6 +1960,12 @@ export interface components {
         };
         UpdateCommentInputBody: {
             body: string;
+        };
+        UpdateCustomFieldInputBody: {
+            /** @enum {string} */
+            field_type?: "text" | "number";
+            label?: string;
+            required?: boolean;
         };
         UpdatePreferencesInputBody: {
             items: components["schemas"]["Item"][] | null;
@@ -3445,6 +3543,77 @@ export interface operations {
             };
         };
     };
+    "custom-fields-create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                boardID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCustomFieldInputBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomFieldDTO"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "input-suggestions": {
         parameters: {
             query?: {
@@ -4782,6 +4951,78 @@ export interface operations {
             };
         };
     };
+    "card-custom-field-set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cardID: string;
+                fieldID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCustomFieldValueInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomFieldValueOutputBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "cards-move": {
         parameters: {
             query?: never;
@@ -5525,6 +5766,151 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "custom-fields-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fieldID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "custom-fields-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fieldID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCustomFieldInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomFieldDTO"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

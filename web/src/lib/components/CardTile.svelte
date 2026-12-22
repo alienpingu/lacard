@@ -27,6 +27,12 @@
 		card.blocked_by_card_id ? store.findCard(card.blocked_by_card_id) : null
 	);
 	const href = $derived(`/b/${store.boardId}/c/${card.id}`);
+	const customValues = $derived(
+		(store.customFields ?? []).flatMap((field) => {
+			const value = card.custom_field_values?.[field.id];
+			return value ? [{ label: field.label, value }] : [];
+		})
+	);
 	let touched = false;
 	let childrenOpen = $state(untrack(() => !store.subcardsCollapsed));
 
@@ -110,6 +116,13 @@
 				</span>
 			{/if}
 		</div>
+		{#if customValues.length > 0}
+			<div class="custom-values">
+				{#each customValues as item (item.label)}
+					<span><strong>{item.label}:</strong> {item.value}</span>
+				{/each}
+			</div>
+		{/if}
 	</div>
 
 	{#if children.length > 0}
@@ -261,6 +274,18 @@
 		gap: 10px;
 		min-height: 17px;
 		font-size: 0.72rem;
+	}
+
+	.custom-values {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px 10px;
+		font-size: 0.68rem;
+		opacity: 0.65;
+	}
+
+	.custom-values strong {
+		font-weight: 600;
 	}
 
 	.metric {

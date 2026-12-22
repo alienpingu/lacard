@@ -40,6 +40,8 @@
 	let newSubCard = $state('');
 	let newTagName = $state('');
 	let newTagColor = $state('#36b37e');
+	let newFieldLabel = $state('');
+	let newFieldType = $state<'text' | 'number'>('text');
 	let titleInput: HTMLInputElement | undefined = $state();
 	let modalElement: HTMLDivElement | undefined = $state();
 	let request = 0;
@@ -342,6 +344,50 @@
 		try {
 			await store.createTag(name, newTagColor);
 			newTagName = '';
+			await load(true);
+		} catch {
+			// The store reports the error.
+		}
+	}
+
+	async function setCustomFieldValue(fieldId: string, value: string): Promise<void> {
+		if (!card) return;
+		try {
+			await store.setCardCustomFieldValue(card.id, fieldId, value);
+			await load(true);
+		} catch {
+			// The store reports the error.
+		}
+	}
+
+	async function addCustomField(event: SubmitEvent): Promise<void> {
+		event.preventDefault();
+		const label = newFieldLabel.trim();
+		if (!label) return;
+		try {
+			await store.createCustomField(label, newFieldType);
+			newFieldLabel = '';
+			await load(true);
+		} catch {
+			// The store reports the error.
+		}
+	}
+
+	async function renameCustomField(fieldId: string, current: string): Promise<void> {
+		const label = prompt('Field label', current)?.trim();
+		if (!label || label === current) return;
+		try {
+			await store.updateCustomField(fieldId, { label });
+			await load(true);
+		} catch {
+			// The store reports the error.
+		}
+	}
+
+	async function removeCustomField(fieldId: string, label: string): Promise<void> {
+		if (!confirm(`Delete the custom field “${label}” and all its card values?`)) return;
+		try {
+			await store.deleteCustomField(fieldId);
 			await load(true);
 		} catch {
 			// The store reports the error.
@@ -800,6 +846,58 @@
 					</section>
 
 					<section class="side-section">
+						<span class="label">Custom fields</span>
+						{#each store.customFields as field (field.id)}
+							<div class="custom-field-row">
+								<label class="custom-field-label" for={`field-${field.id}`}>
+									{field.label}{#if field.required}
+										*{/if}
+								</label>
+								<div class="inline">
+									<input
+										id={`field-${field.id}`}
+										type={field.field_type === 'number' ? 'number' : 'text'}
+										step={field.field_type === 'number' ? 'any' : undefined}
+										value={card.custom_field_values?.[field.id] ?? ''}
+										placeholder={field.field_type === 'number' ? 'Number' : 'Text'}
+										onchange={(event) =>
+											void setCustomFieldValue(field.id, event.currentTarget.value)}
+									/>
+									<button
+										type="button"
+										class="icon-button"
+										aria-label={`Rename ${field.label}`}
+										onclick={() => void renameCustomField(field.id, field.label)}
+									>
+										<Icon name="edit" size={13} />
+									</button>
+									<button
+										type="button"
+										class="icon-button"
+										aria-label={`Delete ${field.label}`}
+										onclick={() => void removeCustomField(field.id, field.label)}
+									>
+										<Icon name="trash" size={13} />
+									</button>
+								</div>
+							</div>
+						{/each}
+						<form class="tag-form" onsubmit={addCustomField}>
+							<input
+								bind:value={newFieldLabel}
+								placeholder="New field label"
+								aria-label="New field label"
+								maxlength="100"
+							/>
+							<select bind:value={newFieldType} aria-label="New field type">
+								<option value="text">Text</option>
+								<option value="number">Number</option>
+							</select>
+							<button type="submit" class="small">Add field</button>
+						</form>
+					</section>
+
+					<section class="side-section">
 						<span class="label">Tags</span>
 						<div class="tags">
 							{#each store.tags as tag (tag.id)}
@@ -1207,6 +1305,24 @@
 		align-items: baseline;
 		justify-content: space-between;
 		gap: 10px;
+	}
+
+	.custom-field-row {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		margin-bottom: 8px;
+	}
+
+	.custom-field-label {
+		font-size: 0.72rem;
+		opacity: 0.65;
+	}
+
+	.tag-form select {
+		min-height: 34px;
+		max-width: 100px;
+		font-size: 0.74rem;
 	}
 
 	.progress-text {

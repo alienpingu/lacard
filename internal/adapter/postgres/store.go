@@ -82,6 +82,8 @@ func writeError(err error) error {
 				return fmt.Errorf("%w: board already has an owner", domain.ErrConflict)
 			case "tags_board_name_lower_key":
 				return fmt.Errorf("%w: tag name already exists", domain.ErrConflict)
+			case "board_custom_fields_board_label_key":
+				return fmt.Errorf("%w: custom field label already exists", domain.ErrConflict)
 			default:
 				return fmt.Errorf("%w: duplicate value", domain.ErrConflict)
 			}

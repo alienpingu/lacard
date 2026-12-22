@@ -36,6 +36,8 @@ type ContentServiceConfig struct {
 	Spaces SpaceRepository
 	// PointsCaps stores owner-managed board/column point caps; nil disables caps.
 	PointsCaps PointsCapRepository
+	// CustomFields stores board-level custom fields and card values.
+	CustomFields CustomFieldRepository
 }
 
 // ContentService implements columns, cards, checklists, tags, and snapshots.
@@ -57,6 +59,7 @@ type ContentService struct {
 	templates     CardTemplateRepository
 	spaces        SpaceRepository
 	pointsCaps    PointsCapRepository
+	customFields  CustomFieldRepository
 }
 
 // NewContentService validates dependencies.
@@ -84,6 +87,7 @@ func NewContentService(cfg ContentServiceConfig) (*ContentService, error) {
 		templates:     cfg.Templates,
 		spaces:        cfg.Spaces,
 		pointsCaps:    cfg.PointsCaps,
+		customFields:  cfg.CustomFields,
 	}
 	if service.mentions == nil {
 		service.mentions = NoopMentionNotifier{}
@@ -161,6 +165,8 @@ type CardView struct {
 	Checklist []domain.ChecklistItem
 	Comments  []domain.Comment
 	Children  []*CardView
+	// FieldValues maps custom field IDs to this card's stored values.
+	FieldValues map[uuid.UUID]string
 
 	// Derived subtree summaries used by the UI and API consumers.
 	CommentCount       int
@@ -187,6 +193,7 @@ type BoardSnapshot struct {
 	Truncated      bool
 	PointsSettings domain.BoardPointsSettings
 	PointsUsage    float64
+	CustomFields   []domain.BoardCustomField
 }
 
 func (s *ContentService) notifyDue(ctx context.Context, actor Identity, card domain.Card, now time.Time) {
@@ -899,6 +906,13 @@ func (s *ContentService) GetCard(ctx context.Context, actor Identity, cardID uui
 	if err != nil {
 		return CardView{}, err
 	}
+	var fieldValues []domain.CardCustomFieldValue
+	if s.customFields != nil {
+		fieldValues, err = s.customFields.CardCustomFieldValuesByCard(ctx, card.ID)
+		if err != nil {
+			return CardView{}, err
+		}
+	}
 
 	view := CardView{
 		Card:               card,
@@ -907,6 +921,10 @@ func (s *ContentService) GetCard(ctx context.Context, actor Identity, cardID uui
 		CommentCount:       len(comments),
 		DescendantEstimate: descendantEstimate,
 		DescendantCount:    descendantCount,
+		FieldValues:        make(map[uuid.UUID]string, len(fieldValues)),
+	}
+	for _, value := range fieldValues {
+		view.FieldValues[value.FieldID] = value.Value
 	}
 	tagSet := make(map[uuid.UUID]bool, len(tagIDs))
 	for _, id := range tagIDs {
@@ -1013,7 +1031,20 @@ func (s *ContentService) Snapshot(ctx context.Context, actor Identity, boardID u
 	if err != nil {
 		return BoardSnapshot{}, err
 	}
-	snapshot := assembleSnapshot(board, role, members, columns, cards, checklist, commentCounts, tags, links, count, maxCards)
+	var customFields []domain.BoardCustomField
+	var fieldValues []domain.CardCustomFieldValue
+	if s.customFields != nil {
+		customFields, err = s.customFields.CustomFieldsByBoard(ctx, boardID)
+		if err != nil {
+			return BoardSnapshot{}, err
+		}
+		fieldValues, err = s.customFields.CardCustomFieldValuesByBoard(ctx, boardID)
+		if err != nil {
+			return BoardSnapshot{}, err
+		}
+	}
+	snapshot := assembleSnapshot(board, role, members, columns, cards, checklist, commentCounts, tags, links, fieldValues, count, maxCards)
+	snapshot.CustomFields = customFields
 	if s.pointsCaps != nil {
 		now := s.clock.Now()
 		settings, err := s.pointsSettings(ctx, boardID, now)
@@ -1581,6 +1612,7 @@ func assembleSnapshot(
 	commentCounts map[uuid.UUID]int,
 	tags []domain.Tag,
 	links []domain.CardTag,
+	fieldValues []domain.CardCustomFieldValue,
 	count int,
 	limit int,
 ) BoardSnapshot {
@@ -1609,6 +1641,15 @@ func assembleSnapshot(
 		sort.Slice(view.Tags, func(i, j int) bool {
 			return strings.ToLower(view.Tags[i].Name) < strings.ToLower(view.Tags[j].Name)
 		})
+	}
+
+	for _, value := range fieldValues {
+		if view, ok := views[value.CardID]; ok {
+			if view.FieldValues == nil {
+				view.FieldValues = make(map[uuid.UUID]string)
+			}
+			view.FieldValues[value.FieldID] = value.Value
+		}
 	}
 
 	for _, item := range checklist {

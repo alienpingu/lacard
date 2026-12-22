@@ -36,6 +36,12 @@ const (
 	EventTagUpdated = "tag.updated"
 	EventTagDeleted = "tag.deleted"
 
+	EventCustomFieldCreated = "custom_field.created"
+	EventCustomFieldUpdated = "custom_field.updated"
+	EventCustomFieldDeleted = "custom_field.deleted"
+
+	EventCardCustomFieldsUpdated = "card.custom_fields_updated"
+
 	// Live-session events are ephemeral. They never bump boards.version, so
 	// clients handle them before version gating.
 	EventCursorMoved = "cursor.moved"

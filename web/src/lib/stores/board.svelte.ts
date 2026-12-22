@@ -100,6 +100,10 @@ export class BoardStore {
 		return this.snapshot?.tags ?? [];
 	}
 
+	get customFields() {
+		return this.snapshot?.custom_fields ?? [];
+	}
+
 	get pointsCap(): number | null {
 		return this.snapshot?.points_cap ?? null;
 	}
@@ -576,6 +580,56 @@ export class BoardStore {
 		await this.mutate(async () => {
 			await unwrap(
 				await api.DELETE('/v1/cards/{cardID}', { params: { path: { cardID: cardId } } })
+			);
+		});
+	}
+
+	async createCustomField(
+		label: string,
+		fieldType: 'text' | 'number',
+		required = false
+	): Promise<void> {
+		await this.mutate(async () => {
+			await unwrap(
+				await api.POST('/v1/boards/{boardID}/custom-fields', {
+					params: { path: { boardID: this.boardId } },
+					body: { label, field_type: fieldType, required }
+				})
+			);
+		});
+	}
+
+	async updateCustomField(
+		fieldId: string,
+		body: { label?: string; field_type?: 'text' | 'number'; required?: boolean }
+	): Promise<void> {
+		await this.mutate(async () => {
+			await unwrap(
+				await api.PATCH('/v1/custom-fields/{fieldID}', {
+					params: { path: { fieldID: fieldId } },
+					body
+				})
+			);
+		});
+	}
+
+	async deleteCustomField(fieldId: string): Promise<void> {
+		await this.mutate(async () => {
+			await unwrap(
+				await api.DELETE('/v1/custom-fields/{fieldID}', {
+					params: { path: { fieldID: fieldId } }
+				})
+			);
+		});
+	}
+
+	async setCardCustomFieldValue(cardId: string, fieldId: string, value: string): Promise<void> {
+		await this.mutate(async () => {
+			await unwrap(
+				await api.PUT('/v1/cards/{cardID}/custom-fields/{fieldID}', {
+					params: { path: { cardID: cardId, fieldID: fieldId } },
+					body: { value }
+				})
 			);
 		});
 	}

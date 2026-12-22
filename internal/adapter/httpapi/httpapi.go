@@ -107,6 +107,7 @@ func NewRouter(deps Deps) http.Handler {
 		registerCommentRoutes(api, deps)
 		registerTagRoutes(api, deps)
 		registerPointsCapRoutes(api, deps)
+		registerCustomFieldRoutes(api, deps)
 	}
 	if deps.Realtime != nil {
 		registerRealtimeRoutes(api, deps)

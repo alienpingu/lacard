@@ -207,6 +207,7 @@ func newServeCmd() *cobra.Command {
 				Templates:     store,
 				Spaces:        store,
 				PointsCaps:    store,
+				CustomFields:  store,
 			})
 			if err != nil {
 				return err

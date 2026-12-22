@@ -153,6 +153,7 @@ type cardDTO struct {
 	Checklist          []checklistItemDTO `json:"checklist,omitempty"`
 	Comments           []commentDTO       `json:"comments,omitempty"`
 	Children           []cardDTO          `json:"children,omitempty"`
+	CustomFieldValues  map[string]string  `json:"custom_field_values,omitempty"`
 }
 
 func newCardDTO(card domain.Card) cardDTO {
@@ -220,23 +221,30 @@ func newCardViewDTO(view *app.CardView) cardDTO {
 	for _, child := range view.Children {
 		dto.Children = append(dto.Children, newCardViewDTO(child))
 	}
+	if len(view.FieldValues) > 0 {
+		dto.CustomFieldValues = make(map[string]string, len(view.FieldValues))
+		for fieldID, value := range view.FieldValues {
+			dto.CustomFieldValues[fieldID.String()] = value
+		}
+	}
 	return dto
 }
 
 type snapshotDTO struct {
-	Board                 boardDTO        `json:"board"`
-	Members               []memberDTO     `json:"members"`
-	Columns               []columnViewDTO `json:"columns"`
-	Tags                  []tagDTO        `json:"tags"`
-	CardCount             int             `json:"card_count"`
-	Truncated             bool            `json:"truncated"`
-	PointsCap             *float64        `json:"points_cap,omitempty"`
-	PointsCapMode         string          `json:"points_cap_mode,omitempty"`
-	PointsResetEvery      *int            `json:"points_reset_every,omitempty"`
-	PointsResetUnit       string          `json:"points_reset_unit,omitempty"`
-	PointsResetAt         *time.Time      `json:"points_reset_at,omitempty"`
-	PointsPeriodStartedAt *time.Time      `json:"points_period_started_at,omitempty"`
-	PointsUsage           float64         `json:"points_usage,omitempty"`
+	Board                 boardDTO         `json:"board"`
+	Members               []memberDTO      `json:"members"`
+	Columns               []columnViewDTO  `json:"columns"`
+	Tags                  []tagDTO         `json:"tags"`
+	CardCount             int              `json:"card_count"`
+	Truncated             bool             `json:"truncated"`
+	PointsCap             *float64         `json:"points_cap,omitempty"`
+	PointsCapMode         string           `json:"points_cap_mode,omitempty"`
+	PointsResetEvery      *int             `json:"points_reset_every,omitempty"`
+	PointsResetUnit       string           `json:"points_reset_unit,omitempty"`
+	PointsResetAt         *time.Time       `json:"points_reset_at,omitempty"`
+	PointsPeriodStartedAt *time.Time       `json:"points_period_started_at,omitempty"`
+	PointsUsage           float64          `json:"points_usage,omitempty"`
+	CustomFields          []customFieldDTO `json:"custom_fields"`
 }
 
 func newSnapshotDTO(snapshot app.BoardSnapshot) snapshotDTO {
@@ -260,6 +268,10 @@ func newSnapshotDTO(snapshot app.BoardSnapshot) snapshotDTO {
 	if snapshot.PointsSettings.PeriodStartedAt != nil {
 		value := snapshot.PointsSettings.PeriodStartedAt.UTC()
 		dto.PointsPeriodStartedAt = &value
+	}
+	dto.CustomFields = make([]customFieldDTO, 0, len(snapshot.CustomFields))
+	for _, field := range snapshot.CustomFields {
+		dto.CustomFields = append(dto.CustomFields, newCustomFieldDTO(field))
 	}
 	for _, member := range snapshot.Members {
 		dto.Members = append(dto.Members, newMemberDTO(member))

@@ -207,6 +207,20 @@ type ChatRepository interface {
 	CountUnread(ctx context.Context, userID uuid.UUID, kind string, conversationID uuid.UUID, since time.Time) (int, error)
 }
 
+// CustomFieldRepository stores board custom field definitions and card values.
+type CustomFieldRepository interface {
+	CustomFieldsByBoard(ctx context.Context, boardID uuid.UUID) ([]domain.BoardCustomField, error)
+	CustomFieldByID(ctx context.Context, id uuid.UUID) (domain.BoardCustomField, error)
+	CreateCustomField(ctx context.Context, field domain.BoardCustomField) error
+	UpdateCustomField(ctx context.Context, field domain.BoardCustomField) (domain.BoardCustomField, error)
+	DeleteCustomField(ctx context.Context, id uuid.UUID) error
+	MaxCustomFieldPosition(ctx context.Context, boardID uuid.UUID) (int64, error)
+	CardCustomFieldValuesByBoard(ctx context.Context, boardID uuid.UUID) ([]domain.CardCustomFieldValue, error)
+	CardCustomFieldValuesByCard(ctx context.Context, cardID uuid.UUID) ([]domain.CardCustomFieldValue, error)
+	SetCardCustomFieldValue(ctx context.Context, value domain.CardCustomFieldValue) error
+	DeleteCardCustomFieldValue(ctx context.Context, cardID, fieldID uuid.UUID) error
+}
+
 // NotificationRepository stores per-recipient in-app notifications.
 type NotificationRepository interface {
 	CreateNotification(ctx context.Context, notification domain.Notification) error
