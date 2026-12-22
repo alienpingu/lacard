@@ -40,7 +40,8 @@ function apply(value: Theme): void {
 	current = value;
 	if (typeof document === 'undefined') return;
 	const root = document.documentElement;
-	// OpenBridge only receives the matching light/dark palette.
+	// OpenBridge receives a matching base palette; app.css maps semantic tokens
+	// to the provided LaCard light/dark palette.
 	root.dataset.obcTheme = value === 'dark' ? 'dusk' : 'bright';
 	if (value === 'dark') {
 		root.dataset.theme = 'dark';

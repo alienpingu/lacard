@@ -4,7 +4,7 @@
 	import type { ColumnView } from '$lib/api/types';
 	import type { BoardStore } from '$lib/stores/board.svelte';
 	import { formatEstimate } from '$lib/utils/date';
-	import { CHART_PALETTE } from '$lib/utils/palette';
+	import { chartPalette } from '$lib/utils/palette';
 	import { boardStats, columnPointTotals, type StatBucket } from '$lib/utils/stats';
 
 	import Icon from './Icon.svelte';
@@ -22,7 +22,7 @@
 
 	const store = getContext<BoardStore>('board');
 	const stats = $derived(boardStats(columns, store.members));
-	const columnPalette = CHART_PALETTE;
+	const columnPalette = $derived(chartPalette());
 	const columnSlices = $derived(
 		stats.byColumn
 			.map((bucket, index) => ({
