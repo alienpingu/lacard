@@ -38,7 +38,11 @@
 	let userMenuElement: HTMLDetailsElement | undefined = $state();
 	const activeBoard = $derived(boards.items.find((board) => board.id === page.params.boardId));
 	const displayName = $derived(session.user?.display_name ?? 'Account');
-	const ungroupedBoards = $derived(boards.items.filter((board) => !board.space_id));
+	const ungroupedBoards = $derived(
+		boards.items.filter(
+			(board) => !board.space_id || !boards.spaces.some((space) => space.id === board.space_id)
+		)
+	);
 
 	function boardsInSpace(spaceId: string): Board[] {
 		return boards.items.filter((board) => board.space_id === spaceId);

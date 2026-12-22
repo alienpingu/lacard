@@ -145,6 +145,51 @@ describe('AppShell', () => {
 		expect(screen.container.querySelector('.boards-head')).toBeNull();
 	});
 
+	it('shows standalone boards for users with no spaces and boards whose space is not accessible', async () => {
+		boards.clear();
+		vi.stubGlobal(
+			'fetch',
+			vi.fn((input: RequestInfo | URL) => {
+				const url =
+					typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+				if (url.endsWith('/v1/boards')) {
+					return Promise.resolve(
+						json({
+							items: [
+								{
+									id: 'board-in-space',
+									name: 'Invited Board',
+									role: 'member',
+									version: 1,
+									space_id: 'inaccessible-space',
+									space_position: 1024,
+									created_at: '',
+									updated_at: ''
+								}
+							]
+						})
+					);
+				}
+				if (url.endsWith('/v1/spaces')) {
+					return Promise.resolve(json({ items: [] }));
+				}
+				if (url.includes('/v1/notifications')) {
+					return Promise.resolve(json({ items: [], unread: 0 }));
+				}
+				return Promise.resolve(json({ status: 404 }, 404));
+			})
+		);
+		await boards.load(true);
+		const children = createRawSnippet(() => ({ render: () => '<p>Content</p>' }));
+		const screen = await render(AppShell, { props: { children } });
+
+		const rows = Array.from(screen.container.querySelectorAll('.sidebar .board-row')).map((row) =>
+			row.textContent?.trim()
+		);
+		expect(rows.some((text) => text?.includes('Invited Board'))).toBe(true);
+		expect(screen.container.querySelector('a[href="/b/board-in-space"]')).not.toBeNull();
+	});
+
 	it('closes the user menu on outside click and Escape', async () => {
 		const children = createRawSnippet(() => ({ render: () => '<p>Content</p>' }));
 		const screen = await render(AppShell, { props: { children } });
