@@ -14,8 +14,8 @@ body {
 }
 
 body {
-	background: var(--container-backdrop-color);
-	color: var(--element-active-color);
+	background: var(--lacard-canvas-bg);
+	color: var(--lacard-text);
 	-webkit-font-smoothing: antialiased;
 	text-rendering: optimizeLegibility;
 }
@@ -44,376 +44,43 @@ select {
 	outline-offset: 3px;
 }
 
+/*
+ * LaCard uses exactly two themes: light and dark. The `theme` store maps them
+ * to the OpenBridge bright/dusk palettes and keeps `data-theme="dark"` on the
+ * document for dark mode. Semantic LaCard tokens below cover canvas, sidebar,
+ * surfaces, borders, text, accent, status and elevation.
+ */
 :root {
 	--lacard-radius: 12px;
 	--lacard-sidebar: 248px;
 	--lacard-topbar: 56px;
-	--lacard-border: color-mix(in srgb, currentColor 14%, transparent);
-	--lacard-border-strong: color-mix(in srgb, currentColor 26%, transparent);
-	--lacard-surface: color-mix(in srgb, var(--container-section-color) 72%, transparent);
-	--lacard-muted: color-mix(in srgb, currentColor 60%, transparent);
-	--lacard-hover: color-mix(in srgb, currentColor 7%, transparent);
+	--lacard-canvas-bg: var(--container-backdrop-color);
+	--lacard-sidebar-bg: var(--container-background-color);
+	--lacard-surface: var(--container-section-color);
+	--lacard-raised: var(--container-global-color);
+	--lacard-border: var(--border-outline-color);
+	--lacard-border-strong: var(--border-divider-color);
+	--lacard-muted: var(--element-inactive-color);
+	--lacard-text: var(--element-active-color);
+	--lacard-accent: var(--raised-enabled-background-color);
+	--lacard-on-accent: var(--on-raised-active-color);
+	--lacard-on-color: var(--primitive-neutral-000);
+	--lacard-hover: var(--flat-hover-background-color);
+	--lacard-focus: var(--border-focus-color);
+	--lacard-success: var(--alert-success-color);
+	--lacard-error: var(--alert-error-color);
+	--lacard-warning: var(--alert-warning-color);
+	--lacard-caution: var(--alert-caution-color);
+	--lacard-shadow-color: var(--border-edge-color);
+	--lacard-overlay-color: var(--border-edge-color);
+	color-scheme: light;
 }
 
-/*
- * Classic editor palettes.
- *
- * Each `data-theme` block defines a small raw palette. The shared mapping
- * below translates it onto the OpenBridge semantic tokens, while
- * `data-obc-theme` keeps supplying every token we do not override.
- */
-html[data-theme='one-dark'] {
-	--t-backdrop: #21252b;
-	--t-surface: #282c34;
-	--t-raised: #2c313a;
-	--t-hover: #323842;
-	--t-text: #abb2bf;
-	--t-muted: #7f848e;
-	--t-border: #3e4451;
-	--t-accent: #61afef;
-	--t-on-accent: #21252b;
-	--t-success: #98c379;
-	--t-error: #e06c75;
-	--t-warning: #d19a66;
-	--t-caution: #e5c07b;
-	--t-purple: #c678dd;
-	--t-cyan: #56b6c2;
-}
-
-html[data-theme='material'] {
-	--t-backdrop: #1e272c;
-	--t-surface: #263238;
-	--t-raised: #2e3c43;
-	--t-hover: #37474f;
-	--t-text: #c3cee3;
-	--t-muted: #7f97a6;
-	--t-border: #37474f;
-	--t-accent: #80cbc4;
-	--t-on-accent: #102027;
-	--t-success: #c3e88d;
-	--t-error: #f07178;
-	--t-warning: #f78c6c;
-	--t-caution: #ffcb6b;
-	--t-purple: #c792ea;
-	--t-cyan: #89ddff;
-}
-
-html[data-theme='dracula'] {
-	--t-backdrop: #21222c;
-	--t-surface: #282a36;
-	--t-raised: #343746;
-	--t-hover: #44475a;
-	--t-text: #f8f8f2;
-	--t-muted: #6272a4;
-	--t-border: #44475a;
-	--t-accent: #bd93f9;
-	--t-on-accent: #21222c;
-	--t-success: #50fa7b;
-	--t-error: #ff5555;
-	--t-warning: #ffb86c;
-	--t-caution: #f1fa8c;
-	--t-purple: #ff79c6;
-	--t-cyan: #8be9fd;
-}
-
-html[data-theme='catppuccin'] {
-	--t-backdrop: #11111b;
-	--t-surface: #1e1e2e;
-	--t-raised: #292a3b;
-	--t-hover: #313244;
-	--t-text: #cdd6f4;
-	--t-muted: #7f849c;
-	--t-border: #45475a;
-	--t-accent: #cba6f7;
-	--t-on-accent: #11111b;
-	--t-success: #a6e3a1;
-	--t-error: #f38ba8;
-	--t-warning: #fab387;
-	--t-caution: #f9e2af;
-	--t-purple: #f5c2e7;
-	--t-cyan: #94e2d5;
-}
-
-html[data-theme='atom-one'] {
-	--t-backdrop: #eaeaeb;
-	--t-surface: #fafafa;
-	--t-raised: #f1f1f1;
-	--t-hover: #e5e5e6;
-	--t-text: #383a42;
-	--t-muted: #6f7177;
-	--t-border: #dbdbdc;
-	--t-accent: #526fff;
-	--t-on-accent: #ffffff;
-	--t-success: #50a14f;
-	--t-error: #e45649;
-	--t-warning: #986801;
-	--t-caution: #c18401;
-	--t-purple: #a626a4;
-	--t-cyan: #0184bc;
-}
-
-html[data-theme='darcula-darker'] {
-	--t-backdrop: #1e1f21;
-	--t-surface: #232425;
-	--t-raised: #2b2c2e;
-	--t-hover: #323335;
-	--t-text: #cfd2d5;
-	--t-muted: #8b8e91;
-	--t-border: #414245;
-	--t-accent: #ffc66d;
-	--t-on-accent: #232425;
-	--t-success: #8ea765;
-	--t-error: #b56277;
-	--t-warning: #cc7832;
-	--t-caution: #ffc66d;
-	--t-purple: #a782bb;
-	--t-cyan: #6897bb;
-}
-
-html[data-theme='nightfall'] {
-	--t-backdrop: #16161c;
-	--t-surface: #1c1e26;
-	--t-raised: #232530;
-	--t-hover: #2e303e;
-	--t-text: #b6c4f2;
-	--t-muted: #7a8aa0;
-	--t-border: #2e303e;
-	--t-accent: #b877db;
-	--t-on-accent: #1c1e26;
-	--t-success: #64d1a9;
-	--t-error: #ff5370;
-	--t-warning: #ff9668;
-	--t-caution: #dbbe7f;
-	--t-purple: #baacff;
-	--t-cyan: #7fdaff;
-}
-
-html[data-theme='hiberbee'] {
-	--t-backdrop: #121110;
-	--t-surface: #171615;
-	--t-raised: #222120;
-	--t-hover: #272625;
-	--t-text: #dfdedd;
-	--t-muted: #8f8e8d;
-	--t-border: #373635;
-	--t-accent: #ffb900;
-	--t-on-accent: #171615;
-	--t-success: #92d923;
-	--t-error: #ff5454;
-	--t-warning: #ee7762;
-	--t-caution: #ffd866;
-	--t-purple: #a89fec;
-	--t-cyan: #70d7ff;
-}
-
-html[data-theme='gradianto'] {
-	--t-backdrop: #161c2d;
-	--t-surface: #1c2739;
-	--t-raised: #24334a;
-	--t-hover: #2c3d59;
-	--t-text: #c1c1c1;
-	--t-muted: #8d9296;
-	--t-border: #2b3858;
-	--t-accent: #608fcf;
-	--t-on-accent: #101827;
-	--t-success: #75aa5f;
-	--t-error: #cc666e;
-	--t-warning: #cc844f;
-	--t-caution: #c6c45e;
-	--t-purple: #ba77c6;
-	--t-cyan: #5fb3c9;
-}
-
-html[data-theme='xcode-dark'] {
-	--t-backdrop: #1f1f24;
-	--t-surface: #212327;
-	--t-raised: #292a30;
-	--t-hover: #2f3239;
-	--t-text: #dfdfe0;
-	--t-muted: #7f8c99;
-	--t-border: #393a3b;
-	--t-accent: #5482ff;
-	--t-on-accent: #ffffff;
-	--t-success: #67b7a4;
-	--t-error: #fc6a5d;
-	--t-warning: #fd8f3f;
-	--t-caution: #d0bf69;
-	--t-purple: #d0a8ff;
-	--t-cyan: #5dd8ff;
-}
-
-html[data-theme='trash-panda'] {
-	--t-backdrop: #141618;
-	--t-surface: #1d2123;
-	--t-raised: #2c3135;
-	--t-hover: #343b40;
-	--t-text: #e2e2e2;
-	--t-muted: #727a7f;
-	--t-border: #2c3135;
-	--t-accent: #406bf4;
-	--t-on-accent: #ffffff;
-	--t-success: #42ba90;
-	--t-error: #e8626f;
-	--t-warning: #e8886d;
-	--t-caution: #dcc37c;
-	--t-purple: #a07cf1;
-	--t-cyan: #50cae5;
-}
-
-html[data-theme='gerry'] {
-	--t-backdrop: #232323;
-	--t-surface: #2b2b2b;
-	--t-raised: #333333;
-	--t-hover: #3a3a3a;
-	--t-text: #afb9c3;
-	--t-muted: #858585;
-	--t-border: #3f3f3f;
-	--t-accent: #217de1;
-	--t-on-accent: #ffffff;
-	--t-success: #96be78;
-	--t-error: #ff9696;
-	--t-warning: #ffc86e;
-	--t-caution: #ffc86e;
-	--t-purple: #c88cdc;
-	--t-cyan: #36beff;
-}
-
-html[data-theme='monokai-pro'] {
-	--t-backdrop: #221f22;
-	--t-surface: #2d2a2e;
-	--t-raised: #353236;
-	--t-hover: #403e41;
-	--t-text: #fcfcfa;
-	--t-muted: #939293;
-	--t-border: #403e41;
-	--t-accent: #ffd866;
-	--t-on-accent: #221f22;
-	--t-success: #a9dc76;
-	--t-error: #ff6188;
-	--t-warning: #fc9867;
-	--t-caution: #ffd866;
-	--t-purple: #ab9df2;
-	--t-cyan: #78dce8;
-}
-
-html[data-obc-theme][data-theme] {
-	--container-backdrop-color: var(--t-backdrop);
-	--container-canvas-color: var(--t-backdrop);
-	--container-background-color: var(--t-surface);
-	--container-section-color: var(--t-raised);
-	--container-global-color: var(--t-hover);
-
-	--element-active-color: var(--t-text);
-	--element-neutral-color: var(--t-muted);
-	--element-inactive-color: var(--t-muted);
-	--element-disabled-color: color-mix(in srgb, var(--t-muted) 55%, transparent);
-	--element-symbol-color: var(--t-muted);
-	--element-active-inverted-color: var(--t-on-accent);
-	--element-neutral-inverted-color: color-mix(in srgb, var(--t-on-accent) 72%, transparent);
-	--element-inactive-inverted-color: color-mix(in srgb, var(--t-on-accent) 56%, transparent);
-	--element-disabled-inverted-color: color-mix(in srgb, var(--t-on-accent) 36%, transparent);
-
-	--border-outline-color: var(--t-border);
-	--border-divider-color: color-mix(in srgb, var(--t-border) 70%, var(--t-text));
-	--border-silhouette-color: var(--t-surface);
-	--border-edge-color: var(--t-backdrop);
-	--border-focus-color: var(--t-accent);
-
-	--normal-enabled-background-color: var(--t-raised);
-	--normal-enabled-border-color: var(--t-border);
-	--normal-hover-background-color: var(--t-hover);
-	--normal-hover-border-color: color-mix(in srgb, var(--t-border) 70%, var(--t-text));
-	--normal-focused-background-color: var(--t-hover);
-	--normal-focused-border-color: color-mix(in srgb, var(--t-border) 70%, var(--t-text));
-	--normal-pressed-background-color: color-mix(in srgb, var(--t-hover) 70%, var(--t-text));
-	--normal-pressed-border-color: color-mix(in srgb, var(--t-border) 50%, var(--t-text));
-	--normal-activated-background-color: var(--t-hover);
-	--normal-activated-border-color: var(--t-border);
-	--normal-disabled-background-color: transparent;
-	--normal-disabled-border-color: color-mix(in srgb, var(--t-border) 65%, transparent);
-	--on-normal-active-color: var(--t-text);
-	--on-normal-neutral-color: var(--t-muted);
-	--on-normal-disabled-color: color-mix(in srgb, var(--t-muted) 50%, transparent);
-
-	--raised-enabled-background-color: var(--t-accent);
-	--raised-enabled-border-color: var(--t-accent);
-	--raised-hover-background-color: color-mix(in srgb, var(--t-accent) 86%, var(--t-text));
-	--raised-hover-border-color: color-mix(in srgb, var(--t-accent) 86%, var(--t-text));
-	--raised-pressed-background-color: color-mix(in srgb, var(--t-accent) 74%, var(--t-text));
-	--raised-pressed-border-color: color-mix(in srgb, var(--t-accent) 74%, var(--t-text));
-	--raised-focused-background-color: color-mix(in srgb, var(--t-accent) 86%, var(--t-text));
-	--raised-focused-border-color: var(--t-accent);
-	--raised-disabled-background-color: transparent;
-	--raised-disabled-border-color: color-mix(in srgb, var(--t-border) 65%, transparent);
-	--on-raised-active-color: var(--t-on-accent);
-	--on-raised-neutral-color: color-mix(in srgb, var(--t-on-accent) 78%, var(--t-accent));
-	--on-raised-disabled-color: color-mix(in srgb, var(--t-on-accent) 35%, transparent);
-
-	--flat-hover-background-color: color-mix(in srgb, var(--t-text) 7%, transparent);
-	--flat-pressed-background-color: color-mix(in srgb, var(--t-text) 12%, transparent);
-	--flat-activated-background-color: color-mix(in srgb, var(--t-text) 7%, transparent);
-	--flat-activated-border-color: color-mix(in srgb, var(--t-text) 7%, transparent);
-	--flat-focused-border-color: var(--t-accent);
-
-	--selected-enabled-background-color: color-mix(in srgb, var(--t-accent) 38%, var(--t-surface));
-	--selected-enabled-border-color: color-mix(in srgb, var(--t-accent) 58%, var(--t-surface));
-	--selected-hover-background-color: color-mix(in srgb, var(--t-accent) 48%, var(--t-surface));
-	--selected-hover-border-color: color-mix(in srgb, var(--t-accent) 66%, var(--t-surface));
-	--selected-pressed-background-color: color-mix(in srgb, var(--t-accent) 56%, var(--t-surface));
-	--selected-pressed-border-color: color-mix(in srgb, var(--t-accent) 70%, var(--t-surface));
-	--selected-focused-background-color: color-mix(in srgb, var(--t-accent) 44%, var(--t-surface));
-	--selected-focused-border-color: var(--t-accent);
-	--selected-disabled-background-color: color-mix(in srgb, var(--t-muted) 25%, transparent);
-	--selected-disabled-border-color: color-mix(in srgb, var(--t-muted) 25%, transparent);
-	--on-selected-active-color: var(--t-text);
-	--on-selected-neutral-color: color-mix(in srgb, var(--t-text) 72%, var(--t-accent));
-	--on-selected-disabled-color: color-mix(in srgb, var(--t-text) 40%, transparent);
-
-	--amplified-enabled-background-color: color-mix(in srgb, var(--t-accent) 16%, var(--t-surface));
-	--amplified-enabled-border-color: color-mix(in srgb, var(--t-accent) 32%, var(--t-surface));
-	--amplified-hover-background-color: color-mix(in srgb, var(--t-accent) 22%, var(--t-surface));
-	--amplified-hover-border-color: color-mix(in srgb, var(--t-accent) 40%, var(--t-surface));
-	--amplified-pressed-background-color: color-mix(in srgb, var(--t-accent) 28%, var(--t-surface));
-	--amplified-pressed-border-color: color-mix(in srgb, var(--t-accent) 46%, var(--t-surface));
-	--amplified-focused-background-color: color-mix(in srgb, var(--t-accent) 16%, var(--t-surface));
-	--amplified-focused-border-color: var(--t-accent);
-	--on-amplified-active-color: color-mix(in srgb, var(--t-accent) 85%, var(--t-text));
-	--on-amplified-neutral-color: color-mix(in srgb, var(--t-accent) 65%, var(--t-text));
-
-	--alert-success-color: var(--t-success);
-	--alert-success-outline-color: var(--t-success);
-	--alert-error-color: var(--t-error);
-	--alert-error-outline-color: var(--t-error);
-	--alert-warning-color: var(--t-warning);
-	--alert-caution-color: var(--t-caution);
-	--alert-alarm-color: var(--t-error);
-	--alert-running-color: var(--t-success);
-	--alert-critical-color: var(--t-purple);
-	--alert-critical-outline-color: var(--t-purple);
-	--on-error-color: var(--t-on-accent);
-	--on-critical-color: var(--t-on-accent);
-
-	--instrument-enhanced-primary-color: var(--t-accent);
-	--instrument-enhanced-secondary-color: color-mix(in srgb, var(--t-accent) 70%, var(--t-surface));
-	--instrument-enhanced-tertiary-color: color-mix(in srgb, var(--t-accent) 30%, var(--t-surface));
-	--instrument-regular-primary-color: var(--t-text);
-	--instrument-regular-secondary-color: var(--t-muted);
-	--instrument-frame-primary-color: var(--t-raised);
-	--instrument-frame-secondary-color: var(--t-surface);
-
-	--data-categorical-qualitative-01: var(--t-accent);
-	--data-categorical-qualitative-02: var(--t-purple);
-	--data-categorical-qualitative-03: var(--t-cyan);
-	--data-categorical-qualitative-04: var(--t-success);
-}
-
-html[data-obc-theme='dusk'],
-html[data-obc-theme='night'] {
+html[data-theme='dark'] {
 	color-scheme: dark;
 }
 
-html[data-obc-theme='bright'],
-html[data-obc-theme='day'] {
+html:not([data-theme='dark']) {
 	color-scheme: light;
 }
 

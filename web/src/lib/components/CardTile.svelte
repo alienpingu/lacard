@@ -390,7 +390,7 @@
 		border: 1px solid var(--lacard-border-strong);
 		border-radius: 9px;
 		background: var(--container-section-color);
-		box-shadow: 0 12px 28px rgb(0 0 0 / 28%);
+		box-shadow: 0 12px 28px color-mix(in srgb, var(--lacard-shadow-color) 28%, transparent);
 	}
 
 	.card-context-menu button {
@@ -414,7 +414,7 @@
 	}
 
 	.card-context-menu .danger {
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 	}
 
 	.card {
@@ -424,7 +424,7 @@
 		border: 1px solid var(--lacard-border);
 		border-radius: 10px;
 		background: var(--lacard-surface);
-		box-shadow: 0 1px 0 rgb(255 255 255 / 2%) inset;
+		box-shadow: 0 1px 0 color-mix(in srgb, var(--lacard-text) 2%, transparent) inset;
 		transition:
 			border-color 120ms ease,
 			background 120ms ease,
@@ -469,9 +469,9 @@
 	}
 
 	.check.checked {
-		background: var(--alert-success-color, #36b37e);
+		background: var(--alert-success-color);
 		border-color: transparent;
-		color: #fff;
+		color: var(--lacard-on-color);
 	}
 
 	.tag-dots {

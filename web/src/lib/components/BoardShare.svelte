@@ -380,7 +380,7 @@
 		border: 1px solid var(--lacard-border-strong);
 		border-radius: 12px;
 		background: var(--container-section-color);
-		box-shadow: 0 18px 48px rgb(0 0 0 / 32%);
+		box-shadow: 0 18px 48px color-mix(in srgb, var(--lacard-shadow-color) 32%, transparent);
 	}
 
 	.share-fields {
@@ -465,7 +465,7 @@
 		border: 1px solid var(--lacard-border-strong);
 		border-radius: 8px;
 		background: var(--container-section-color);
-		box-shadow: 0 12px 30px rgb(0 0 0 / 28%);
+		box-shadow: 0 12px 30px color-mix(in srgb, var(--lacard-shadow-color) 28%, transparent);
 	}
 
 	.suggestions button {
@@ -570,7 +570,7 @@
 	}
 
 	.pending .danger {
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 	}
 
 	button:disabled {

@@ -117,7 +117,7 @@
 		border: 1px solid var(--lacard-border-strong);
 		border-radius: 12px;
 		background: var(--container-section-color);
-		box-shadow: 0 20px 60px rgb(0 0 0 / 35%);
+		box-shadow: 0 20px 60px color-mix(in srgb, var(--lacard-shadow-color) 35%, transparent);
 	}
 
 	header {
@@ -191,15 +191,15 @@
 	.remove {
 		min-height: 28px;
 		padding: 3px 8px;
-		border: 1px solid color-mix(in srgb, var(--alert-error-color, #ff5630) 45%, transparent);
+		border: 1px solid color-mix(in srgb, var(--alert-error-color) 45%, transparent);
 		border-radius: 7px;
 		background: transparent;
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 		font-size: 0.72rem;
 	}
 
 	.remove:hover:not(:disabled) {
-		background: color-mix(in srgb, var(--alert-error-color, #ff5630) 10%, transparent);
+		background: color-mix(in srgb, var(--alert-error-color) 10%, transparent);
 	}
 
 	.remove:disabled {

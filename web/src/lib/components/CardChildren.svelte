@@ -109,12 +109,12 @@
 		border: 1px solid var(--lacard-border-strong);
 		border-radius: 4px;
 		background: transparent;
-		color: #fff;
+		color: var(--lacard-on-color);
 		flex: none;
 	}
 
 	.subcheck.checked {
-		background: var(--alert-success-color, #36b37e);
+		background: var(--alert-success-color);
 		border-color: transparent;
 	}
 

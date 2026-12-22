@@ -350,12 +350,8 @@
 				<label class="theme-field">
 					<span>Theme</span>
 					<select value={theme.value} onchange={changeTheme}>
-						{#each theme.groups as group (group.label)}
-							<optgroup label={group.label}>
-								{#each group.options as option (option)}
-									<option value={option}>{theme.label(option)}</option>
-								{/each}
-							</optgroup>
+						{#each theme.options as option (option)}
+							<option value={option}>{theme.label(option)}</option>
 						{/each}
 					</select>
 				</label>
@@ -509,7 +505,7 @@
 		gap: 12px;
 		padding: 0 16px;
 		border-bottom: 1px solid var(--lacard-border);
-		background: color-mix(in srgb, var(--container-section-color) 72%, transparent);
+		background: color-mix(in srgb, var(--lacard-surface) 82%, transparent);
 		backdrop-filter: blur(8px);
 		z-index: 20;
 	}
@@ -529,7 +525,6 @@
 		place-items: center;
 		object-fit: contain;
 		border-radius: 8px;
-		background: #fff;
 		width: 27px;
 		height: 27px;
 		border-radius: 8px;
@@ -633,7 +628,7 @@
 		border: 1px solid var(--lacard-border-strong);
 		border-radius: 12px;
 		background: var(--container-section-color);
-		box-shadow: 0 18px 48px rgb(0 0 0 / 32%);
+		box-shadow: 0 18px 48px color-mix(in srgb, var(--lacard-shadow-color) 32%, transparent);
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
@@ -679,7 +674,7 @@
 	}
 
 	.panel-link.danger {
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 	}
 
 	.body {
@@ -1007,7 +1002,7 @@
 			background: var(--container-section-color);
 			transform: translateX(-104%);
 			transition: transform 180ms ease;
-			box-shadow: 18px 0 48px rgb(0 0 0 / 30%);
+			box-shadow: 18px 0 48px color-mix(in srgb, var(--lacard-shadow-color) 30%, transparent);
 		}
 
 		.sidebar.open {
@@ -1020,7 +1015,7 @@
 			z-index: 25;
 			inset: var(--lacard-topbar) 0 0;
 			border: 0;
-			background: rgb(0 0 0 / 45%);
+			background: color-mix(in srgb, var(--lacard-shadow-color) 45%, transparent);
 		}
 	}
 

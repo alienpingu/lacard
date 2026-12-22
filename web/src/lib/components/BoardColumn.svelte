@@ -413,8 +413,8 @@
 	}
 
 	.column-points.over {
-		background: color-mix(in srgb, var(--alert-error-color, #ff5630) 16%, transparent);
-		color: var(--alert-error-color, #ff5630);
+		background: color-mix(in srgb, var(--alert-error-color) 16%, transparent);
+		color: var(--alert-error-color);
 		opacity: 1;
 		font-weight: 600;
 	}
@@ -502,7 +502,7 @@
 		border: 1px solid var(--lacard-border-strong);
 		border-radius: 9px;
 		background: var(--container-section-color);
-		box-shadow: 0 12px 28px rgb(0 0 0 / 28%);
+		box-shadow: 0 12px 28px color-mix(in srgb, var(--lacard-shadow-color) 28%, transparent);
 	}
 
 	.menu-panel button {
@@ -522,7 +522,7 @@
 	}
 
 	.menu-panel .danger {
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 	}
 
 	.menu-panel button:disabled {

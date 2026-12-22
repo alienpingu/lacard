@@ -28,11 +28,11 @@
 	}
 
 	.due.overdue {
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 	}
 
 	.due.today {
-		color: var(--alert-warning-color, #ffab00);
+		color: var(--alert-warning-color);
 	}
 
 	.due.upcoming {

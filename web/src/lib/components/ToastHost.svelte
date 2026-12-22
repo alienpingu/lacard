@@ -35,7 +35,7 @@
 		border: 1px solid var(--lacard-border-strong);
 		border-radius: 10px;
 		background: var(--container-section-color);
-		box-shadow: 0 12px 32px rgb(0 0 0 / 28%);
+		box-shadow: 0 12px 32px color-mix(in srgb, var(--lacard-shadow-color) 28%, transparent);
 		font-size: 0.85rem;
 	}
 
@@ -44,11 +44,11 @@
 	}
 
 	.toast.error {
-		border-color: color-mix(in srgb, var(--alert-error-color, #ff5630) 55%, transparent);
+		border-color: color-mix(in srgb, var(--alert-error-color) 55%, transparent);
 	}
 
 	.toast.success {
-		border-color: color-mix(in srgb, var(--alert-success-color, #36b37e) 55%, transparent);
+		border-color: color-mix(in srgb, var(--alert-success-color) 55%, transparent);
 	}
 
 	.toast button {

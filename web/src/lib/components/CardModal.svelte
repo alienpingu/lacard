@@ -9,6 +9,7 @@
 	import { toasts } from '$lib/stores/toast.svelte';
 	import { formatEstimate, fromDateTimeLocal, toDateTimeLocal } from '$lib/utils/date';
 	import { tokenizeText } from '$lib/utils/links';
+	import { DEFAULT_TAG_COLOR } from '$lib/utils/palette';
 	import { blockingCandidates } from '$lib/utils/tree';
 
 	import CardComments from './CardComments.svelte';
@@ -39,7 +40,7 @@
 	let newChecklist = $state('');
 	let newSubCard = $state('');
 	let newTagName = $state('');
-	let newTagColor = $state('#36b37e');
+	let newTagColor = $state(DEFAULT_TAG_COLOR);
 	let newFieldLabel = $state('');
 	let newFieldType = $state<'text' | 'number'>('text');
 	let titleInput: HTMLInputElement | undefined = $state();
@@ -1002,7 +1003,7 @@
 		z-index: 60;
 		inset: 0;
 		border: 0;
-		background: rgb(0 0 0 / 42%);
+		background: color-mix(in srgb, var(--lacard-shadow-color) 42%, transparent);
 		backdrop-filter: blur(1px);
 	}
 
@@ -1019,7 +1020,7 @@
 		border: 1px solid var(--lacard-border-strong);
 		border-radius: 16px;
 		background: var(--container-backdrop-color);
-		box-shadow: 0 30px 90px rgb(0 0 0 / 45%);
+		box-shadow: 0 30px 90px color-mix(in srgb, var(--lacard-shadow-color) 45%, transparent);
 		overflow: hidden;
 	}
 
@@ -1179,9 +1180,9 @@
 	}
 
 	.done-toggle.done .done-box {
-		background: var(--alert-success-color, #36b37e);
+		background: var(--alert-success-color);
 		border-color: transparent;
-		color: #fff;
+		color: var(--lacard-on-color);
 	}
 
 	.section {
@@ -1244,7 +1245,7 @@
 	.field-error {
 		margin: 10px 0 0;
 		font-size: 0.78rem;
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 	}
 
 	.subcard-note p {
@@ -1342,7 +1343,7 @@
 		display: block;
 		height: 100%;
 		border-radius: inherit;
-		background: var(--alert-success-color, #36b37e);
+		background: var(--alert-success-color);
 		transition: width 140ms ease;
 	}
 
@@ -1382,7 +1383,7 @@
 	.children input {
 		width: 16px;
 		height: 16px;
-		accent-color: var(--alert-success-color, #36b37e);
+		accent-color: var(--alert-success-color);
 	}
 
 	.children a {
@@ -1457,15 +1458,15 @@
 		align-items: center;
 		gap: 6px;
 		padding: 7px 10px;
-		border: 1px solid color-mix(in srgb, var(--alert-error-color, #ff5630) 45%, transparent);
+		border: 1px solid color-mix(in srgb, var(--alert-error-color) 45%, transparent);
 		border-radius: 7px;
 		background: transparent;
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 		font-size: 0.76rem;
 	}
 
 	.danger-button:hover {
-		background: color-mix(in srgb, var(--alert-error-color, #ff5630) 10%, transparent);
+		background: color-mix(in srgb, var(--alert-error-color) 10%, transparent);
 	}
 
 	.state {

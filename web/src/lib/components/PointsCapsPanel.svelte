@@ -255,8 +255,8 @@
 	}
 
 	.caps-trigger.over {
-		border-color: var(--alert-error-color, #ff5630);
-		color: var(--alert-error-color, #ff5630);
+		border-color: var(--alert-error-color);
+		color: var(--alert-error-color);
 	}
 
 	.caps-trigger-usage {
@@ -265,7 +265,7 @@
 	}
 
 	.caps-trigger-usage.over {
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 		opacity: 1;
 		font-weight: 600;
 	}
@@ -282,7 +282,7 @@
 		border: 1px solid var(--lacard-border-strong);
 		border-radius: 12px;
 		background: var(--container-section-color);
-		box-shadow: 0 20px 60px rgb(0 0 0 / 35%);
+		box-shadow: 0 20px 60px color-mix(in srgb, var(--lacard-shadow-color) 35%, transparent);
 	}
 
 	header {
@@ -397,7 +397,7 @@
 	}
 
 	.column-usage.over {
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 		opacity: 1;
 		font-weight: 600;
 	}

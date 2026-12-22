@@ -354,7 +354,7 @@
 	}
 
 	.badge.disabled {
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 	}
 
 	.actions {
@@ -364,14 +364,14 @@
 	}
 
 	.actions .danger {
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 	}
 
 	.error {
 		padding: 10px 12px;
-		border: 1px solid color-mix(in srgb, var(--alert-error-color, #ff5630) 45%, transparent);
+		border: 1px solid color-mix(in srgb, var(--alert-error-color) 45%, transparent);
 		border-radius: 8px;
-		background: color-mix(in srgb, var(--alert-error-color, #ff5630) 9%, transparent);
+		background: color-mix(in srgb, var(--alert-error-color) 9%, transparent);
 		font-size: 0.8rem;
 	}
 

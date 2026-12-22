@@ -796,7 +796,7 @@
 	}
 
 	.points-summary.over {
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 		opacity: 1;
 		font-weight: 600;
 	}
@@ -855,7 +855,7 @@
 		border: 1px solid var(--lacard-border-strong);
 		border-radius: 10px;
 		background: var(--container-section-color);
-		box-shadow: 0 16px 40px rgb(0 0 0 / 30%);
+		box-shadow: 0 16px 40px color-mix(in srgb, var(--lacard-shadow-color) 30%, transparent);
 	}
 
 	.meet-form input {
@@ -874,7 +874,7 @@
 	}
 
 	.rename-trigger.danger {
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 	}
 
 	.members {
@@ -916,7 +916,7 @@
 		height: 8px;
 		border: 2px solid var(--container-backdrop-color);
 		border-radius: 50%;
-		background: var(--alert-success-color, #36b37e);
+		background: var(--alert-success-color);
 	}
 
 	.online-label {
@@ -948,9 +948,9 @@
 		align-items: center;
 		gap: 9px;
 		padding: 9px 12px;
-		border: 1px solid color-mix(in srgb, var(--alert-error-color, #ff5630) 40%, transparent);
+		border: 1px solid color-mix(in srgb, var(--alert-error-color) 40%, transparent);
 		border-radius: 9px;
-		background: color-mix(in srgb, var(--alert-error-color, #ff5630) 8%, transparent);
+		background: color-mix(in srgb, var(--alert-error-color) 8%, transparent);
 		font-size: 0.8rem;
 	}
 

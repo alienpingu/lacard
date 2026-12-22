@@ -165,7 +165,7 @@
 		border: 1px solid var(--lacard-border-strong);
 		border-radius: 12px;
 		background: var(--container-section-color);
-		box-shadow: 0 20px 60px rgb(0 0 0 / 35%);
+		box-shadow: 0 20px 60px color-mix(in srgb, var(--lacard-shadow-color) 35%, transparent);
 	}
 
 	header {
@@ -200,7 +200,7 @@
 	}
 
 	.danger:hover {
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 	}
 
 	.error,
@@ -210,11 +210,11 @@
 	}
 
 	.error {
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 	}
 
 	.notice {
-		color: var(--alert-success-color, #36b37e);
+		color: var(--alert-success-color);
 	}
 
 	.list {

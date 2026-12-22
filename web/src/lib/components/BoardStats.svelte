@@ -4,6 +4,7 @@
 	import type { ColumnView } from '$lib/api/types';
 	import type { BoardStore } from '$lib/stores/board.svelte';
 	import { formatEstimate } from '$lib/utils/date';
+	import { CHART_PALETTE } from '$lib/utils/palette';
 	import { boardStats, columnPointTotals, type StatBucket } from '$lib/utils/stats';
 
 	import Icon from './Icon.svelte';
@@ -21,16 +22,7 @@
 
 	const store = getContext<BoardStore>('board');
 	const stats = $derived(boardStats(columns, store.members));
-	const columnPalette = [
-		'#36b37e',
-		'#6554c0',
-		'#ffab00',
-		'#ff5630',
-		'#00a3bf',
-		'#c14fa1',
-		'#4c9aff',
-		'#57d9a3'
-	];
+	const columnPalette = CHART_PALETTE;
 	const columnSlices = $derived(
 		stats.byColumn
 			.map((bucket, index) => ({
@@ -235,7 +227,7 @@
 	}
 
 	.kpi.danger strong {
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 	}
 
 	.panels {
@@ -308,7 +300,7 @@
 		display: block;
 		height: 100%;
 		border-radius: inherit;
-		background: var(--alert-success-color, #36b37e);
+		background: var(--alert-success-color);
 	}
 
 	.muted {

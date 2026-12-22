@@ -370,19 +370,12 @@
 		<label class="field">
 			<span>Theme</span>
 			<select value={theme.value} onchange={changeTheme}>
-				{#each theme.groups as group (group.label)}
-					<optgroup label={group.label}>
-						{#each group.options as option (option)}
-							<option value={option}>{theme.label(option)}</option>
-						{/each}
-					</optgroup>
+				{#each theme.options as option (option)}
+					<option value={option}>{theme.label(option)}</option>
 				{/each}
 			</select>
 		</label>
-		<p class="help">
-			OpenBridge palettes plus classic editor schemes: bright and day for light, dusk and night for
-			dark, and thirteen classic themes.
-		</p>
+		<p class="help">Choose the OpenBridge light or dark palette.</p>
 	</section>
 
 	<section class="card">
@@ -640,7 +633,7 @@
 
 	.avatar-error {
 		margin: 0;
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 		font-size: 0.74rem;
 	}
 
@@ -728,16 +721,16 @@
 	}
 
 	.danger-outline:hover {
-		border-color: color-mix(in srgb, var(--alert-error-color, #ff5630) 45%, transparent);
-		color: var(--alert-error-color, #ff5630);
+		border-color: color-mix(in srgb, var(--alert-error-color) 45%, transparent);
+		color: var(--alert-error-color);
 	}
 
 	.created {
 		margin-bottom: 16px;
 		padding: 12px;
-		border: 1px solid color-mix(in srgb, var(--alert-success-color, #36b37e) 45%, transparent);
+		border: 1px solid color-mix(in srgb, var(--alert-success-color) 45%, transparent);
 		border-radius: 9px;
-		background: color-mix(in srgb, var(--alert-success-color, #36b37e) 8%, transparent);
+		background: color-mix(in srgb, var(--alert-success-color) 8%, transparent);
 	}
 
 	.created strong {
@@ -826,7 +819,7 @@
 	.check input {
 		width: 15px;
 		height: 15px;
-		accent-color: var(--alert-success-color, #36b37e);
+		accent-color: var(--alert-success-color);
 	}
 
 	.tokens {
@@ -895,7 +888,7 @@
 	.icon-button:hover {
 		opacity: 1;
 		border-color: var(--lacard-border);
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 	}
 
 	.state {
@@ -915,9 +908,9 @@
 
 	.error {
 		padding: 10px;
-		border: 1px solid color-mix(in srgb, var(--alert-error-color, #ff5630) 45%, transparent);
+		border: 1px solid color-mix(in srgb, var(--alert-error-color) 45%, transparent);
 		border-radius: 8px;
-		background: color-mix(in srgb, var(--alert-error-color, #ff5630) 9%, transparent);
+		background: color-mix(in srgb, var(--alert-error-color) 9%, transparent);
 		font-size: 0.78rem;
 	}
 

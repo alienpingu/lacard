@@ -520,7 +520,7 @@
 	}
 
 	.danger {
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 	}
 
 	.overview-grid {
@@ -680,7 +680,7 @@
 	.error {
 		margin: 0;
 		padding: 10px 12px;
-		border: 1px solid color-mix(in srgb, var(--alert-error-color, #ff5630) 45%, transparent);
+		border: 1px solid color-mix(in srgb, var(--alert-error-color) 45%, transparent);
 		border-radius: 8px;
 		font-size: 0.8rem;
 	}

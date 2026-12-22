@@ -133,7 +133,7 @@
 	}
 
 	.event.overdue {
-		--event: var(--alert-critical-color, #ff5630);
+		--event: var(--alert-critical-color);
 	}
 
 	.title {

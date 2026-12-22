@@ -50,7 +50,7 @@
 		height: var(--size);
 		border-radius: 50%;
 		background: var(--avatar);
-		color: #fff;
+		color: var(--lacard-on-color);
 		font-size: calc(var(--size) * 0.38);
 		font-weight: 600;
 		letter-spacing: 0.02em;

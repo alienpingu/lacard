@@ -28,7 +28,6 @@
 <svelte:head>
 	<link rel="icon" href="/icon.png" />
 	<link rel="manifest" href="/manifest.webmanifest" />
-	<meta name="theme-color" content="#6554c0" />
 	<link rel="apple-touch-icon" href="/icon-192.png" />
 	<title>LaCard</title>
 	<meta name="description" content="Minimal, real-time boards for people and agents." />

@@ -328,7 +328,7 @@
 		border: 1px solid var(--lacard-border-strong);
 		border-radius: 10px;
 		background: var(--container-background-color);
-		box-shadow: 0 14px 36px color-mix(in srgb, #000 34%, transparent);
+		box-shadow: 0 14px 36px color-mix(in srgb, var(--lacard-shadow-color) 34%, transparent);
 		overflow: auto;
 	}
 
