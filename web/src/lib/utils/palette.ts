@@ -1,24 +1,28 @@
 export const AVATAR_PALETTE = [
-	'#2d7ff9',
-	'#36b37e',
-	'#ff8b00',
-	'#ff5630',
-	'#6554c0',
-	'#00b8d9',
-	'#ffab00'
+	'var(--lacard-avatar-1)',
+	'var(--lacard-avatar-2)',
+	'var(--lacard-avatar-3)',
+	'var(--lacard-avatar-4)',
+	'var(--lacard-avatar-5)',
+	'var(--lacard-avatar-6)',
+	'var(--lacard-avatar-7)'
 ];
 
-export const CHART_PALETTE = [
-	'#36b37e',
-	'#6554c0',
-	'#ffab00',
-	'#ff5630',
-	'#00a3bf',
-	'#c14fa1',
-	'#4c9aff',
-	'#57d9a3'
+const LIGHT_CHART_PALETTE = ['#ea580c', '#c2410c', '#2563eb', '#16a34a', '#d97706', '#dc2626'];
+const DARK_CHART_PALETTE = ['#f97316', '#fb923c', '#60a5fa', '#4ade80', '#fbbf24', '#f87171'];
+
+export function chartPalette(): string[] {
+	const dark = typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark';
+	return dark ? DARK_CHART_PALETTE : LIGHT_CHART_PALETTE;
+}
+
+export const CURSOR_PALETTE = [
+	'var(--lacard-avatar-1)',
+	'var(--lacard-avatar-2)',
+	'var(--lacard-avatar-3)',
+	'var(--lacard-avatar-4)',
+	'var(--lacard-avatar-5)',
+	'var(--lacard-avatar-6)'
 ];
 
-export const CURSOR_PALETTE = ['#ff8b00', '#36b37e', '#6554c0', '#ff5630', '#00a3bf', '#c14fa1'];
-
-export const DEFAULT_TAG_COLOR = '#36b37e';
+export const DEFAULT_TAG_COLOR = '#ea580c';
