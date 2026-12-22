@@ -329,11 +329,6 @@
 
 		<NotificationBell />
 
-		<a class="top-link" href="/my">
-			<Icon name="calendar" size={16} />
-			<span>My cards</span>
-		</a>
-
 		<details
 			class="user-menu"
 			bind:this={userMenuElement}
@@ -474,16 +469,6 @@
 			</nav>
 
 			<div class="sidebar-foot">
-				<a
-					class="nav-link"
-					class:active={page.url.pathname === '/my'}
-					href="/my"
-					title="My cards"
-					aria-label="My cards"
-					onclick={() => (sidebarOpen = false)}
-				>
-					<Icon name="calendar" size={16} /> <span class="nav-label">My cards</span>
-				</a>
 				<a
 					class="nav-link"
 					class:active={page.url.pathname === '/settings'}

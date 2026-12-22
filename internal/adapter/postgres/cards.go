@@ -160,8 +160,14 @@ func (s *Store) SearchCards(ctx context.Context, userID uuid.UUID, filter app.Ca
 	rows, err := s.q(ctx).Query(ctx, `
 		SELECT `+cardColumns("c")+`
 		FROM cards c
-		JOIN board_members m ON m.board_id = c.board_id AND m.user_id = $1
-		WHERE ($2::uuid IS NULL OR c.board_id = $2)
+		WHERE (
+		    EXISTS (SELECT 1 FROM board_members bm WHERE bm.board_id = c.board_id AND bm.user_id = $1)
+		    OR EXISTS (
+		        SELECT 1 FROM boards b JOIN space_members sm ON sm.space_id = b.space_id
+		        WHERE b.id = c.board_id AND sm.user_id = $1
+		    )
+		  )
+		  AND ($2::uuid IS NULL OR c.board_id = $2)
 		  AND ($3::uuid IS NULL OR c.column_id = $3)
 		  AND ($4::uuid IS NULL OR c.parent_id = $4)
 		  AND ($5::uuid IS NULL OR c.assignee_id = $5)
