@@ -1,4 +1,4 @@
-const PALETTE = ['#2d7ff9', '#36b37e', '#ff8b00', '#ff5630', '#6554c0', '#00b8d9', '#ffab00'];
+import { AVATAR_PALETTE } from './palette';
 
 export function initials(name: string): string {
 	const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -13,5 +13,5 @@ export function avatarColor(seed: string): string {
 	for (let index = 0; index < seed.length; index += 1) {
 		hash = (hash * 31 + seed.charCodeAt(index)) >>> 0;
 	}
-	return PALETTE[hash % PALETTE.length];
+	return AVATAR_PALETTE[hash % AVATAR_PALETTE.length];
 }

@@ -264,8 +264,8 @@
 		height: 17px;
 		padding: 0 4px;
 		border-radius: 999px;
-		background: var(--alert-error-color, #ff5630);
-		color: #fff;
+		background: var(--alert-error-color);
+		color: var(--lacard-on-color);
 		font-size: 0.6rem;
 	}
 
@@ -276,7 +276,7 @@
 		margin: 0;
 		padding: 0;
 		border: 0;
-		background: rgb(0 0 0 / 32%);
+		background: color-mix(in srgb, var(--lacard-shadow-color) 32%, transparent);
 	}
 
 	.drawer {
@@ -291,7 +291,7 @@
 		height: 100dvh;
 		border-left: 1px solid var(--lacard-border-strong);
 		background: var(--container-section-color);
-		box-shadow: -20px 0 60px rgb(0 0 0 / 30%);
+		box-shadow: -20px 0 60px color-mix(in srgb, var(--lacard-shadow-color) 30%, transparent);
 		overflow: hidden;
 	}
 
@@ -383,7 +383,7 @@
 	.error {
 		margin: 8px 14px 0;
 		font-size: 0.75rem;
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 	}
 
 	.composer {

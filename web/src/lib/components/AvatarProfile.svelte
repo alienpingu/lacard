@@ -136,7 +136,7 @@
 		border: 1px solid var(--lacard-border-strong);
 		border-radius: 12px;
 		background: var(--container-section-color);
-		box-shadow: 0 18px 48px rgb(0 0 0 / 32%);
+		box-shadow: 0 18px 48px color-mix(in srgb, var(--lacard-shadow-color) 32%, transparent);
 	}
 
 	.profile-panel.right {
@@ -180,14 +180,14 @@
 		width: 100%;
 		min-height: 30px;
 		padding: 4px 8px;
-		border: 1px solid color-mix(in srgb, var(--alert-error-color, #ff5630) 45%, transparent);
+		border: 1px solid color-mix(in srgb, var(--alert-error-color) 45%, transparent);
 		border-radius: 7px;
 		background: transparent;
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 		font-size: 0.74rem;
 	}
 
 	.remove-action:hover {
-		background: color-mix(in srgb, var(--alert-error-color, #ff5630) 10%, transparent);
+		background: color-mix(in srgb, var(--alert-error-color) 10%, transparent);
 	}
 </style>

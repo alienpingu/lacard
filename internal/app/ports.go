@@ -130,6 +130,9 @@ type CardRepository interface {
 	CardByID(ctx context.Context, id uuid.UUID) (domain.Card, error)
 	LockCard(ctx context.Context, id uuid.UUID) (domain.Card, error)
 	CardsByBoard(ctx context.Context, boardID uuid.UUID, limit int) ([]domain.Card, error)
+	ArchivedCardsByBoard(ctx context.Context, boardID uuid.UUID) ([]domain.Card, error)
+	ArchiveCard(ctx context.Context, id uuid.UUID, at time.Time) error
+	UnarchiveCard(ctx context.Context, id uuid.UUID, at time.Time) error
 	CountCards(ctx context.Context, boardID uuid.UUID) (int, error)
 	ChildCards(ctx context.Context, parentID uuid.UUID) ([]domain.Card, error)
 	SearchCards(ctx context.Context, userID uuid.UUID, filter CardFilter) ([]domain.Card, error)
@@ -205,6 +208,20 @@ type ChatRepository interface {
 	MarkRead(ctx context.Context, userID uuid.UUID, kind string, conversationID uuid.UUID, at time.Time) error
 	LastRead(ctx context.Context, userID uuid.UUID, kind string, conversationID uuid.UUID) (time.Time, error)
 	CountUnread(ctx context.Context, userID uuid.UUID, kind string, conversationID uuid.UUID, since time.Time) (int, error)
+}
+
+// CustomFieldRepository stores board custom field definitions and card values.
+type CustomFieldRepository interface {
+	CustomFieldsByBoard(ctx context.Context, boardID uuid.UUID) ([]domain.BoardCustomField, error)
+	CustomFieldByID(ctx context.Context, id uuid.UUID) (domain.BoardCustomField, error)
+	CreateCustomField(ctx context.Context, field domain.BoardCustomField) error
+	UpdateCustomField(ctx context.Context, field domain.BoardCustomField) (domain.BoardCustomField, error)
+	DeleteCustomField(ctx context.Context, id uuid.UUID) error
+	MaxCustomFieldPosition(ctx context.Context, boardID uuid.UUID) (int64, error)
+	CardCustomFieldValuesByBoard(ctx context.Context, boardID uuid.UUID) ([]domain.CardCustomFieldValue, error)
+	CardCustomFieldValuesByCard(ctx context.Context, cardID uuid.UUID) ([]domain.CardCustomFieldValue, error)
+	SetCardCustomFieldValue(ctx context.Context, value domain.CardCustomFieldValue) error
+	DeleteCardCustomFieldValue(ctx context.Context, cardID, fieldID uuid.UUID) error
 }
 
 // NotificationRepository stores per-recipient in-app notifications.

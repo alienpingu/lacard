@@ -147,7 +147,7 @@
 		border: 1px solid var(--lacard-border-strong);
 		border-radius: 9px;
 		background: var(--container-section-color);
-		box-shadow: 0 16px 44px rgb(0 0 0 / 30%);
+		box-shadow: 0 16px 44px color-mix(in srgb, var(--lacard-shadow-color) 30%, transparent);
 		list-style: none;
 	}
 

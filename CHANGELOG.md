@@ -4,6 +4,64 @@ All notable changes to LaCard are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions use
 semantic versioning.
 
+## v0.1.9 — 2026-12-23
+
+### Added
+
+- **Board custom fields** — board-level text/number field definitions with a
+  required flag and ordering, per-card values, card modal management, tile
+  display, and snapshot/card DTO propagation. Migration
+  `00020_board_custom_fields.sql`. Refs #66.
+- **Installable PWA and mobile push** — versioned service worker with offline
+  app-shell cache and fallback page, iOS/standalone metadata, install prompt and
+  instructions in Settings, push resubscribe on startup and
+  `pushsubscriptionchange`, and iOS notification caveats. Refs #68.
+- **Card context menu** — right-click, keyboard and menu-button context menu on
+  card tiles with copy, share link and delete actions, viewport clamping,
+  outside/Escape dismissal and archived-card restore. Refs #69.
+- **Column point analytics chart** — responsive OpenBridge-token bar chart with
+  one bar per column and point totals including zero columns. Refs #71.
+- **Card archive** — additive migration `00021_card_archive.sql`, archive and
+  unarchive endpoints with subtree handling, archived cards excluded from normal
+  counts/search, and a Show archived toggle with distinct archived cards and
+  restore actions. Refs #72.
+- **Column bulk actions** — move all cards (destination chooser), archive all
+  cards and delete all cards with confirmations, transaction-safe backend
+  endpoints, empty-column handling and UI tests. Refs #73.
+- **Board data import/export** — JSON and CSV exports with stable schemas and
+  attachment filenames; validated atomic import of columns, cards, sub-cards,
+  tags, custom fields, checklists, estimates and dates; board menu data actions
+  with busy/success/error feedback. Refs #76.
+- **OpenBridge board menu** — nested flyout board menu with grouped board, view,
+  data and danger actions, keyboard/outside/Escape support and theme-aware
+  styling. Refs #75.
+
+### Changed
+
+- **Light and dark themes only** — removed the multi-theme system and its CSS
+  classic palettes; only Light and Dark remain, mapped to OpenBridge
+  bright/dusk palettes with `data-theme="dark"`, consolidated LaCard semantic
+  palette tokens and centralized JS color palettes. Refs #77.
+- **Space view overflow** — constrained space panel board areas and non-board
+  space views with internal scrolling and wrapped long card content. Refs #70.
+- Bumped the web package version to 0.1.9.
+
+### Removed
+
+- **My cards navigation** — removed My cards from topbar/sidebar and the unused
+  `/my` page; card search now includes space-accessible boards and returns
+  sub-cards with filters. Refs #67.
+- **Table view** — removed the BoardTable/ObcTable components, switcher entries,
+  store view mode, styles and tests. Refs #74.
+
+### Fixed
+
+- **External profile images** — nginx CSP now permits external `https:`/`http:`
+  avatar images and avatar rerenders after URL changes. Refs #64.
+- **Board/sidebar visibility without spaces** — boards accessible through direct
+  membership but whose space is not accessible are shown as standalone boards.
+  Refs #65.
+
 ## v0.1.8 — 2026-12-19
 
 ### Added

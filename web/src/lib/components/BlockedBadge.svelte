@@ -23,6 +23,6 @@
 		font-size: 0.75rem;
 		font-weight: 500;
 		white-space: nowrap;
-		color: var(--alert-warning-color, #ffab00);
+		color: var(--alert-warning-color);
 	}
 </style>

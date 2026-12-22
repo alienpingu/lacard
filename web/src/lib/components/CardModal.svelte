@@ -9,6 +9,7 @@
 	import { toasts } from '$lib/stores/toast.svelte';
 	import { formatEstimate, fromDateTimeLocal, toDateTimeLocal } from '$lib/utils/date';
 	import { tokenizeText } from '$lib/utils/links';
+	import { DEFAULT_TAG_COLOR } from '$lib/utils/palette';
 	import { blockingCandidates } from '$lib/utils/tree';
 
 	import CardComments from './CardComments.svelte';
@@ -39,7 +40,9 @@
 	let newChecklist = $state('');
 	let newSubCard = $state('');
 	let newTagName = $state('');
-	let newTagColor = $state('#36b37e');
+	let newTagColor = $state(DEFAULT_TAG_COLOR);
+	let newFieldLabel = $state('');
+	let newFieldType = $state<'text' | 'number'>('text');
 	let titleInput: HTMLInputElement | undefined = $state();
 	let modalElement: HTMLDivElement | undefined = $state();
 	let request = 0;
@@ -342,6 +345,50 @@
 		try {
 			await store.createTag(name, newTagColor);
 			newTagName = '';
+			await load(true);
+		} catch {
+			// The store reports the error.
+		}
+	}
+
+	async function setCustomFieldValue(fieldId: string, value: string): Promise<void> {
+		if (!card) return;
+		try {
+			await store.setCardCustomFieldValue(card.id, fieldId, value);
+			await load(true);
+		} catch {
+			// The store reports the error.
+		}
+	}
+
+	async function addCustomField(event: SubmitEvent): Promise<void> {
+		event.preventDefault();
+		const label = newFieldLabel.trim();
+		if (!label) return;
+		try {
+			await store.createCustomField(label, newFieldType);
+			newFieldLabel = '';
+			await load(true);
+		} catch {
+			// The store reports the error.
+		}
+	}
+
+	async function renameCustomField(fieldId: string, current: string): Promise<void> {
+		const label = prompt('Field label', current)?.trim();
+		if (!label || label === current) return;
+		try {
+			await store.updateCustomField(fieldId, { label });
+			await load(true);
+		} catch {
+			// The store reports the error.
+		}
+	}
+
+	async function removeCustomField(fieldId: string, label: string): Promise<void> {
+		if (!confirm(`Delete the custom field “${label}” and all its card values?`)) return;
+		try {
+			await store.deleteCustomField(fieldId);
 			await load(true);
 		} catch {
 			// The store reports the error.
@@ -800,6 +847,58 @@
 					</section>
 
 					<section class="side-section">
+						<span class="label">Custom fields</span>
+						{#each store.customFields as field (field.id)}
+							<div class="custom-field-row">
+								<label class="custom-field-label" for={`field-${field.id}`}>
+									{field.label}{#if field.required}
+										*{/if}
+								</label>
+								<div class="inline">
+									<input
+										id={`field-${field.id}`}
+										type={field.field_type === 'number' ? 'number' : 'text'}
+										step={field.field_type === 'number' ? 'any' : undefined}
+										value={card.custom_field_values?.[field.id] ?? ''}
+										placeholder={field.field_type === 'number' ? 'Number' : 'Text'}
+										onchange={(event) =>
+											void setCustomFieldValue(field.id, event.currentTarget.value)}
+									/>
+									<button
+										type="button"
+										class="icon-button"
+										aria-label={`Rename ${field.label}`}
+										onclick={() => void renameCustomField(field.id, field.label)}
+									>
+										<Icon name="edit" size={13} />
+									</button>
+									<button
+										type="button"
+										class="icon-button"
+										aria-label={`Delete ${field.label}`}
+										onclick={() => void removeCustomField(field.id, field.label)}
+									>
+										<Icon name="trash" size={13} />
+									</button>
+								</div>
+							</div>
+						{/each}
+						<form class="tag-form" onsubmit={addCustomField}>
+							<input
+								bind:value={newFieldLabel}
+								placeholder="New field label"
+								aria-label="New field label"
+								maxlength="100"
+							/>
+							<select bind:value={newFieldType} aria-label="New field type">
+								<option value="text">Text</option>
+								<option value="number">Number</option>
+							</select>
+							<button type="submit" class="small">Add field</button>
+						</form>
+					</section>
+
+					<section class="side-section">
 						<span class="label">Tags</span>
 						<div class="tags">
 							{#each store.tags as tag (tag.id)}
@@ -904,7 +1003,7 @@
 		z-index: 60;
 		inset: 0;
 		border: 0;
-		background: rgb(0 0 0 / 42%);
+		background: color-mix(in srgb, var(--lacard-shadow-color) 42%, transparent);
 		backdrop-filter: blur(1px);
 	}
 
@@ -921,7 +1020,7 @@
 		border: 1px solid var(--lacard-border-strong);
 		border-radius: 16px;
 		background: var(--container-backdrop-color);
-		box-shadow: 0 30px 90px rgb(0 0 0 / 45%);
+		box-shadow: 0 30px 90px color-mix(in srgb, var(--lacard-shadow-color) 45%, transparent);
 		overflow: hidden;
 	}
 
@@ -1081,9 +1180,9 @@
 	}
 
 	.done-toggle.done .done-box {
-		background: var(--alert-success-color, #36b37e);
+		background: var(--alert-success-color);
 		border-color: transparent;
-		color: #fff;
+		color: var(--lacard-on-color);
 	}
 
 	.section {
@@ -1146,7 +1245,7 @@
 	.field-error {
 		margin: 10px 0 0;
 		font-size: 0.78rem;
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 	}
 
 	.subcard-note p {
@@ -1209,6 +1308,24 @@
 		gap: 10px;
 	}
 
+	.custom-field-row {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		margin-bottom: 8px;
+	}
+
+	.custom-field-label {
+		font-size: 0.72rem;
+		opacity: 0.65;
+	}
+
+	.tag-form select {
+		min-height: 34px;
+		max-width: 100px;
+		font-size: 0.74rem;
+	}
+
 	.progress-text {
 		font-size: 0.72rem;
 		opacity: 0.5;
@@ -1226,7 +1343,7 @@
 		display: block;
 		height: 100%;
 		border-radius: inherit;
-		background: var(--alert-success-color, #36b37e);
+		background: var(--alert-success-color);
 		transition: width 140ms ease;
 	}
 
@@ -1266,7 +1383,7 @@
 	.children input {
 		width: 16px;
 		height: 16px;
-		accent-color: var(--alert-success-color, #36b37e);
+		accent-color: var(--alert-success-color);
 	}
 
 	.children a {
@@ -1341,15 +1458,15 @@
 		align-items: center;
 		gap: 6px;
 		padding: 7px 10px;
-		border: 1px solid color-mix(in srgb, var(--alert-error-color, #ff5630) 45%, transparent);
+		border: 1px solid color-mix(in srgb, var(--alert-error-color) 45%, transparent);
 		border-radius: 7px;
 		background: transparent;
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 		font-size: 0.76rem;
 	}
 
 	.danger-button:hover {
-		background: color-mix(in srgb, var(--alert-error-color, #ff5630) 10%, transparent);
+		background: color-mix(in srgb, var(--alert-error-color) 10%, transparent);
 	}
 
 	.state {

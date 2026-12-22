@@ -4,9 +4,11 @@
 	import type { ColumnView } from '$lib/api/types';
 	import type { BoardStore } from '$lib/stores/board.svelte';
 	import { formatEstimate } from '$lib/utils/date';
-	import { boardStats, type StatBucket } from '$lib/utils/stats';
+	import { CHART_PALETTE } from '$lib/utils/palette';
+	import { boardStats, columnPointTotals, type StatBucket } from '$lib/utils/stats';
 
 	import Icon from './Icon.svelte';
+	import ObcBarChart from './openbridge/ObcBarChart.svelte';
 	import ObcDonutChart from './openbridge/ObcDonutChart.svelte';
 	import ObcProgressBar from './openbridge/ObcProgressBar.svelte';
 
@@ -20,16 +22,7 @@
 
 	const store = getContext<BoardStore>('board');
 	const stats = $derived(boardStats(columns, store.members));
-	const columnPalette = [
-		'#36b37e',
-		'#6554c0',
-		'#ffab00',
-		'#ff5630',
-		'#00a3bf',
-		'#c14fa1',
-		'#4c9aff',
-		'#57d9a3'
-	];
+	const columnPalette = CHART_PALETTE;
 	const columnSlices = $derived(
 		stats.byColumn
 			.map((bucket, index) => ({
@@ -40,6 +33,7 @@
 			.filter((slice) => slice.value > 0)
 	);
 	const columnData = $derived(columnSlices.map(({ label, value }) => ({ label, value })));
+	const columnPoints = $derived(columnPointTotals(columns));
 	const columnColors = $derived(columnSlices.map((slice) => slice.color));
 
 	function percent(bucket: StatBucket): number {
@@ -86,6 +80,15 @@
 			<strong>{stats.comments}</strong>
 			<span class="kpi-sub">across all cards</span>
 		</div>
+	</section>
+
+	<section class="panel chart-panel">
+		<h2><Icon name="chart" size={15} /> Points by column</h2>
+		{#if columns.length === 0}
+			<p class="muted">No columns yet.</p>
+		{:else}
+			<ObcBarChart data={columnPoints} unit="pt" label="Points by column" />
+		{/if}
 	</section>
 
 	<section class="panels">
@@ -224,7 +227,7 @@
 	}
 
 	.kpi.danger strong {
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 	}
 
 	.panels {
@@ -248,6 +251,13 @@
 		font-size: 0.8rem;
 		font-weight: 600;
 		letter-spacing: 0.02em;
+	}
+
+	.chart-panel {
+		padding: 14px;
+		border: 1px solid var(--lacard-border);
+		border-radius: 12px;
+		background: var(--lacard-surface);
 	}
 
 	.chart-wrap {
@@ -290,7 +300,7 @@
 		display: block;
 		height: 100%;
 		border-radius: inherit;
-		background: var(--alert-success-color, #36b37e);
+		background: var(--alert-success-color);
 	}
 
 	.muted {

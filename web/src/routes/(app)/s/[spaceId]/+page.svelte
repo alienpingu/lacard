@@ -36,7 +36,6 @@
 	const spaceBoards = $derived(space?.boards ?? []);
 	const viewTabs = [
 		{ id: 'board', title: 'Board' },
-		{ id: 'table', title: 'Table' },
 		{ id: 'calendar', title: 'Calendar' },
 		{ id: 'stats', title: 'Statistics' }
 	];
@@ -434,12 +433,14 @@
 		{:else if spaceBoards.length === 0}
 			<p class="empty">No boards in this space yet.</p>
 		{:else}
-			<SpaceViews
-				boards={spaceBoards}
-				{snapshots}
-				view={spaceView}
-				onRefresh={() => loadSnapshots(spaceBoards)}
-			/>
+			<div class="space-view-body">
+				<SpaceViews
+					boards={spaceBoards}
+					{snapshots}
+					view={spaceView}
+					onRefresh={() => loadSnapshots(spaceBoards)}
+				/>
+			</div>
 		{/if}
 	{/if}
 </div>
@@ -450,7 +451,9 @@
 		flex-direction: column;
 		gap: 16px;
 		height: 100%;
+		min-width: 0;
 		min-height: 0;
+		overflow-x: hidden;
 		padding: 22px 22px 26px;
 	}
 
@@ -517,7 +520,7 @@
 	}
 
 	.danger {
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 	}
 
 	.overview-grid {
@@ -648,7 +651,9 @@
 		flex-direction: column;
 		gap: 12px;
 		align-items: stretch;
-		overflow-x: visible;
+		min-width: 0;
+		max-width: 100%;
+		overflow-x: hidden;
 		padding-bottom: 8px;
 	}
 
@@ -657,6 +662,13 @@
 		max-width: none;
 		width: 100%;
 		max-height: none;
+	}
+
+	.space-view-body {
+		min-width: 0;
+		min-height: 0;
+		max-width: 100%;
+		overflow: auto;
 	}
 
 	.empty {
@@ -668,7 +680,7 @@
 	.error {
 		margin: 0;
 		padding: 10px 12px;
-		border: 1px solid color-mix(in srgb, var(--alert-error-color, #ff5630) 45%, transparent);
+		border: 1px solid color-mix(in srgb, var(--alert-error-color) 45%, transparent);
 		border-radius: 8px;
 		font-size: 0.8rem;
 	}

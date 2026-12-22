@@ -153,7 +153,7 @@
 		border: 1px solid var(--lacard-border);
 		border-radius: 16px;
 		background: color-mix(in srgb, var(--container-section-color) 74%, transparent);
-		box-shadow: 0 24px 80px rgb(0 0 0 / 22%);
+		box-shadow: 0 24px 80px color-mix(in srgb, var(--lacard-shadow-color) 22%, transparent);
 	}
 
 	.brand {
@@ -170,7 +170,7 @@
 		place-items: center;
 		object-fit: contain;
 		border-radius: 8px;
-		background: #fff;
+		background: var(--lacard-surface);
 		width: 30px;
 		height: 30px;
 		border-radius: 9px;
@@ -242,7 +242,7 @@
 	.error {
 		margin: 0;
 		padding: 9px 11px;
-		border: 1px solid color-mix(in srgb, var(--alert-error-color, #ff5630) 45%, transparent);
+		border: 1px solid color-mix(in srgb, var(--alert-error-color) 45%, transparent);
 		border-radius: 8px;
 		font-size: 0.78rem;
 	}

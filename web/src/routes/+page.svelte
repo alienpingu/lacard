@@ -180,12 +180,12 @@
 	}
 
 	dd.ok .dot {
-		background: #36b37e;
+		background: var(--alert-success-color);
 		opacity: 1;
 	}
 
 	dd.down .dot {
-		background: #ff5630;
+		background: var(--alert-error-color);
 		opacity: 1;
 	}
 

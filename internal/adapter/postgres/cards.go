@@ -18,10 +18,10 @@ func cardColumns(alias string) string {
 	return fmt.Sprintf(`
 	%[1]s.id, %[1]s.board_id, %[1]s.column_id, %[1]s.parent_id, %[1]s.title, %[1]s.description,
 	%[1]s.position, %[1]s.start_at, %[1]s.due_at, %[1]s.estimate, %[1]s.blocked_by_card_id,
-	%[1]s.done, %[1]s.assignee_id, %[1]s.created_by, %[1]s.created_at, %[1]s.updated_at,
+	%[1]s.done, %[1]s.assignee_id, %[1]s.created_by, %[1]s.archived_at, %[1]s.created_at, %[1]s.updated_at,
 	(%[1]s.blocked_by_card_id IS NOT NULL AND NOT %[1]s.done AND EXISTS (
 		SELECT 1 FROM cards blocker
-		WHERE blocker.id = %[1]s.blocked_by_card_id AND blocker.done = false
+		WHERE blocker.id = %[1]s.blocked_by_card_id AND blocker.done = false AND blocker.archived_at IS NULL
 	)) AS blocked
 `, alias)
 }
@@ -31,7 +31,7 @@ func scanCard(row pgx.Row) (domain.Card, error) {
 	err := row.Scan(
 		&card.ID, &card.BoardID, &card.ColumnID, &card.ParentID, &card.Title, &card.Description,
 		&card.Position, &card.StartAt, &card.DueAt, &card.Estimate, &card.BlockedByCardID,
-		&card.Done, &card.AssigneeID, &card.CreatedBy, &card.CreatedAt, &card.UpdatedAt,
+		&card.Done, &card.AssigneeID, &card.CreatedBy, &card.ArchivedAt, &card.CreatedAt, &card.UpdatedAt,
 		&card.Blocked,
 	)
 	if err != nil {
@@ -45,7 +45,7 @@ func scanCardRow(rows pgx.Rows) (domain.Card, error) {
 	err := rows.Scan(
 		&card.ID, &card.BoardID, &card.ColumnID, &card.ParentID, &card.Title, &card.Description,
 		&card.Position, &card.StartAt, &card.DueAt, &card.Estimate, &card.BlockedByCardID,
-		&card.Done, &card.AssigneeID, &card.CreatedBy, &card.CreatedAt, &card.UpdatedAt,
+		&card.Done, &card.AssigneeID, &card.CreatedBy, &card.ArchivedAt, &card.CreatedAt, &card.UpdatedAt,
 		&card.Blocked,
 	)
 	if err != nil {
@@ -94,7 +94,7 @@ func (s *Store) CardsByBoard(ctx context.Context, boardID uuid.UUID, limit int) 
 	rows, err := s.q(ctx).Query(ctx, `
 		SELECT `+cardColumns("cards")+`
 		FROM cards
-		WHERE board_id = $1
+		WHERE board_id = $1 AND archived_at IS NULL
 		ORDER BY position, id
 		LIMIT NULLIF($2, 0)
 	`, boardID, limit)
@@ -114,10 +114,65 @@ func (s *Store) CardsByBoard(ctx context.Context, boardID uuid.UUID, limit int) 
 	return cards, rows.Err()
 }
 
-// CountCards counts all cards in a board.
+// ArchivedCardsByBoard loads a board's archived cards.
+func (s *Store) ArchivedCardsByBoard(ctx context.Context, boardID uuid.UUID) ([]domain.Card, error) {
+	rows, err := s.q(ctx).Query(ctx, `
+		SELECT `+cardColumns("cards")+`
+		FROM cards
+		WHERE board_id = $1 AND archived_at IS NOT NULL
+		ORDER BY archived_at DESC, position, id
+	`, boardID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var cards []domain.Card
+	for rows.Next() {
+		card, err := scanCardRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		cards = append(cards, card)
+	}
+	return cards, rows.Err()
+}
+
+// ArchiveCard archives a card and its descendant subtree.
+func (s *Store) ArchiveCard(ctx context.Context, id uuid.UUID, at time.Time) error {
+	_, err := s.q(ctx).Exec(ctx, `
+		WITH RECURSIVE subtree AS (
+			SELECT id FROM cards WHERE id = $1
+			UNION ALL
+			SELECT c.id FROM cards c JOIN subtree s ON c.parent_id = s.id
+		)
+		UPDATE cards
+		SET archived_at = $2, updated_at = $2
+		WHERE id IN (SELECT id FROM subtree)
+	`, id, at)
+	return writeError(err)
+}
+
+// UnarchiveCard restores a card and its descendant subtree.
+func (s *Store) UnarchiveCard(ctx context.Context, id uuid.UUID, at time.Time) error {
+	_, err := s.q(ctx).Exec(ctx, `
+		WITH RECURSIVE subtree AS (
+			SELECT id FROM cards WHERE id = $1
+			UNION ALL
+			SELECT c.id FROM cards c JOIN subtree s ON c.parent_id = s.id
+		)
+		UPDATE cards
+		SET archived_at = NULL, updated_at = $2
+		WHERE id IN (SELECT id FROM subtree)
+	`, id, at)
+	return writeError(err)
+}
+
+// CountCards counts active cards in a board.
+
 func (s *Store) CountCards(ctx context.Context, boardID uuid.UUID) (int, error) {
 	var count int
-	err := s.q(ctx).QueryRow(ctx, `SELECT count(*) FROM cards WHERE board_id = $1`, boardID).Scan(&count)
+	err := s.q(ctx).QueryRow(ctx, `SELECT count(*) FROM cards WHERE board_id = $1 AND archived_at IS NULL`, boardID).Scan(&count)
 	return count, err
 }
 
@@ -126,7 +181,7 @@ func (s *Store) ChildCards(ctx context.Context, parentID uuid.UUID) ([]domain.Ca
 	rows, err := s.q(ctx).Query(ctx, `
 		SELECT `+cardColumns("cards")+`
 		FROM cards
-		WHERE parent_id = $1
+		WHERE parent_id = $1 AND archived_at IS NULL
 		ORDER BY position, id
 	`, parentID)
 	if err != nil {
@@ -160,8 +215,15 @@ func (s *Store) SearchCards(ctx context.Context, userID uuid.UUID, filter app.Ca
 	rows, err := s.q(ctx).Query(ctx, `
 		SELECT `+cardColumns("c")+`
 		FROM cards c
-		JOIN board_members m ON m.board_id = c.board_id AND m.user_id = $1
-		WHERE ($2::uuid IS NULL OR c.board_id = $2)
+		WHERE (
+		    EXISTS (SELECT 1 FROM board_members bm WHERE bm.board_id = c.board_id AND bm.user_id = $1)
+		    OR EXISTS (
+		        SELECT 1 FROM boards b JOIN space_members sm ON sm.space_id = b.space_id
+		        WHERE b.id = c.board_id AND sm.user_id = $1
+		    )
+		  )
+		  AND c.archived_at IS NULL
+		  AND ($2::uuid IS NULL OR c.board_id = $2)
 		  AND ($3::uuid IS NULL OR c.column_id = $3)
 		  AND ($4::uuid IS NULL OR c.parent_id = $4)
 		  AND ($5::uuid IS NULL OR c.assignee_id = $5)
@@ -243,13 +305,13 @@ func (s *Store) CardPositions(ctx context.Context, columnID, parentID *uuid.UUID
 	case columnID != nil:
 		rows, err = s.q(ctx).Query(ctx, `
 			SELECT id, position FROM cards
-			WHERE column_id = $1 AND id <> $2
+			WHERE column_id = $1 AND id <> $2 AND archived_at IS NULL
 			ORDER BY position, id
 		`, *columnID, excludeID)
 	case parentID != nil:
 		rows, err = s.q(ctx).Query(ctx, `
 			SELECT id, position FROM cards
-			WHERE parent_id = $1 AND id <> $2
+			WHERE parent_id = $1 AND id <> $2 AND archived_at IS NULL
 			ORDER BY position, id
 		`, *parentID, excludeID)
 	default:
@@ -290,11 +352,11 @@ func (s *Store) MaxCardPosition(ctx context.Context, columnID, parentID *uuid.UU
 	switch {
 	case columnID != nil:
 		err = s.q(ctx).QueryRow(ctx, `
-			SELECT COALESCE(MAX(position), 0) FROM cards WHERE column_id = $1
+			SELECT COALESCE(MAX(position), 0) FROM cards WHERE column_id = $1 AND archived_at IS NULL
 		`, *columnID).Scan(&position)
 	case parentID != nil:
 		err = s.q(ctx).QueryRow(ctx, `
-			SELECT COALESCE(MAX(position), 0) FROM cards WHERE parent_id = $1
+			SELECT COALESCE(MAX(position), 0) FROM cards WHERE parent_id = $1 AND archived_at IS NULL
 		`, *parentID).Scan(&position)
 	default:
 		return 0, fmt.Errorf("max card position: a column or parent is required")
@@ -330,11 +392,12 @@ func (s *Store) CardDescendantSummary(ctx context.Context, id uuid.UUID) (float6
 	)
 	err := s.q(ctx).QueryRow(ctx, `
 		WITH RECURSIVE subtree AS (
-			SELECT id, estimate FROM cards WHERE parent_id = $1
+			SELECT id, estimate FROM cards WHERE parent_id = $1 AND archived_at IS NULL
 			UNION ALL
 			SELECT c.id, c.estimate
 			FROM cards c
 			JOIN subtree s ON c.parent_id = s.id
+			WHERE c.archived_at IS NULL
 		)
 		SELECT COALESCE(sum(estimate), 0)::double precision, count(*) FROM subtree
 	`, id).Scan(&estimate, &count)
@@ -367,7 +430,7 @@ func (s *Store) CardsBlockedBy(ctx context.Context, blockerID uuid.UUID) ([]doma
 	rows, err := s.q(ctx).Query(ctx, `
 		SELECT `+cardColumns("cards")+`
 		FROM cards
-		WHERE blocked_by_card_id = $1
+		WHERE blocked_by_card_id = $1 AND archived_at IS NULL
 		ORDER BY position, id
 	`, blockerID)
 	if err != nil {

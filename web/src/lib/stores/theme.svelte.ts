@@ -1,75 +1,54 @@
-export type Theme =
-	| 'bright'
-	| 'day'
-	| 'dusk'
-	| 'night'
-	| 'one-dark'
-	| 'material'
-	| 'dracula'
-	| 'catppuccin'
-	| 'atom-one'
-	| 'darcula-darker'
-	| 'nightfall'
-	| 'hiberbee'
-	| 'gradianto'
-	| 'xcode-dark'
-	| 'trash-panda'
-	| 'gerry'
-	| 'monokai-pro';
-
-type BaseTheme = 'bright' | 'day' | 'dusk' | 'night';
-
-type ThemeDefinition = {
-	id: Theme;
-	label: string;
-	base: BaseTheme;
-	group: 'OpenBridge' | 'Classic';
-};
+export type Theme = 'light' | 'dark';
 
 const STORAGE_KEY = 'lacard-theme';
+const OPTIONS: Theme[] = ['light', 'dark'];
+const DARK_ALIASES = new Set([
+	'dark',
+	'dusk',
+	'night',
+	'one-dark',
+	'material',
+	'dracula',
+	'catppuccin',
+	'darcula-darker',
+	'nightfall',
+	'hiberbee',
+	'gradianto',
+	'xcode-dark',
+	'trash-panda',
+	'gerry',
+	'monokai-pro'
+]);
 
-const THEMES: ThemeDefinition[] = [
-	{ id: 'dusk', label: 'Dusk', base: 'dusk', group: 'OpenBridge' },
-	{ id: 'night', label: 'Night', base: 'night', group: 'OpenBridge' },
-	{ id: 'bright', label: 'Bright', base: 'bright', group: 'OpenBridge' },
-	{ id: 'day', label: 'Day', base: 'day', group: 'OpenBridge' },
-	{ id: 'one-dark', label: 'One Dark', base: 'dusk', group: 'Classic' },
-	{ id: 'material', label: 'Material Theme UI', base: 'dusk', group: 'Classic' },
-	{ id: 'dracula', label: 'Dracula', base: 'dusk', group: 'Classic' },
-	{ id: 'catppuccin', label: 'Catppuccin', base: 'dusk', group: 'Classic' },
-	{ id: 'atom-one', label: 'Atom One', base: 'day', group: 'Classic' },
-	{ id: 'darcula-darker', label: 'Darcula Darker', base: 'dusk', group: 'Classic' },
-	{ id: 'nightfall', label: 'Nightfall', base: 'dusk', group: 'Classic' },
-	{ id: 'hiberbee', label: 'Hiberbee', base: 'dusk', group: 'Classic' },
-	{ id: 'gradianto', label: 'Gradianto', base: 'dusk', group: 'Classic' },
-	{ id: 'xcode-dark', label: 'Xcode-Dark', base: 'dusk', group: 'Classic' },
-	{ id: 'trash-panda', label: 'Trash Panda', base: 'dusk', group: 'Classic' },
-	{ id: 'gerry', label: 'Gerry Themes', base: 'dusk', group: 'Classic' },
-	{ id: 'monokai-pro', label: 'Monokai Pro', base: 'dusk', group: 'Classic' }
-];
+let current = $state<Theme>('dark');
 
-const BY_ID = new Map(THEMES.map((definition) => [definition.id, definition]));
-const FALLBACK = BY_ID.get('dusk')!;
-
-let current = $state<Theme>('dusk');
-
-function isTheme(value: string): value is Theme {
-	return BY_ID.has(value as Theme);
+export function normalizeTheme(value: string | null | undefined): Theme {
+	if (!value) return 'dark';
+	const normalized = value.trim().toLowerCase();
+	if (
+		normalized === 'light' ||
+		normalized === 'bright' ||
+		normalized === 'day' ||
+		normalized === 'atom-one'
+	) {
+		return 'light';
+	}
+	return DARK_ALIASES.has(normalized) ? 'dark' : 'dark';
 }
 
 function apply(value: Theme): void {
-	const definition = BY_ID.get(value) ?? FALLBACK;
-	current = definition.id;
+	current = value;
 	if (typeof document === 'undefined') return;
 	const root = document.documentElement;
-	root.dataset.obcTheme = definition.base;
-	if (definition.group === 'Classic') {
-		root.dataset.theme = definition.id;
+	// OpenBridge only receives the matching light/dark palette.
+	root.dataset.obcTheme = value === 'dark' ? 'dusk' : 'bright';
+	if (value === 'dark') {
+		root.dataset.theme = 'dark';
 	} else {
 		delete root.dataset.theme;
 	}
 	try {
-		localStorage.setItem(STORAGE_KEY, definition.id);
+		localStorage.setItem(STORAGE_KEY, value);
 	} catch {
 		// Storage can be unavailable in private mode.
 	}
@@ -83,7 +62,7 @@ function init(): void {
 	} catch {
 		saved = null;
 	}
-	apply(saved && isTheme(saved) ? saved : 'dusk');
+	apply(normalizeTheme(saved));
 }
 
 export const theme = {
@@ -91,18 +70,10 @@ export const theme = {
 		return current;
 	},
 	get options() {
-		return THEMES.map((definition) => definition.id);
-	},
-	get groups() {
-		return (['OpenBridge', 'Classic'] as const).map((group) => ({
-			label: group,
-			options: THEMES.filter((definition) => definition.group === group).map(
-				(definition) => definition.id
-			)
-		}));
+		return OPTIONS;
 	},
 	label(value: Theme): string {
-		return BY_ID.get(value)?.label ?? value;
+		return value === 'dark' ? 'Dark' : 'Light';
 	},
 	set: apply,
 	init

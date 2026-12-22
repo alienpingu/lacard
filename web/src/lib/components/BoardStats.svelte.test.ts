@@ -6,7 +6,7 @@ import type { BoardStore } from '$lib/stores/board.svelte';
 
 import BoardStats from './BoardStats.svelte';
 
-function card(id: string, columnId: string, done = false): Card {
+function card(id: string, columnId: string, done = false, estimate?: number): Card {
 	return {
 		id,
 		board_id: 'board',
@@ -21,7 +21,8 @@ function card(id: string, columnId: string, done = false): Card {
 		blocked: false,
 		created_by: 'user',
 		created_at: '',
-		updated_at: ''
+		updated_at: '',
+		estimate
 	};
 }
 
@@ -72,5 +73,31 @@ describe('BoardStats donut chart', () => {
 		});
 		expect(screen.container.querySelector('obc-donut-chart')).toBeNull();
 		expect(screen.container.textContent).toContain('No cards in any column.');
+	});
+});
+
+describe('BoardStats column points bar chart', () => {
+	it('renders one bar per column with summed point values including zero columns', async () => {
+		const columns = [
+			column('todo', 'Todo', [card('t1', 'todo', false, 5), card('t2', 'todo', false, 2.5)]),
+			column('doing', 'Doing', []),
+			column('done', 'Done', [card('x1', 'done', true, 3)])
+		];
+		const screen = await render(BoardStats, {
+			props: { columns },
+			context: new Map([['board', boardStore()]])
+		});
+		const chart = screen.container.querySelector('.obc-bar-chart')!;
+		expect(chart).not.toBeNull();
+		const bars = Array.from(chart.querySelectorAll<HTMLElement>('.bar-column'));
+		expect(bars).toHaveLength(3);
+		expect(bars.map((bar) => bar.getAttribute('aria-label'))).toEqual([
+			'Todo: 7.5 pt',
+			'Doing: 0 pt',
+			'Done: 3 pt'
+		]);
+		expect(bars[0].querySelector<HTMLElement>('.bar-fill')?.style.height).toBe('100%');
+		expect(bars[1].querySelector<HTMLElement>('.bar-fill')?.style.height).toBe('0%');
+		expect(bars[2].querySelector<HTMLElement>('.bar-fill')?.style.height).toBe('40%');
 	});
 });

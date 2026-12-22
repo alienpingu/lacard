@@ -326,6 +326,54 @@ func registerCardRoutes(api huma.API, deps Deps) {
 	})
 
 	huma.Register(api, huma.Operation{
+		OperationID: "cards-archive",
+		Method:      http.MethodPost,
+		Path:        "/v1/cards/{cardID}/archive",
+		Summary:     "Archive a card",
+		Description: "Archives the card and its sub-cards. Archived cards are hidden from normal board views and search.",
+		Tags:        []string{"Cards"},
+		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity},
+	}, func(ctx context.Context, in *cardPathInput) (*cardOutput, error) {
+		identity, err := requireIdentity(ctx)
+		if err != nil {
+			return nil, apiError(ctx, deps.Logger, err)
+		}
+		cardID, err := parseUUID(in.CardID)
+		if err != nil {
+			return nil, err
+		}
+		card, err := deps.Content.ArchiveCard(ctx, identity, cardID)
+		if err != nil {
+			return nil, apiError(ctx, deps.Logger, err)
+		}
+		return &cardOutput{Body: newCardDTO(card)}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "cards-unarchive",
+		Method:      http.MethodPost,
+		Path:        "/v1/cards/{cardID}/unarchive",
+		Summary:     "Restore an archived card",
+		Description: "Restores an archived card and its sub-cards to normal board views.",
+		Tags:        []string{"Cards"},
+		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity},
+	}, func(ctx context.Context, in *cardPathInput) (*cardOutput, error) {
+		identity, err := requireIdentity(ctx)
+		if err != nil {
+			return nil, apiError(ctx, deps.Logger, err)
+		}
+		cardID, err := parseUUID(in.CardID)
+		if err != nil {
+			return nil, err
+		}
+		card, err := deps.Content.UnarchiveCard(ctx, identity, cardID)
+		if err != nil {
+			return nil, apiError(ctx, deps.Logger, err)
+		}
+		return &cardOutput{Body: newCardDTO(card)}, nil
+	})
+
+	huma.Register(api, huma.Operation{
 		OperationID:   "cards-delete",
 		Method:        http.MethodDelete,
 		Path:          "/v1/cards/{cardID}",

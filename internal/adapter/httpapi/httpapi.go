@@ -100,13 +100,16 @@ func NewRouter(deps Deps) http.Handler {
 		registerBoardRoutes(api, deps)
 	}
 	if deps.Content != nil {
+		registerBoardDataRoutes(api, deps)
 		registerColumnRoutes(api, deps)
+		registerBulkCardRoutes(api, deps)
 		registerCardRoutes(api, deps)
 		registerCardTemplateRoutes(api, deps)
 		registerChecklistRoutes(api, deps)
 		registerCommentRoutes(api, deps)
 		registerTagRoutes(api, deps)
 		registerPointsCapRoutes(api, deps)
+		registerCustomFieldRoutes(api, deps)
 	}
 	if deps.Realtime != nil {
 		registerRealtimeRoutes(api, deps)

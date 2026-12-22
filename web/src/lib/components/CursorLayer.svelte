@@ -4,6 +4,7 @@
 	import type { BoardStore } from '$lib/stores/board.svelte';
 	import { cursorSettings } from '$lib/stores/cursorSettings.svelte';
 	import { session } from '$lib/stores/session.svelte';
+	import { CURSOR_PALETTE } from '$lib/utils/palette';
 
 	let { store }: { store: BoardStore } = $props();
 
@@ -12,7 +13,7 @@
 	let lastSent = 0;
 	let hidden = false;
 
-	const colors = ['#ff8b00', '#36b37e', '#6554c0', '#ff5630', '#00a3bf', '#c14fa1'];
+	const colors = CURSOR_PALETTE;
 
 	const visible = $derived(
 		cursorSettings.receive
@@ -116,11 +117,11 @@
 		padding: 1px 6px;
 		border-radius: 5px;
 		background: var(--cursor-color);
-		color: #fff;
+		color: var(--lacard-on-color);
 		font-size: 0.64rem;
 		font-weight: 600;
 		white-space: nowrap;
-		box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
+		box-shadow: 0 2px 8px color-mix(in srgb, var(--lacard-shadow-color) 20%, transparent);
 	}
 
 	@media (prefers-reduced-motion: reduce) {

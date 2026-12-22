@@ -32,7 +32,7 @@ import { boards } from './boards.svelte';
 import { toasts } from './toast.svelte';
 import { nextSyncAction } from '$lib/realtime/version';
 
-export type BoardViewMode = 'board' | 'table' | 'calendar' | 'stats';
+export type BoardViewMode = 'board' | 'calendar' | 'stats';
 
 async function capError(response: Response, fallback: string): Promise<string> {
 	try {
@@ -69,6 +69,7 @@ export class BoardStore {
 	dragging = $state(false);
 	presence = $state<OnlineUser[]>([]);
 	subcardsCollapsed = $state(false);
+	showArchived = $state(false);
 	cursors = $state<Record<string, LiveCursor>>({});
 	lastChatMessage = $state<ChatMessage | null>(null);
 	templates = $state<CardTemplate[]>([]);
@@ -98,6 +99,14 @@ export class BoardStore {
 
 	get tags(): Tag[] {
 		return this.snapshot?.tags ?? [];
+	}
+
+	get customFields() {
+		return this.snapshot?.custom_fields ?? [];
+	}
+
+	get archivedCards(): Card[] {
+		return this.snapshot?.archived_cards ?? [];
 	}
 
 	get pointsCap(): number | null {
@@ -132,6 +141,7 @@ export class BoardStore {
 		if (this.boardId === boardId && this.snapshot) return;
 		if (this.boardId !== boardId) {
 			this.filters = { ...noFilters };
+			this.showArchived = false;
 			this.view = 'board';
 			this.calendarView = 'month';
 			this.calendarAnchor = new SvelteDate();
@@ -576,6 +586,108 @@ export class BoardStore {
 		await this.mutate(async () => {
 			await unwrap(
 				await api.DELETE('/v1/cards/{cardID}', { params: { path: { cardID: cardId } } })
+			);
+		});
+	}
+
+	async moveAllCards(columnId: string, targetColumnId: string): Promise<number> {
+		return this.mutate(async () => {
+			const result = await unwrap<{ count: number }>(
+				await api.POST('/v1/columns/{columnID}/cards/move-all', {
+					params: { path: { columnID: columnId } },
+					body: { target_column_id: targetColumnId }
+				})
+			);
+			return result.count;
+		});
+	}
+
+	async archiveAllCards(columnId: string): Promise<number> {
+		return this.mutate(async () => {
+			const result = await unwrap<{ count: number }>(
+				await api.POST('/v1/columns/{columnID}/cards/archive-all', {
+					params: { path: { columnID: columnId } }
+				})
+			);
+			return result.count;
+		});
+	}
+
+	async deleteAllCards(columnId: string): Promise<number> {
+		return this.mutate(async () => {
+			const result = await unwrap<{ count: number }>(
+				await api.DELETE('/v1/columns/{columnID}/cards', {
+					params: { path: { columnID: columnId } }
+				})
+			);
+			return result.count;
+		});
+	}
+
+	async archiveCard(cardId: string): Promise<void> {
+		await this.mutate(async () => {
+			await unwrap(
+				await api.POST('/v1/cards/{cardID}/archive', { params: { path: { cardID: cardId } } })
+			);
+		});
+	}
+
+	async unarchiveCard(cardId: string): Promise<void> {
+		await this.mutate(async () => {
+			await unwrap(
+				await api.POST('/v1/cards/{cardID}/unarchive', {
+					params: { path: { cardID: cardId } }
+				})
+			);
+		});
+	}
+
+	async createCustomField(
+		label: string,
+		fieldType: 'text' | 'number',
+		required = false
+	): Promise<void> {
+		await this.mutate(async () => {
+			await unwrap(
+				await api.POST('/v1/boards/{boardID}/custom-fields', {
+					params: { path: { boardID: this.boardId } },
+					body: { label, field_type: fieldType, required }
+				})
+			);
+		});
+	}
+
+	async updateCustomField(
+		fieldId: string,
+		body: { label?: string; field_type?: 'text' | 'number'; required?: boolean }
+	): Promise<void> {
+		await this.mutate(async () => {
+			await unwrap(
+				await api.PATCH('/v1/custom-fields/{fieldID}', {
+					params: { path: { fieldID: fieldId } },
+					body
+				})
+			);
+		});
+	}
+
+	async deleteCustomField(fieldId: string): Promise<void> {
+		await this.mutate(async () => {
+			await unwrap(
+				await api.DELETE('/v1/custom-fields/{fieldID}', {
+					params: { path: { fieldID: fieldId } }
+				})
+			);
+		});
+	}
+
+	async setCardCustomFieldValue(cardId: string, fieldId: string, value: string): Promise<void> {
+		await this.mutate(async () => {
+			await unwrap(
+				await api.PUT('/v1/cards/{cardID}/custom-fields/{fieldID}', {
+					params: { path: { cardID: cardId, fieldID: fieldId } },
+					body: { value }
+				})
 			);
 		});
 	}

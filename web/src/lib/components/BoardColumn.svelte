@@ -5,6 +5,7 @@
 	import type { Card, ColumnView } from '$lib/api/types';
 	import { clickOutside } from '$lib/actions/clickOutside';
 	import type { BoardStore } from '$lib/stores/board.svelte';
+	import { toasts } from '$lib/stores/toast.svelte';
 	import { formatEstimate } from '$lib/utils/date';
 	import { moveTargetFor, sameCardOrder } from '$lib/utils/dnd';
 
@@ -35,6 +36,16 @@
 	let draftTitle = $state('');
 	let menuOpen = $state(false);
 	let menuElement: HTMLDetailsElement | undefined = $state();
+	let movingAll = $state(false);
+	const otherColumns = $derived((store.columns ?? []).filter((item) => item.id !== column.id));
+	const archivedCards = $derived.by(() => {
+		if (!store.showArchived) return [];
+		return (store.archivedCards ?? []).filter((archive) => {
+			if (archive.column_id === column.id) return true;
+			if (!archive.parent_id) return false;
+			return store.findCard(archive.parent_id)?.column_id === column.id;
+		});
+	});
 
 	$effect.pre(() => {
 		// Filters disable drag-and-drop; do not leave the shared flag stuck if
@@ -85,6 +96,51 @@
 			await store.renameColumn(column.id, title);
 		} catch {
 			draftTitle = column.title;
+		}
+	}
+
+	async function moveAllCards(targetColumnId: string): Promise<void> {
+		menuOpen = false;
+		movingAll = false;
+		if (items.length === 0) {
+			toasts.push('This column has no cards to move.', 'info');
+			return;
+		}
+		try {
+			const count = await store.moveAllCards(column.id, targetColumnId);
+			toasts.push(count === 1 ? '1 card moved.' : `${count} cards moved.`, 'success');
+		} catch {
+			// The store reports the error.
+		}
+	}
+
+	async function archiveAllCards(): Promise<void> {
+		menuOpen = false;
+		if (items.length === 0) {
+			toasts.push('This column has no cards to archive.', 'info');
+			return;
+		}
+		if (!confirm(`Archive all cards in “${column.title}”? You can restore them later.`)) return;
+		try {
+			const count = await store.archiveAllCards(column.id);
+			toasts.push(count === 1 ? '1 card archived.' : `${count} cards archived.`, 'success');
+		} catch {
+			// The store reports the error.
+		}
+	}
+
+	async function deleteAllCards(): Promise<void> {
+		menuOpen = false;
+		if (items.length === 0) {
+			toasts.push('This column has no cards to delete.', 'info');
+			return;
+		}
+		if (!confirm(`Delete all cards in “${column.title}”? This cannot be undone.`)) return;
+		try {
+			const count = await store.deleteAllCards(column.id);
+			toasts.push(count === 1 ? '1 card deleted.' : `${count} cards deleted.`, 'success');
+		} catch {
+			// The store reports the error.
 		}
 	}
 
@@ -154,6 +210,7 @@
 	function closeMenu(): void {
 		if (menuElement) menuElement.open = false;
 		menuOpen = false;
+		movingAll = false;
 	}
 
 	function handleWindowKeydown(event: KeyboardEvent): void {
@@ -230,6 +287,35 @@
 			<summary aria-label="Column actions"><Icon name="more" size={16} /></summary>
 			<div class="menu-panel">
 				<button type="button" onclick={startEdit}>Rename</button>
+				<button
+					type="button"
+					disabled={items.length === 0}
+					onclick={() => (movingAll = !movingAll)}
+				>
+					Move all cards {movingAll ? '▾' : '▸'}
+				</button>
+				{#if movingAll}
+					<div class="move-all-list" role="group" aria-label="Move all cards to">
+						{#each otherColumns as target (target.id)}
+							<button type="button" onclick={() => void moveAllCards(target.id)}>
+								{target.title}
+							</button>
+						{:else}
+							<span class="move-all-empty">No other columns</span>
+						{/each}
+					</div>
+				{/if}
+				<button type="button" disabled={items.length === 0} onclick={() => void archiveAllCards()}>
+					Archive all cards
+				</button>
+				<button
+					type="button"
+					class="danger"
+					disabled={items.length === 0}
+					onclick={() => void deleteAllCards()}
+				>
+					Delete all cards
+				</button>
 				<button type="button" class="danger" onclick={removeColumn}>Delete</button>
 			</div>
 		</details>
@@ -256,6 +342,15 @@
 		</section>
 	{:else}
 		<section class="cards" class:empty={items.length === 0}>{@render cardList()}</section>
+	{/if}
+
+	{#if archivedCards.length > 0}
+		<div class="archived-list" aria-label="Archived cards">
+			<span class="archived-heading">Archived</span>
+			{#each archivedCards as archived (archived.id)}
+				<CardTile card={archived} archived />
+			{/each}
+		</div>
 	{/if}
 
 	{#if adding}
@@ -298,6 +393,8 @@
 		flex-direction: column;
 		gap: 8px;
 		width: 288px;
+		min-width: 0;
+		min-height: 0;
 		max-height: calc(100dvh - var(--lacard-topbar) - 170px);
 		padding: 10px;
 		border: 1px solid var(--lacard-border);
@@ -316,8 +413,8 @@
 	}
 
 	.column-points.over {
-		background: color-mix(in srgb, var(--alert-error-color, #ff5630) 16%, transparent);
-		color: var(--alert-error-color, #ff5630);
+		background: color-mix(in srgb, var(--alert-error-color) 16%, transparent);
+		color: var(--alert-error-color);
 		opacity: 1;
 		font-weight: 600;
 	}
@@ -405,7 +502,7 @@
 		border: 1px solid var(--lacard-border-strong);
 		border-radius: 9px;
 		background: var(--container-section-color);
-		box-shadow: 0 12px 28px rgb(0 0 0 / 28%);
+		box-shadow: 0 12px 28px color-mix(in srgb, var(--lacard-shadow-color) 28%, transparent);
 	}
 
 	.menu-panel button {
@@ -425,14 +522,42 @@
 	}
 
 	.menu-panel .danger {
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
+	}
+
+	.menu-panel button:disabled {
+		opacity: 0.4;
+		cursor: not-allowed;
+	}
+
+	.move-all-list {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		margin: 2px 0;
+		padding: 4px 4px 4px 10px;
+		border-left: 2px solid var(--lacard-border);
+	}
+
+	.move-all-list button {
+		font-size: 0.74rem;
+	}
+
+	.move-all-empty {
+		padding: 4px 5px;
+		font-size: 0.7rem;
+		opacity: 0.5;
 	}
 
 	.cards {
 		display: flex;
 		flex-direction: column;
 		gap: 7px;
+		flex: 0 1 auto;
 		min-height: 48px;
+		max-height: 100%;
+		min-width: 0;
+		overflow-x: hidden;
 		overflow-y: auto;
 		padding: 1px;
 		border-radius: 8px;
@@ -455,6 +580,22 @@
 		color: var(--lacard-muted);
 		font-size: 0.75rem;
 		pointer-events: none;
+	}
+
+	.archived-list {
+		display: flex;
+		flex-direction: column;
+		gap: 7px;
+		padding-top: 4px;
+		border-top: 1px dashed var(--lacard-border);
+	}
+
+	.archived-heading {
+		font-size: 0.62rem;
+		font-weight: 600;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		opacity: 0.45;
 	}
 
 	.add-card {

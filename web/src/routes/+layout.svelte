@@ -7,7 +7,9 @@
 	import { onMount } from 'svelte';
 
 	import ToastHost from '$lib/components/ToastHost.svelte';
+	import { install } from '$lib/stores/install.svelte';
 	import { theme } from '$lib/stores/theme.svelte';
+	import { registerServiceWorker, syncPushSubscription } from '$lib/utils/pwa';
 
 	import type { LayoutProps } from './$types';
 
@@ -15,18 +17,17 @@
 
 	onMount(() => {
 		theme.init();
-		if ('serviceWorker' in navigator) {
-			void navigator.serviceWorker.register('/sw.js').catch(() => {
-				// Push and installability stay optional.
-			});
-		}
+		install.init();
+		void registerServiceWorker().then(() => {
+			// Re-register an existing device subscription after login/startup.
+			void syncPushSubscription().catch(() => {});
+		});
 	});
 </script>
 
 <svelte:head>
 	<link rel="icon" href="/icon.png" />
 	<link rel="manifest" href="/manifest.webmanifest" />
-	<meta name="theme-color" content="#6554c0" />
 	<link rel="apple-touch-icon" href="/icon-192.png" />
 	<title>LaCard</title>
 	<meta name="description" content="Minimal, real-time boards for people and agents." />

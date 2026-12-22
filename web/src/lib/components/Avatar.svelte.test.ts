@@ -12,8 +12,10 @@ describe('Avatar', () => {
 
 	it('renders the profile image URL and falls back to initials on error', async () => {
 		const screen = await render(Avatar, {
-			props: { name: 'Bob Builder', imageUrl: 'https://example.com/bob.png' }
+			props: { name: 'Bob Builder' }
 		});
+		expect(screen.container.querySelector('img')).toBeNull();
+		await screen.rerender({ imageUrl: 'https://example.com/bob.png' });
 		const image = screen.container.querySelector('img')!;
 		expect(image.getAttribute('src')).toBe('https://example.com/bob.png');
 		expect(screen.container.textContent?.trim()).toBe('');

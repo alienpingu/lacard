@@ -81,6 +81,7 @@
 		gap: 8px;
 		min-width: min(420px, 86vw);
 		max-width: 560px;
+		min-height: 0;
 		max-height: calc(100dvh - var(--lacard-topbar) - 150px);
 		padding: 12px;
 		border: 1px solid var(--lacard-border);
@@ -126,13 +127,17 @@
 	.panel-board {
 		display: flex;
 		gap: 8px;
-		overflow-x: auto;
+		min-width: 0;
+		max-width: 100%;
+		max-height: calc(100dvh - var(--lacard-topbar) - 230px);
+		overflow: auto;
 		padding-bottom: 4px;
 	}
 
 	.panel-board :global(.column) {
 		width: 240px;
-		max-height: calc(100dvh - var(--lacard-topbar) - 230px);
+		max-height: calc(100dvh - var(--lacard-topbar) - 270px);
+		min-height: 0;
 	}
 
 	.panel-state {

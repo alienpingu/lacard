@@ -36,6 +36,8 @@ type ContentServiceConfig struct {
 	Spaces SpaceRepository
 	// PointsCaps stores owner-managed board/column point caps; nil disables caps.
 	PointsCaps PointsCapRepository
+	// CustomFields stores board-level custom fields and card values.
+	CustomFields CustomFieldRepository
 }
 
 // ContentService implements columns, cards, checklists, tags, and snapshots.
@@ -57,6 +59,7 @@ type ContentService struct {
 	templates     CardTemplateRepository
 	spaces        SpaceRepository
 	pointsCaps    PointsCapRepository
+	customFields  CustomFieldRepository
 }
 
 // NewContentService validates dependencies.
@@ -84,6 +87,7 @@ func NewContentService(cfg ContentServiceConfig) (*ContentService, error) {
 		templates:     cfg.Templates,
 		spaces:        cfg.Spaces,
 		pointsCaps:    cfg.PointsCaps,
+		customFields:  cfg.CustomFields,
 	}
 	if service.mentions == nil {
 		service.mentions = NoopMentionNotifier{}
@@ -161,6 +165,8 @@ type CardView struct {
 	Checklist []domain.ChecklistItem
 	Comments  []domain.Comment
 	Children  []*CardView
+	// FieldValues maps custom field IDs to this card's stored values.
+	FieldValues map[uuid.UUID]string
 
 	// Derived subtree summaries used by the UI and API consumers.
 	CommentCount       int
@@ -187,6 +193,8 @@ type BoardSnapshot struct {
 	Truncated      bool
 	PointsSettings domain.BoardPointsSettings
 	PointsUsage    float64
+	CustomFields   []domain.BoardCustomField
+	ArchivedCards  []*CardView
 }
 
 func (s *ContentService) notifyDue(ctx context.Context, actor Identity, card domain.Card, now time.Time) {
@@ -899,6 +907,13 @@ func (s *ContentService) GetCard(ctx context.Context, actor Identity, cardID uui
 	if err != nil {
 		return CardView{}, err
 	}
+	var fieldValues []domain.CardCustomFieldValue
+	if s.customFields != nil {
+		fieldValues, err = s.customFields.CardCustomFieldValuesByCard(ctx, card.ID)
+		if err != nil {
+			return CardView{}, err
+		}
+	}
 
 	view := CardView{
 		Card:               card,
@@ -907,6 +922,10 @@ func (s *ContentService) GetCard(ctx context.Context, actor Identity, cardID uui
 		CommentCount:       len(comments),
 		DescendantEstimate: descendantEstimate,
 		DescendantCount:    descendantCount,
+		FieldValues:        make(map[uuid.UUID]string, len(fieldValues)),
+	}
+	for _, value := range fieldValues {
+		view.FieldValues[value.FieldID] = value.Value
 	}
 	tagSet := make(map[uuid.UUID]bool, len(tagIDs))
 	for _, id := range tagIDs {
@@ -993,6 +1012,10 @@ func (s *ContentService) Snapshot(ctx context.Context, actor Identity, boardID u
 	if err != nil {
 		return BoardSnapshot{}, err
 	}
+	archivedCards, err := s.cards.ArchivedCardsByBoard(ctx, boardID)
+	if err != nil {
+		return BoardSnapshot{}, err
+	}
 	count, err := s.cards.CountCards(ctx, boardID)
 	if err != nil {
 		return BoardSnapshot{}, err
@@ -1013,7 +1036,20 @@ func (s *ContentService) Snapshot(ctx context.Context, actor Identity, boardID u
 	if err != nil {
 		return BoardSnapshot{}, err
 	}
-	snapshot := assembleSnapshot(board, role, members, columns, cards, checklist, commentCounts, tags, links, count, maxCards)
+	var customFields []domain.BoardCustomField
+	var fieldValues []domain.CardCustomFieldValue
+	if s.customFields != nil {
+		customFields, err = s.customFields.CustomFieldsByBoard(ctx, boardID)
+		if err != nil {
+			return BoardSnapshot{}, err
+		}
+		fieldValues, err = s.customFields.CardCustomFieldValuesByBoard(ctx, boardID)
+		if err != nil {
+			return BoardSnapshot{}, err
+		}
+	}
+	snapshot := assembleSnapshot(board, role, members, columns, cards, archivedCards, checklist, commentCounts, tags, links, fieldValues, count, maxCards)
+	snapshot.CustomFields = customFields
 	if s.pointsCaps != nil {
 		now := s.clock.Now()
 		settings, err := s.pointsSettings(ctx, boardID, now)
@@ -1577,18 +1613,23 @@ func assembleSnapshot(
 	members []domain.Member,
 	columns []domain.Column,
 	cards []domain.Card,
+	archivedCards []domain.Card,
 	checklist []domain.ChecklistItem,
 	commentCounts map[uuid.UUID]int,
 	tags []domain.Tag,
 	links []domain.CardTag,
+	fieldValues []domain.CardCustomFieldValue,
 	count int,
 	limit int,
 ) BoardSnapshot {
-	views := make(map[uuid.UUID]*CardView, len(cards))
-	for i := range cards {
-		views[cards[i].ID] = &CardView{
-			Card:         cards[i],
-			CommentCount: commentCounts[cards[i].ID],
+	allCards := make([]domain.Card, 0, len(cards)+len(archivedCards))
+	allCards = append(allCards, cards...)
+	allCards = append(allCards, archivedCards...)
+	views := make(map[uuid.UUID]*CardView, len(allCards))
+	for i := range allCards {
+		views[allCards[i].ID] = &CardView{
+			Card:         allCards[i],
+			CommentCount: commentCounts[allCards[i].ID],
 		}
 	}
 
@@ -1611,18 +1652,31 @@ func assembleSnapshot(
 		})
 	}
 
+	for _, value := range fieldValues {
+		if view, ok := views[value.CardID]; ok {
+			if view.FieldValues == nil {
+				view.FieldValues = make(map[uuid.UUID]string)
+			}
+			view.FieldValues[value.FieldID] = value.Value
+		}
+	}
+
 	for _, item := range checklist {
 		if view, ok := views[item.CardID]; ok {
 			view.Checklist = append(view.Checklist, item)
 		}
 	}
 
-	for i := range cards {
-		card := cards[i]
+	for i := range allCards {
+		card := allCards[i]
 		view := views[card.ID]
 		if card.ParentID != nil {
 			if parent, ok := views[*card.ParentID]; ok {
-				parent.Children = append(parent.Children, view)
+				// Archived and active trees stay separate even when only a
+				// sub-card was archived or restored.
+				if (card.ArchivedAt == nil) == (parent.Card.ArchivedAt == nil) {
+					parent.Children = append(parent.Children, view)
+				}
 			}
 		}
 	}
@@ -1666,13 +1720,37 @@ func assembleSnapshot(
 		})
 	}
 
+	archivedViews := make([]*CardView, 0, len(archivedCards))
+	for i := range archivedCards {
+		card := archivedCards[i]
+		view := views[card.ID]
+		if card.ParentID != nil {
+			if parent, ok := views[*card.ParentID]; ok && parent.Card.ArchivedAt != nil {
+				continue
+			}
+		}
+		archivedViews = append(archivedViews, view)
+	}
+	sort.Slice(archivedViews, func(i, j int) bool {
+		left := archivedViews[i].Card
+		right := archivedViews[j].Card
+		if left.ColumnID != nil && right.ColumnID != nil && *left.ColumnID != *right.ColumnID {
+			return left.ColumnID.String() < right.ColumnID.String()
+		}
+		if left.Position != right.Position {
+			return left.Position < right.Position
+		}
+		return left.ID.String() < right.ID.String()
+	})
+
 	return BoardSnapshot{
-		Board:     board,
-		Role:      role,
-		Members:   members,
-		Columns:   columnViews,
-		Tags:      tags,
-		CardCount: count,
-		Truncated: count > limit,
+		Board:         board,
+		Role:          role,
+		Members:       members,
+		Columns:       columnViews,
+		Tags:          tags,
+		CardCount:     count,
+		Truncated:     count > limit,
+		ArchivedCards: archivedViews,
 	}
 }

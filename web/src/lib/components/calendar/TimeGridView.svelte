@@ -360,7 +360,7 @@
 		right: 0;
 		z-index: 2;
 		height: 0;
-		border-top: 2px solid var(--alert-critical-color, #ff5630);
+		border-top: 2px solid var(--alert-critical-color);
 		pointer-events: none;
 	}
 
@@ -371,7 +371,7 @@
 		width: 8px;
 		height: 8px;
 		border-radius: 50%;
-		background: var(--alert-critical-color, #ff5630);
+		background: var(--alert-critical-color);
 	}
 
 	@media (max-width: 760px) {

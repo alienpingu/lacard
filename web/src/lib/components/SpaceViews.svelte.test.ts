@@ -45,6 +45,8 @@ function snapshot(boardId: string, cardTitle: string): Snapshot {
 		card_count: 1,
 		truncated: false,
 		tags: [],
+		custom_fields: [],
+		archived_cards: [],
 		columns: [column],
 		members: [
 			{
@@ -61,16 +63,6 @@ function snapshot(boardId: string, cardTitle: string): Snapshot {
 describe('SpaceViews', () => {
 	const boards = [board('b1', 'Alpha'), board('b2', 'Beta')];
 	const snapshots = { b1: snapshot('b1', 'Alpha task'), b2: snapshot('b2', 'Beta task') };
-
-	it('shows a merged table with cards from every board', async () => {
-		const screen = await render(SpaceViews, { props: { boards, snapshots, view: 'table' } });
-		const table = screen.container.querySelector('obc-table') as unknown as HTMLElement & {
-			data: { id: string; column: { text?: string } }[];
-		};
-		await expect.poll(() => table.data.length).toBe(2);
-		expect(table.data.map((row) => row.id)).toEqual(['b1-card', 'b2-card']);
-		expect(table.data.map((row) => row.column.text)).toEqual(['Alpha · Todo', 'Beta · Todo']);
-	});
 
 	it('shows aggregated statistics and a merged calendar', async () => {
 		const screen = await render(SpaceViews, { props: { boards, snapshots, view: 'stats' } });

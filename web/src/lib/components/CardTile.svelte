@@ -1,8 +1,15 @@
+<script module lang="ts">
+	let activeMenuClose: (() => void) | null = null;
+</script>
+
 <script lang="ts">
-	import { getContext, untrack } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { getContext, tick, untrack } from 'svelte';
 
 	import type { Card } from '$lib/api/types';
+	import { clickOutside } from '$lib/actions/clickOutside';
 	import type { BoardStore } from '$lib/stores/board.svelte';
+	import { toasts } from '$lib/stores/toast.svelte';
 
 	import Avatar from './Avatar.svelte';
 	import BlockedBadge from './BlockedBadge.svelte';
@@ -13,7 +20,7 @@
 	import MentionText from './MentionText.svelte';
 	import StartBadge from './StartBadge.svelte';
 
-	let { card }: { card: Card } = $props();
+	let { card, archived = false }: { card: Card; archived?: boolean } = $props();
 
 	const store = getContext<BoardStore>('board');
 	const tags = $derived(card.tags ?? []);
@@ -27,12 +34,148 @@
 		card.blocked_by_card_id ? store.findCard(card.blocked_by_card_id) : null
 	);
 	const href = $derived(`/b/${store.boardId}/c/${card.id}`);
+	const customValues = $derived(
+		(store.customFields ?? []).flatMap((field) => {
+			const value = card.custom_field_values?.[field.id];
+			return value ? [{ label: field.label, value }] : [];
+		})
+	);
 	let touched = false;
 	let childrenOpen = $state(untrack(() => !store.subcardsCollapsed));
+	let menuOpen = $state(false);
+	let menuX = $state(0);
+	let menuY = $state(0);
+	let menuElement: HTMLDivElement | undefined = $state();
+	let triggerElement: HTMLButtonElement | undefined = $state();
 
 	$effect(() => {
 		if (!touched) childrenOpen = !store.subcardsCollapsed;
 	});
+
+	function closeMenu(restoreFocus = false): void {
+		if (!menuOpen) return;
+		menuOpen = false;
+		if (activeMenuClose === closeMenu) activeMenuClose = null;
+		if (restoreFocus) triggerElement?.focus();
+	}
+
+	async function openMenuAt(x: number, y: number): Promise<void> {
+		activeMenuClose?.();
+		activeMenuClose = closeMenu;
+		menuX = Math.min(Math.max(8, x), Math.max(8, window.innerWidth - 190));
+		menuY = Math.min(Math.max(8, y), Math.max(8, window.innerHeight - 150));
+		menuOpen = true;
+		await tick();
+		if (menuElement) {
+			const rect = menuElement.getBoundingClientRect();
+			menuX = Math.max(8, Math.min(menuX, window.innerWidth - rect.width - 8));
+			menuY = Math.max(8, Math.min(menuY, window.innerHeight - rect.height - 8));
+			menuElement.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+		}
+	}
+
+	function handleContextMenu(event: MouseEvent): void {
+		event.preventDefault();
+		void openMenuAt(event.clientX, event.clientY);
+	}
+
+	function handleCardKeydown(event: KeyboardEvent): void {
+		if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+			event.preventDefault();
+			const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+			void openMenuAt(rect.left + 12, rect.top + 12);
+		}
+	}
+
+	async function openMenuFromButton(): Promise<void> {
+		if (menuOpen) {
+			closeMenu();
+			return;
+		}
+		const rect = triggerElement?.getBoundingClientRect();
+		await openMenuAt(rect?.left ?? 8, rect?.bottom ?? 8);
+	}
+
+	async function copyCard(): Promise<void> {
+		closeMenu();
+		try {
+			await store.cloneCard(card.id);
+			toasts.push('Card copied.', 'success');
+		} catch {
+			// The store reports the error.
+		}
+	}
+
+	async function archiveCard(): Promise<void> {
+		closeMenu();
+		try {
+			await store.archiveCard(card.id);
+			toasts.push('Card archived.', 'success');
+		} catch {
+			// The store reports the error.
+		}
+	}
+
+	async function unarchiveCard(): Promise<void> {
+		closeMenu();
+		try {
+			await store.unarchiveCard(card.id);
+			toasts.push('Card restored.', 'success');
+		} catch {
+			// The store reports the error.
+		}
+	}
+
+	async function deleteCard(): Promise<void> {
+		closeMenu();
+		if (!confirm(`Delete the card “${card.title}” and its sub-cards?`)) return;
+		try {
+			await store.deleteCard(card.id);
+			toasts.push('Card deleted.', 'success');
+			if (window.location.pathname.endsWith(`/c/${card.id}`)) {
+				await goto(`/b/${store.boardId}`);
+			}
+		} catch {
+			// The store reports the error.
+		}
+	}
+
+	async function shareCard(): Promise<void> {
+		closeMenu();
+		const url = `${window.location.origin}/b/${store.boardId}/c/${card.id}`;
+		try {
+			if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+			await navigator.clipboard.writeText(url);
+			toasts.push('Card link copied.', 'success');
+		} catch {
+			try {
+				window.prompt('Copy card link', url);
+			} catch {
+				// Ignore prompt failures in embedded contexts.
+			}
+		}
+	}
+
+	function handleMenuKeydown(event: KeyboardEvent): void {
+		const items = Array.from(menuElement?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+		if (event.key === 'Escape') {
+			event.preventDefault();
+			closeMenu(true);
+			return;
+		}
+		if (event.key === 'Tab') {
+			closeMenu();
+			return;
+		}
+		if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+		event.preventDefault();
+		const index = items.indexOf(document.activeElement as HTMLElement);
+		let next = 0;
+		if (event.key === 'ArrowDown') next = (index + 1) % items.length;
+		else if (event.key === 'ArrowUp') next = (index - 1 + items.length) % items.length;
+		else if (event.key === 'End') next = items.length - 1;
+		items[next]?.focus();
+	}
 
 	function toggleChildren(): void {
 		touched = true;
@@ -50,7 +193,15 @@
 	}
 </script>
 
-<article class="card" class:done={card.done} data-card-id={card.id}>
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<article
+	class="card"
+	class:done={card.done}
+	class:archived
+	data-card-id={card.id}
+	oncontextmenu={handleContextMenu}
+	onkeydown={handleCardKeydown}
+>
 	<div class="card-top">
 		<button
 			type="button"
@@ -68,6 +219,7 @@
 				{/each}
 			</div>
 		{/if}
+		{#if archived}<span class="archived-badge">Archived</span>{/if}
 		<div class="grow"></div>
 		{#if assignee}
 			<Avatar
@@ -77,6 +229,22 @@
 				title={assignee.email}
 			/>
 		{/if}
+		<button
+			bind:this={triggerElement}
+			type="button"
+			class="card-menu-trigger"
+			aria-label={`Actions for ${card.title}`}
+			aria-haspopup="menu"
+			aria-expanded={menuOpen}
+			onclick={(event) => {
+				event.preventDefault();
+				event.stopPropagation();
+				void openMenuFromButton();
+			}}
+			onpointerdown={(event) => event.stopPropagation()}
+		>
+			<Icon name="more" size={14} />
+		</button>
 	</div>
 
 	<div class="card-body">
@@ -110,6 +278,29 @@
 				</span>
 			{/if}
 		</div>
+		{#if customValues.length > 0}
+			<div class="custom-values">
+				{#each customValues as item (item.label)}
+					<span><strong>{item.label}:</strong> {item.value}</span>
+				{/each}
+			</div>
+		{/if}
+		{#if archived}
+			<div class="archived-actions">
+				<button
+					type="button"
+					class="restore-button"
+					onclick={(event) => {
+						event.preventDefault();
+						event.stopPropagation();
+						void unarchiveCard();
+					}}
+					onpointerdown={(event) => event.stopPropagation()}
+				>
+					<Icon name="arrowLeft" size={13} /> Restore
+				</button>
+			</div>
+		{/if}
 	</div>
 
 	{#if children.length > 0}
@@ -129,9 +320,103 @@
 			{/if}
 		</div>
 	{/if}
+
+	{#if menuOpen}
+		<div
+			bind:this={menuElement}
+			class="card-context-menu"
+			role="menu"
+			tabindex="-1"
+			aria-label={`Actions for ${card.title}`}
+			style={`left:${menuX}px; top:${menuY}px`}
+			use:clickOutside={() => closeMenu()}
+			oncontextmenu={(event) => {
+				event.preventDefault();
+				event.stopPropagation();
+			}}
+			onkeydown={handleMenuKeydown}
+			onpointerdown={(event) => event.stopPropagation()}
+		>
+			<button type="button" role="menuitem" onclick={() => void copyCard()}>
+				<Icon name="copy" size={14} /> Copy card
+			</button>
+			<button type="button" role="menuitem" onclick={() => void shareCard()}>
+				<Icon name="share" size={14} /> Share link
+			</button>
+			{#if archived}
+				<button type="button" role="menuitem" onclick={() => void unarchiveCard()}>
+					<Icon name="arrowLeft" size={14} /> Restore card
+				</button>
+			{:else}
+				<button type="button" role="menuitem" onclick={() => void archiveCard()}>
+					<Icon name="lock" size={14} /> Archive card
+				</button>
+			{/if}
+			<button type="button" role="menuitem" class="danger" onclick={() => void deleteCard()}>
+				<Icon name="trash" size={14} /> Delete card
+			</button>
+		</div>
+	{/if}
 </article>
 
 <style>
+	.card-menu-trigger {
+		display: inline-grid;
+		place-items: center;
+		width: 22px;
+		height: 22px;
+		padding: 0;
+		border: 0;
+		border-radius: 5px;
+		background: transparent;
+		color: inherit;
+		opacity: 0.45;
+		flex: none;
+	}
+
+	.card-menu-trigger:hover,
+	.card-menu-trigger:focus-visible {
+		background: var(--lacard-hover);
+		opacity: 1;
+	}
+
+	.card-context-menu {
+		position: fixed;
+		z-index: 60;
+		display: flex;
+		flex-direction: column;
+		min-width: 172px;
+		padding: 4px;
+		border: 1px solid var(--lacard-border-strong);
+		border-radius: 9px;
+		background: var(--container-section-color);
+		box-shadow: 0 12px 28px color-mix(in srgb, var(--lacard-shadow-color) 28%, transparent);
+	}
+
+	.card-context-menu button {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		width: 100%;
+		padding: 7px 9px;
+		border: 0;
+		border-radius: 6px;
+		background: transparent;
+		color: inherit;
+		font-size: 0.78rem;
+		text-align: left;
+	}
+
+	.card-context-menu button:hover,
+	.card-context-menu button:focus-visible {
+		background: var(--lacard-hover);
+		outline: none;
+	}
+
+	.card-context-menu .danger {
+		color: var(--alert-error-color);
+	}
+
 	.card {
 		position: relative;
 		display: flex;
@@ -139,7 +424,7 @@
 		border: 1px solid var(--lacard-border);
 		border-radius: 10px;
 		background: var(--lacard-surface);
-		box-shadow: 0 1px 0 rgb(255 255 255 / 2%) inset;
+		box-shadow: 0 1px 0 color-mix(in srgb, var(--lacard-text) 2%, transparent) inset;
 		transition:
 			border-color 120ms ease,
 			background 120ms ease,
@@ -184,9 +469,9 @@
 	}
 
 	.check.checked {
-		background: var(--alert-success-color, #36b37e);
+		background: var(--alert-success-color);
 		border-color: transparent;
-		color: #fff;
+		color: var(--lacard-on-color);
 	}
 
 	.tag-dots {
@@ -237,6 +522,45 @@
 		overflow-wrap: anywhere;
 	}
 
+	.card.archived {
+		border-style: dashed;
+		opacity: 0.72;
+	}
+
+	.archived-badge {
+		padding: 2px 6px;
+		border-radius: 999px;
+		background: var(--lacard-hover);
+		font-size: 0.58rem;
+		font-weight: 600;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+		opacity: 0.75;
+	}
+
+	.archived-actions {
+		position: relative;
+		z-index: 2;
+		display: flex;
+	}
+
+	.restore-button {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		min-height: 28px;
+		padding: 3px 8px;
+		border: 1px solid var(--lacard-border);
+		border-radius: 6px;
+		background: transparent;
+		color: inherit;
+		font-size: 0.7rem;
+	}
+
+	.restore-button:hover {
+		background: var(--lacard-hover);
+	}
+
 	.card.done h3 {
 		text-decoration: line-through;
 		text-decoration-thickness: 1px;
@@ -261,6 +585,19 @@
 		gap: 10px;
 		min-height: 17px;
 		font-size: 0.72rem;
+	}
+
+	.custom-values {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px 10px;
+		font-size: 0.68rem;
+		overflow-wrap: anywhere;
+		opacity: 0.65;
+	}
+
+	.custom-values strong {
+		font-weight: 600;
 	}
 
 	.metric {

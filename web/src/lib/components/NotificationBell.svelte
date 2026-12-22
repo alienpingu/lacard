@@ -281,8 +281,8 @@
 		height: 16px;
 		padding: 0 3px;
 		border-radius: 999px;
-		background: var(--alert-error-color, #ff5630);
-		color: #fff;
+		background: var(--alert-error-color);
+		color: var(--lacard-on-color);
 		font-size: 0.56rem;
 	}
 
@@ -298,7 +298,7 @@
 		border: 1px solid var(--lacard-border-strong);
 		border-radius: 12px;
 		background: var(--container-section-color);
-		box-shadow: 0 20px 60px rgb(0 0 0 / 35%);
+		box-shadow: 0 20px 60px color-mix(in srgb, var(--lacard-shadow-color) 35%, transparent);
 	}
 
 	header {
@@ -389,6 +389,6 @@
 	}
 
 	.error {
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 	}
 </style>

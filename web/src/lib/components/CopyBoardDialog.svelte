@@ -121,7 +121,7 @@
 		inset: 0;
 		z-index: 70;
 		border: 0;
-		background: rgb(0 0 0 / 55%);
+		background: color-mix(in srgb, var(--lacard-shadow-color) 55%, transparent);
 		backdrop-filter: blur(1px);
 	}
 
@@ -138,7 +138,7 @@
 		border: 1px solid var(--lacard-border-strong);
 		border-radius: 14px;
 		background: var(--container-section-color);
-		box-shadow: 0 24px 64px rgb(0 0 0 / 40%);
+		box-shadow: 0 24px 64px color-mix(in srgb, var(--lacard-shadow-color) 40%, transparent);
 	}
 
 	.dialog:focus {
@@ -239,9 +239,9 @@
 	.error {
 		margin: 0 0 10px;
 		padding: 8px 10px;
-		border: 1px solid color-mix(in srgb, var(--alert-error-color, #ff5630) 40%, transparent);
+		border: 1px solid color-mix(in srgb, var(--alert-error-color) 40%, transparent);
 		border-radius: 8px;
-		color: var(--alert-error-color, #ff5630);
+		color: var(--alert-error-color);
 		font-size: 0.76rem;
 	}
 </style>
