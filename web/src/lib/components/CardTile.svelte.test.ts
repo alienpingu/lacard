@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { userEvent } from 'vitest/browser';
+import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
 import type { Card } from '$lib/api/types';
@@ -52,5 +53,89 @@ describe('CardTile sub-card collapse preference', () => {
 		toggle.click();
 		await expect.poll(() => toggle.getAttribute('aria-expanded')).toBe('true');
 		expect(screen.container.textContent).toContain('Child card');
+	});
+});
+
+describe('CardTile context menu', () => {
+	function menuStore() {
+		const cloneCard = vi.fn(() => Promise.resolve(card('copy', 'Copy')));
+		const deleteCard = vi.fn(() => Promise.resolve());
+		const store = {
+			boardId: 'board',
+			subcardsCollapsed: false,
+			member: () => undefined,
+			findCard: () => null,
+			customFields: [],
+			updateCard: () => Promise.resolve(),
+			cloneCard,
+			deleteCard
+		} as unknown as BoardStore;
+		return { store, cloneCard, deleteCard };
+	}
+
+	it('opens on right-click, clamps in the viewport and closes on Escape', async () => {
+		const { store } = menuStore();
+		const screen = await render(CardTile, {
+			props: { card: card('a', 'Alpha') },
+			context: new Map([['board', store]])
+		});
+		const article = screen.container.querySelector('article.card')!;
+		article.dispatchEvent(
+			new MouseEvent('contextmenu', {
+				bubbles: true,
+				cancelable: true,
+				clientX: window.innerWidth - 2,
+				clientY: window.innerHeight - 2
+			})
+		);
+
+		await expect.poll(() => screen.container.querySelector('[role="menu"]')).not.toBeNull();
+		const menu = screen.container.querySelector<HTMLElement>('[role="menu"]')!;
+		const rect = menu.getBoundingClientRect();
+		expect(rect.right).toBeLessThanOrEqual(window.innerWidth);
+		expect(rect.bottom).toBeLessThanOrEqual(window.innerHeight);
+
+		await userEvent.keyboard('{Escape}');
+		await expect.poll(() => screen.container.querySelector('[role="menu"]')).toBeNull();
+	});
+
+	it('copies, shares and deletes through the accessible menu button', async () => {
+		const { store, cloneCard, deleteCard } = menuStore();
+		const writeText = vi.fn(() => Promise.resolve());
+		Object.defineProperty(navigator, 'clipboard', {
+			configurable: true,
+			value: { writeText }
+		});
+		vi.stubGlobal('confirm', () => true);
+		const screen = await render(CardTile, {
+			props: { card: card('a', 'Alpha') },
+			context: new Map([['board', store]])
+		});
+		const trigger = screen.container.querySelector<HTMLButtonElement>('.card-menu-trigger')!;
+		await userEvent.click(trigger);
+		await expect.poll(() => screen.container.querySelector('[role="menu"]')).not.toBeNull();
+		const copyItem = Array.from(
+			screen.container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')
+		).find((item) => item.textContent?.includes('Copy card'))!;
+		await userEvent.click(copyItem);
+		await expect.poll(() => cloneCard.mock.calls.length).toBe(1);
+		expect(cloneCard).toHaveBeenCalledWith('a');
+
+		await userEvent.click(trigger);
+		const shareItem = Array.from(
+			screen.container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')
+		).find((item) => item.textContent?.includes('Share link'))!;
+		await userEvent.click(shareItem);
+		await expect.poll(() => writeText.mock.calls.length).toBe(1);
+		expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/b/board/c/a`);
+
+		await userEvent.click(trigger);
+		const deleteItem = Array.from(
+			screen.container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')
+		).find((item) => item.textContent?.includes('Delete card'))!;
+		await userEvent.click(deleteItem);
+		await expect.poll(() => deleteCard.mock.calls.length).toBe(1);
+		expect(deleteCard).toHaveBeenCalledWith('a');
+		vi.unstubAllGlobals();
 	});
 });
