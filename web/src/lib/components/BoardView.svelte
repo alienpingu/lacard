@@ -8,6 +8,7 @@
 	import { boards } from '$lib/stores/boards.svelte';
 	import { toasts } from '$lib/stores/toast.svelte';
 	import type { BoardStore, BoardViewMode } from '$lib/stores/board.svelte';
+	import { boardMenuOptions } from '$lib/utils/boardMenu';
 	import { formatEstimate } from '$lib/utils/date';
 	import {
 		countCards,
@@ -27,6 +28,7 @@
 	import CopyBoardDialog from './CopyBoardDialog.svelte';
 	import CursorLayer from './CursorLayer.svelte';
 	import Icon from './Icon.svelte';
+	import ObcBoardMenu from './openbridge/ObcBoardMenu.svelte';
 	import ObcTabRow from './openbridge/ObcTabRow.svelte';
 	import PointsCapsPanel from './PointsCapsPanel.svelte';
 	import TagManager from './TagManager.svelte';
@@ -57,6 +59,13 @@
 	const filtering = $derived(hasActiveFilters(filters));
 	const totalCards = $derived(countCards(store.columns));
 	const view = $derived(store.view);
+	const menuOptions = $derived(
+		boardMenuOptions({
+			owner: store.board?.role === 'owner',
+			showArchived: store.showArchived,
+			subcardsCollapsed: store.subcardsCollapsed
+		})
+	);
 
 	let renaming = $state(false);
 	let boardNameDraft = $state('');
@@ -188,6 +197,29 @@
 	function clearFilters(): void {
 		store.filters = { ...noFilters };
 	}
+
+	function handleBoardMenuAction(value: string): void {
+		switch (value) {
+			case 'refresh':
+				void store.load();
+				break;
+			case 'copy':
+				copyOpen = true;
+				break;
+			case 'rename':
+				void startBoardRename();
+				break;
+			case 'toggle-archived':
+				store.showArchived = !store.showArchived;
+				break;
+			case 'toggle-subcards':
+				store.setSubcardsCollapsed(!store.subcardsCollapsed);
+				break;
+			case 'delete':
+				void deleteBoard();
+				break;
+		}
+	}
 </script>
 
 <div class="board-view">
@@ -220,6 +252,13 @@
 			{:else}
 				<div class="title-row">
 					<h1>{store.board?.name}</h1>
+					<ObcBoardMenu
+						boardName={store.board?.name ?? 'Board'}
+						options={menuOptions}
+						menuType="flyout"
+						label="Board menu"
+						onselect={handleBoardMenuAction}
+					/>
 					{#if store.board?.role === 'owner'}
 						<button
 							type="button"

@@ -85,3 +85,52 @@ describe('ObcBoardMenu', () => {
 		}
 	});
 });
+
+describe('ObcBoardMenu nested flyout', () => {
+	it('keeps group headers open and selects nested child actions', async () => {
+		const onselect = vi.fn();
+		const nested = [
+			{
+				value: 'board-group',
+				label: 'Board',
+				children: [
+					{ value: 'copy', label: 'Copy board' },
+					{ value: 'rename', label: 'Rename board' }
+				]
+			},
+			{ value: 'view-group', label: 'View', children: [{ value: 'toggle', label: 'Toggle' }] }
+		];
+		const screen = await render(ObcBoardMenu, {
+			props: {
+				boardName: 'Roadmap',
+				options: nested,
+				menuType: 'flyout',
+				onselect
+			}
+		});
+		await screen.getByRole('button', { name: 'Board actions for Roadmap' }).click();
+		const menu = document.querySelector('obc-context-menu-input') as HTMLElement & {
+			open: boolean;
+			type: string;
+			options: { value: string; children?: { value: string }[] }[];
+		};
+		await expect.poll(() => menu.open).toBe(true);
+		expect(menu.type).toBe('flyout');
+		expect(menu.options[0].children?.map((option) => option.value)).toEqual(['copy', 'rename']);
+
+		menu.dispatchEvent(
+			new CustomEvent('item-click', { detail: { value: 'board-group', option: nested[0] } })
+		);
+		await expect.poll(() => menu.open).toBe(true);
+		expect(onselect).not.toHaveBeenCalled();
+
+		menu.dispatchEvent(
+			new CustomEvent('item-click', {
+				detail: { value: 'copy', option: nested[0].children[0] }
+			})
+		);
+		await expect.poll(() => onselect.mock.calls.length).toBe(1);
+		expect(onselect).toHaveBeenCalledWith('copy');
+		await expect.poll(() => menu.open).toBe(false);
+	});
+});

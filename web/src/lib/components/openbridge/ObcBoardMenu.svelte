@@ -28,10 +28,14 @@
 	let {
 		boardName,
 		options,
+		menuType = 'regular',
+		label = 'Board actions',
 		onselect
 	}: {
 		boardName: string;
 		options: ContextMenuOption[];
+		menuType?: 'regular' | 'flyout';
+		label?: string;
 		onselect: (value: string) => void;
 	} = $props();
 
@@ -42,7 +46,7 @@
 	$effect(() => {
 		if (!element) return;
 		element.softDismiss = false;
-		element.type = 'regular';
+		element.type = menuType;
 		element.options = options;
 		element.selectedValues = [];
 	});
@@ -113,6 +117,8 @@
 		if (!element) return;
 		const handleItemClick = (event: Event) => {
 			const detail = (event as ObcContextMenuInputItemClickEvent).detail;
+			// Flyout group headers only expand/collapse their sub-menu.
+			if (detail?.option?.children?.length) return;
 			menuOpen = false;
 			if (detail?.value) onselect(detail.value);
 		};
@@ -146,12 +152,12 @@
 
 <svelte:window onkeydown={handleWindowKeydown} />
 
-<div class="board-menu" role="group" aria-label={`Board actions for ${boardName}`}>
+<div class="board-menu" role="group" aria-label={`${label} for ${boardName}`}>
 	<button
 		bind:this={trigger}
 		type="button"
 		class="menu-trigger"
-		aria-label={`Board actions for ${boardName}`}
+		aria-label={`${label} for ${boardName}`}
 		aria-haspopup="menu"
 		aria-expanded={menuOpen}
 		onclick={() => (menuOpen = !menuOpen)}
