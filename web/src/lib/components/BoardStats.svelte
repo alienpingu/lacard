@@ -4,9 +4,10 @@
 	import type { ColumnView } from '$lib/api/types';
 	import type { BoardStore } from '$lib/stores/board.svelte';
 	import { formatEstimate } from '$lib/utils/date';
-	import { boardStats, type StatBucket } from '$lib/utils/stats';
+	import { boardStats, columnPointTotals, type StatBucket } from '$lib/utils/stats';
 
 	import Icon from './Icon.svelte';
+	import ObcBarChart from './openbridge/ObcBarChart.svelte';
 	import ObcDonutChart from './openbridge/ObcDonutChart.svelte';
 	import ObcProgressBar from './openbridge/ObcProgressBar.svelte';
 
@@ -40,6 +41,7 @@
 			.filter((slice) => slice.value > 0)
 	);
 	const columnData = $derived(columnSlices.map(({ label, value }) => ({ label, value })));
+	const columnPoints = $derived(columnPointTotals(columns));
 	const columnColors = $derived(columnSlices.map((slice) => slice.color));
 
 	function percent(bucket: StatBucket): number {
@@ -86,6 +88,15 @@
 			<strong>{stats.comments}</strong>
 			<span class="kpi-sub">across all cards</span>
 		</div>
+	</section>
+
+	<section class="panel chart-panel">
+		<h2><Icon name="chart" size={15} /> Points by column</h2>
+		{#if columns.length === 0}
+			<p class="muted">No columns yet.</p>
+		{:else}
+			<ObcBarChart data={columnPoints} unit="pt" label="Points by column" />
+		{/if}
 	</section>
 
 	<section class="panels">
@@ -248,6 +259,13 @@
 		font-size: 0.8rem;
 		font-weight: 600;
 		letter-spacing: 0.02em;
+	}
+
+	.chart-panel {
+		padding: 14px;
+		border: 1px solid var(--lacard-border);
+		border-radius: 12px;
+		background: var(--lacard-surface);
 	}
 
 	.chart-wrap {

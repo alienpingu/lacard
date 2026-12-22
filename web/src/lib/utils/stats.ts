@@ -144,3 +144,15 @@ export function boardStats(
 
 	return stats;
 }
+
+/**
+ * Sums point estimates per column in column order, including columns with no
+ * cards or zero estimates. Sub-cards inherit their parent column.
+ */
+export function columnPointTotals(columns: ColumnView[]): { label: string; value: number }[] {
+	return columns.map((column) => {
+		const cards = flattenCards([column]);
+		const value = cards.reduce((sum, { card }) => sum + (card.estimate ?? 0), 0);
+		return { label: column.title, value };
+	});
+}

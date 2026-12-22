@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Card, ColumnView, Member } from '../api/types';
 
-import { boardStats } from './stats';
+import { boardStats, columnPointTotals } from './stats';
 
 const now = new Date('2026-12-07T12:00:00Z');
 
@@ -83,5 +83,48 @@ describe('boardStats', () => {
 		expect(stats.byColumn[0]?.label).toBe('Todo');
 		expect(stats.byColumn[0]?.total).toBe(3);
 		expect(stats.byAssignee.find((bucket) => bucket.key === 'user-1')?.label).toBe('Alice');
+	});
+});
+
+describe('columnPointTotals', () => {
+	it('returns one point total per column in order, including empty and sub-card rows', () => {
+		const result = columnPointTotals([
+			{
+				id: 'todo',
+				board_id: 'board-1',
+				title: 'Todo',
+				position: 1024,
+				created_at: '',
+				updated_at: '',
+				cards: [
+					card({ id: 'a', estimate: 5 }),
+					card({ id: 'b', parent_id: 'a', estimate: 2.5 }),
+					card({ id: 'c' })
+				]
+			},
+			{
+				id: 'doing',
+				board_id: 'board-1',
+				title: 'Doing',
+				position: 2048,
+				created_at: '',
+				updated_at: '',
+				cards: []
+			},
+			{
+				id: 'done',
+				board_id: 'board-1',
+				title: 'Done',
+				position: 3072,
+				created_at: '',
+				updated_at: '',
+				cards: [card({ id: 'd', estimate: 3, done: true })]
+			}
+		]);
+		expect(result).toEqual([
+			{ label: 'Todo', value: 7.5 },
+			{ label: 'Doing', value: 0 },
+			{ label: 'Done', value: 3 }
+		]);
 	});
 });
