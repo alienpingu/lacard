@@ -281,6 +281,7 @@
 		flex-wrap: wrap;
 		gap: 6px 10px;
 		font-size: 0.68rem;
+		overflow-wrap: anywhere;
 		opacity: 0.65;
 	}
 

@@ -298,6 +298,8 @@
 		flex-direction: column;
 		gap: 8px;
 		width: 288px;
+		min-width: 0;
+		min-height: 0;
 		max-height: calc(100dvh - var(--lacard-topbar) - 170px);
 		padding: 10px;
 		border: 1px solid var(--lacard-border);
@@ -432,7 +434,11 @@
 		display: flex;
 		flex-direction: column;
 		gap: 7px;
+		flex: 0 1 auto;
 		min-height: 48px;
+		max-height: 100%;
+		min-width: 0;
+		overflow-x: hidden;
 		overflow-y: auto;
 		padding: 1px;
 		border-radius: 8px;

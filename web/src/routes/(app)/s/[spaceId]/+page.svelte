@@ -434,12 +434,14 @@
 		{:else if spaceBoards.length === 0}
 			<p class="empty">No boards in this space yet.</p>
 		{:else}
-			<SpaceViews
-				boards={spaceBoards}
-				{snapshots}
-				view={spaceView}
-				onRefresh={() => loadSnapshots(spaceBoards)}
-			/>
+			<div class="space-view-body">
+				<SpaceViews
+					boards={spaceBoards}
+					{snapshots}
+					view={spaceView}
+					onRefresh={() => loadSnapshots(spaceBoards)}
+				/>
+			</div>
 		{/if}
 	{/if}
 </div>
@@ -450,7 +452,9 @@
 		flex-direction: column;
 		gap: 16px;
 		height: 100%;
+		min-width: 0;
 		min-height: 0;
+		overflow-x: hidden;
 		padding: 22px 22px 26px;
 	}
 
@@ -648,7 +652,9 @@
 		flex-direction: column;
 		gap: 12px;
 		align-items: stretch;
-		overflow-x: visible;
+		min-width: 0;
+		max-width: 100%;
+		overflow-x: hidden;
 		padding-bottom: 8px;
 	}
 
@@ -657,6 +663,13 @@
 		max-width: none;
 		width: 100%;
 		max-height: none;
+	}
+
+	.space-view-body {
+		min-width: 0;
+		min-height: 0;
+		max-width: 100%;
+		overflow: auto;
 	}
 
 	.empty {

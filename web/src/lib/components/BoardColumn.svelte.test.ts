@@ -115,3 +115,37 @@ describe('BoardColumn drag and drop', () => {
 		expect(first.getAttribute('role')).toBe('listitem');
 	});
 });
+
+describe('BoardColumn overflow containment', () => {
+	it('keeps a long card list scrollable inside the column', async () => {
+		const cards = Array.from({ length: 40 }, (_, index) =>
+			card(
+				`card-${index}`,
+				`Very long card title ${index} ${'with-a-long-unbroken-token-'.repeat(6)}`,
+				1024 * (index + 1)
+			)
+		);
+		document.documentElement.style.setProperty('--lacard-topbar', '56px');
+		const screen = await render(BoardColumn, {
+			props: { column: column(cards), dragEnabled: false, onMoveCard: async () => {} },
+			context: new Map([['board', boardStore()]])
+		});
+
+		const columnEl = screen.container.querySelector('section.column') as HTMLElement;
+		const list = columnEl.querySelector('section.cards') as HTMLElement;
+		await expect.poll(() => list.scrollHeight).toBeGreaterThan(list.clientHeight);
+		expect(list.clientHeight).toBeLessThanOrEqual(columnEl.clientHeight);
+
+		const listRect = list.getBoundingClientRect();
+		const columnRect = columnEl.getBoundingClientRect();
+		expect(listRect.right).toBeLessThanOrEqual(columnRect.right + 1);
+		expect(listRect.bottom).toBeLessThanOrEqual(columnRect.bottom + 1);
+		expect(columnRect.height).toBeLessThanOrEqual(window.innerHeight);
+
+		list.scrollTop = list.scrollHeight;
+		await expect.poll(() => list.scrollTop).toBeGreaterThan(0);
+		const last = list.querySelector('article.card:last-child') as HTMLElement;
+		const lastRect = last.getBoundingClientRect();
+		expect(lastRect.bottom).toBeLessThanOrEqual(listRect.bottom + 1);
+	});
+});
