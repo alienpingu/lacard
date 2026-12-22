@@ -69,6 +69,7 @@ export class BoardStore {
 	dragging = $state(false);
 	presence = $state<OnlineUser[]>([]);
 	subcardsCollapsed = $state(false);
+	showArchived = $state(false);
 	cursors = $state<Record<string, LiveCursor>>({});
 	lastChatMessage = $state<ChatMessage | null>(null);
 	templates = $state<CardTemplate[]>([]);
@@ -104,6 +105,10 @@ export class BoardStore {
 		return this.snapshot?.custom_fields ?? [];
 	}
 
+	get archivedCards(): Card[] {
+		return this.snapshot?.archived_cards ?? [];
+	}
+
 	get pointsCap(): number | null {
 		return this.snapshot?.points_cap ?? null;
 	}
@@ -136,6 +141,7 @@ export class BoardStore {
 		if (this.boardId === boardId && this.snapshot) return;
 		if (this.boardId !== boardId) {
 			this.filters = { ...noFilters };
+			this.showArchived = false;
 			this.view = 'board';
 			this.calendarView = 'month';
 			this.calendarAnchor = new SvelteDate();
@@ -580,6 +586,24 @@ export class BoardStore {
 		await this.mutate(async () => {
 			await unwrap(
 				await api.DELETE('/v1/cards/{cardID}', { params: { path: { cardID: cardId } } })
+			);
+		});
+	}
+
+	async archiveCard(cardId: string): Promise<void> {
+		await this.mutate(async () => {
+			await unwrap(
+				await api.POST('/v1/cards/{cardID}/archive', { params: { path: { cardID: cardId } } })
+			);
+		});
+	}
+
+	async unarchiveCard(cardId: string): Promise<void> {
+		await this.mutate(async () => {
+			await unwrap(
+				await api.POST('/v1/cards/{cardID}/unarchive', {
+					params: { path: { cardID: cardId } }
+				})
 			);
 		});
 	}

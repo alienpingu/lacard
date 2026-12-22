@@ -35,6 +35,14 @@
 	let draftTitle = $state('');
 	let menuOpen = $state(false);
 	let menuElement: HTMLDetailsElement | undefined = $state();
+	const archivedCards = $derived.by(() => {
+		if (!store.showArchived) return [];
+		return (store.archivedCards ?? []).filter((archive) => {
+			if (archive.column_id === column.id) return true;
+			if (!archive.parent_id) return false;
+			return store.findCard(archive.parent_id)?.column_id === column.id;
+		});
+	});
 
 	$effect.pre(() => {
 		// Filters disable drag-and-drop; do not leave the shared flag stuck if
@@ -258,6 +266,15 @@
 		<section class="cards" class:empty={items.length === 0}>{@render cardList()}</section>
 	{/if}
 
+	{#if archivedCards.length > 0}
+		<div class="archived-list" aria-label="Archived cards">
+			<span class="archived-heading">Archived</span>
+			{#each archivedCards as archived (archived.id)}
+				<CardTile card={archived} archived />
+			{/each}
+		</div>
+	{/if}
+
 	{#if adding}
 		<form class="add-card" onsubmit={addCard}>
 			<textarea
@@ -461,6 +478,22 @@
 		color: var(--lacard-muted);
 		font-size: 0.75rem;
 		pointer-events: none;
+	}
+
+	.archived-list {
+		display: flex;
+		flex-direction: column;
+		gap: 7px;
+		padding-top: 4px;
+		border-top: 1px dashed var(--lacard-border);
+	}
+
+	.archived-heading {
+		font-size: 0.62rem;
+		font-weight: 600;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		opacity: 0.45;
 	}
 
 	.add-card {

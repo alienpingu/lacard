@@ -194,6 +194,7 @@ type BoardSnapshot struct {
 	PointsSettings domain.BoardPointsSettings
 	PointsUsage    float64
 	CustomFields   []domain.BoardCustomField
+	ArchivedCards  []*CardView
 }
 
 func (s *ContentService) notifyDue(ctx context.Context, actor Identity, card domain.Card, now time.Time) {
@@ -1011,6 +1012,10 @@ func (s *ContentService) Snapshot(ctx context.Context, actor Identity, boardID u
 	if err != nil {
 		return BoardSnapshot{}, err
 	}
+	archivedCards, err := s.cards.ArchivedCardsByBoard(ctx, boardID)
+	if err != nil {
+		return BoardSnapshot{}, err
+	}
 	count, err := s.cards.CountCards(ctx, boardID)
 	if err != nil {
 		return BoardSnapshot{}, err
@@ -1043,7 +1048,7 @@ func (s *ContentService) Snapshot(ctx context.Context, actor Identity, boardID u
 			return BoardSnapshot{}, err
 		}
 	}
-	snapshot := assembleSnapshot(board, role, members, columns, cards, checklist, commentCounts, tags, links, fieldValues, count, maxCards)
+	snapshot := assembleSnapshot(board, role, members, columns, cards, archivedCards, checklist, commentCounts, tags, links, fieldValues, count, maxCards)
 	snapshot.CustomFields = customFields
 	if s.pointsCaps != nil {
 		now := s.clock.Now()
@@ -1608,6 +1613,7 @@ func assembleSnapshot(
 	members []domain.Member,
 	columns []domain.Column,
 	cards []domain.Card,
+	archivedCards []domain.Card,
 	checklist []domain.ChecklistItem,
 	commentCounts map[uuid.UUID]int,
 	tags []domain.Tag,
@@ -1616,11 +1622,14 @@ func assembleSnapshot(
 	count int,
 	limit int,
 ) BoardSnapshot {
-	views := make(map[uuid.UUID]*CardView, len(cards))
-	for i := range cards {
-		views[cards[i].ID] = &CardView{
-			Card:         cards[i],
-			CommentCount: commentCounts[cards[i].ID],
+	allCards := make([]domain.Card, 0, len(cards)+len(archivedCards))
+	allCards = append(allCards, cards...)
+	allCards = append(allCards, archivedCards...)
+	views := make(map[uuid.UUID]*CardView, len(allCards))
+	for i := range allCards {
+		views[allCards[i].ID] = &CardView{
+			Card:         allCards[i],
+			CommentCount: commentCounts[allCards[i].ID],
 		}
 	}
 
@@ -1658,12 +1667,16 @@ func assembleSnapshot(
 		}
 	}
 
-	for i := range cards {
-		card := cards[i]
+	for i := range allCards {
+		card := allCards[i]
 		view := views[card.ID]
 		if card.ParentID != nil {
 			if parent, ok := views[*card.ParentID]; ok {
-				parent.Children = append(parent.Children, view)
+				// Archived and active trees stay separate even when only a
+				// sub-card was archived or restored.
+				if (card.ArchivedAt == nil) == (parent.Card.ArchivedAt == nil) {
+					parent.Children = append(parent.Children, view)
+				}
 			}
 		}
 	}
@@ -1707,13 +1720,37 @@ func assembleSnapshot(
 		})
 	}
 
+	archivedViews := make([]*CardView, 0, len(archivedCards))
+	for i := range archivedCards {
+		card := archivedCards[i]
+		view := views[card.ID]
+		if card.ParentID != nil {
+			if parent, ok := views[*card.ParentID]; ok && parent.Card.ArchivedAt != nil {
+				continue
+			}
+		}
+		archivedViews = append(archivedViews, view)
+	}
+	sort.Slice(archivedViews, func(i, j int) bool {
+		left := archivedViews[i].Card
+		right := archivedViews[j].Card
+		if left.ColumnID != nil && right.ColumnID != nil && *left.ColumnID != *right.ColumnID {
+			return left.ColumnID.String() < right.ColumnID.String()
+		}
+		if left.Position != right.Position {
+			return left.Position < right.Position
+		}
+		return left.ID.String() < right.ID.String()
+	})
+
 	return BoardSnapshot{
-		Board:     board,
-		Role:      role,
-		Members:   members,
-		Columns:   columnViews,
-		Tags:      tags,
-		CardCount: count,
-		Truncated: count > limit,
+		Board:         board,
+		Role:          role,
+		Members:       members,
+		Columns:       columnViews,
+		Tags:          tags,
+		CardCount:     count,
+		Truncated:     count > limit,
+		ArchivedCards: archivedViews,
 	}
 }

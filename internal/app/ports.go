@@ -130,6 +130,9 @@ type CardRepository interface {
 	CardByID(ctx context.Context, id uuid.UUID) (domain.Card, error)
 	LockCard(ctx context.Context, id uuid.UUID) (domain.Card, error)
 	CardsByBoard(ctx context.Context, boardID uuid.UUID, limit int) ([]domain.Card, error)
+	ArchivedCardsByBoard(ctx context.Context, boardID uuid.UUID) ([]domain.Card, error)
+	ArchiveCard(ctx context.Context, id uuid.UUID, at time.Time) error
+	UnarchiveCard(ctx context.Context, id uuid.UUID, at time.Time) error
 	CountCards(ctx context.Context, boardID uuid.UUID) (int, error)
 	ChildCards(ctx context.Context, parentID uuid.UUID) ([]domain.Card, error)
 	SearchCards(ctx context.Context, userID uuid.UUID, filter CardFilter) ([]domain.Card, error)

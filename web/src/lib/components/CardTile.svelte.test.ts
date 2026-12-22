@@ -60,6 +60,8 @@ describe('CardTile context menu', () => {
 	function menuStore() {
 		const cloneCard = vi.fn(() => Promise.resolve(card('copy', 'Copy')));
 		const deleteCard = vi.fn(() => Promise.resolve());
+		const archiveCard = vi.fn(() => Promise.resolve());
+		const unarchiveCard = vi.fn(() => Promise.resolve());
 		const store = {
 			boardId: 'board',
 			subcardsCollapsed: false,
@@ -68,9 +70,11 @@ describe('CardTile context menu', () => {
 			customFields: [],
 			updateCard: () => Promise.resolve(),
 			cloneCard,
-			deleteCard
+			deleteCard,
+			archiveCard,
+			unarchiveCard
 		} as unknown as BoardStore;
-		return { store, cloneCard, deleteCard };
+		return { store, cloneCard, deleteCard, archiveCard, unarchiveCard };
 	}
 
 	it('opens on right-click, clamps in the viewport and closes on Escape', async () => {
@@ -137,5 +141,50 @@ describe('CardTile context menu', () => {
 		await expect.poll(() => deleteCard.mock.calls.length).toBe(1);
 		expect(deleteCard).toHaveBeenCalledWith('a');
 		vi.unstubAllGlobals();
+	});
+});
+
+function archivedMenuStore() {
+	const archiveCard = vi.fn(() => Promise.resolve());
+	const unarchiveCard = vi.fn(() => Promise.resolve());
+	const store = {
+		boardId: 'board',
+		subcardsCollapsed: false,
+		member: () => undefined,
+		findCard: () => null,
+		customFields: [],
+		updateCard: async () => {},
+		cloneCard: vi.fn(),
+		deleteCard: vi.fn(),
+		archiveCard,
+		unarchiveCard
+	} as unknown as BoardStore;
+	return { store, archiveCard, unarchiveCard };
+}
+
+describe('CardTile archived state', () => {
+	it('offers archive and restore actions and renders archived styling', async () => {
+		const { store, archiveCard, unarchiveCard } = archivedMenuStore();
+		const screen = await render(CardTile, {
+			props: { card: card('a', 'Alpha') },
+			context: new Map([['board', store]])
+		});
+		await userEvent.click(screen.container.querySelector<HTMLButtonElement>('.card-menu-trigger')!);
+		const archiveItem = Array.from(
+			screen.container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')
+		).find((item) => item.textContent?.includes('Archive card'))!;
+		await userEvent.click(archiveItem);
+		await expect.poll(() => archiveCard.mock.calls.length).toBe(1);
+		expect(archiveCard).toHaveBeenCalledWith('a');
+
+		await screen.rerender({
+			card: card('a', 'Alpha', { archived_at: '2026-12-23T00:00:00Z' }),
+			archived: true
+		});
+		expect(screen.container.querySelector('.archived-badge')?.textContent).toBe('Archived');
+		const restore = screen.container.querySelector<HTMLButtonElement>('.restore-button')!;
+		await userEvent.click(restore);
+		await expect.poll(() => unarchiveCard.mock.calls.length).toBe(1);
+		expect(unarchiveCard).toHaveBeenCalledWith('a');
 	});
 });

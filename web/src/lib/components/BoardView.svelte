@@ -423,6 +423,16 @@
 			<button
 				type="button"
 				class="subcards-toggle"
+				aria-pressed={store.showArchived}
+				title="Show archived cards"
+				onclick={() => (store.showArchived = !store.showArchived)}
+			>
+				<Icon name="lock" size={14} />
+				Show archived{store.archivedCards.length > 0 ? ` (${store.archivedCards.length})` : ''}
+			</button>
+			<button
+				type="button"
+				class="subcards-toggle"
 				aria-pressed={store.subcardsCollapsed}
 				title="Default state for sub-cards on cards"
 				onclick={() => store.setSubcardsCollapsed(!store.subcardsCollapsed)}

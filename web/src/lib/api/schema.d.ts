@@ -606,6 +606,26 @@ export interface paths {
         patch: operations["cards-update"];
         trace?: never;
     };
+    "/v1/cards/{cardID}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive a card
+         * @description Archives the card and its sub-cards. Archived cards are hidden from normal board views and search.
+         */
+        post: operations["cards-archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cards/{cardID}/checklist": {
         parameters: {
             query?: never;
@@ -733,6 +753,26 @@ export interface paths {
          * @description Snapshots the card, its checklist, tags, estimate, and sub-cards.
          */
         post: operations["card-templates-save"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cards/{cardID}/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore an archived card
+         * @description Restores an archived card and its sub-cards to normal board views.
+         */
+        post: operations["cards-unarchive"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1356,6 +1396,8 @@ export interface components {
             points_reset_unit?: "day" | "week" | "month";
         };
         CardDTO: {
+            /** Format: date-time */
+            archived_at?: string;
             assignee_id?: string;
             blocked: boolean;
             blocked_by_card_id?: string;
@@ -1805,6 +1847,7 @@ export interface components {
             value: string;
         };
         SnapshotDTO: {
+            archived_cards: components["schemas"]["CardDTO"][] | null;
             board: components["schemas"]["BoardDTO"];
             /** Format: int64 */
             card_count: number;
@@ -4604,6 +4647,73 @@ export interface operations {
             };
         };
     };
+    "cards-archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cardID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardDTO"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "checklist-list": {
         parameters: {
             query?: never;
@@ -5185,6 +5295,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CardTemplateDTO"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "cards-unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cardID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardDTO"];
                 };
             };
             /** @description Unauthorized */

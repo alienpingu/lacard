@@ -144,6 +144,7 @@ type cardDTO struct {
 	CommentCount       int                `json:"comment_count"`
 	BlockedByCardID    *string            `json:"blocked_by_card_id,omitempty"`
 	Blocked            bool               `json:"blocked"`
+	ArchivedAt         *time.Time         `json:"archived_at,omitempty"`
 	Done               bool               `json:"done"`
 	AssigneeID         *string            `json:"assignee_id,omitempty"`
 	CreatedBy          string             `json:"created_by"`
@@ -197,6 +198,10 @@ func newCardDTO(card domain.Card) cardDTO {
 		value := card.BlockedByCardID.String()
 		dto.BlockedByCardID = &value
 	}
+	if card.ArchivedAt != nil {
+		value := card.ArchivedAt.UTC()
+		dto.ArchivedAt = &value
+	}
 	return dto
 }
 
@@ -245,6 +250,7 @@ type snapshotDTO struct {
 	PointsPeriodStartedAt *time.Time       `json:"points_period_started_at,omitempty"`
 	PointsUsage           float64          `json:"points_usage,omitempty"`
 	CustomFields          []customFieldDTO `json:"custom_fields"`
+	ArchivedCards         []cardDTO        `json:"archived_cards"`
 }
 
 func newSnapshotDTO(snapshot app.BoardSnapshot) snapshotDTO {
@@ -272,6 +278,10 @@ func newSnapshotDTO(snapshot app.BoardSnapshot) snapshotDTO {
 	dto.CustomFields = make([]customFieldDTO, 0, len(snapshot.CustomFields))
 	for _, field := range snapshot.CustomFields {
 		dto.CustomFields = append(dto.CustomFields, newCustomFieldDTO(field))
+	}
+	dto.ArchivedCards = make([]cardDTO, 0, len(snapshot.ArchivedCards))
+	for _, card := range snapshot.ArchivedCards {
+		dto.ArchivedCards = append(dto.ArchivedCards, newCardViewDTO(card))
 	}
 	for _, member := range snapshot.Members {
 		dto.Members = append(dto.Members, newMemberDTO(member))

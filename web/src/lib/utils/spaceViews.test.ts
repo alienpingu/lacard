@@ -22,6 +22,7 @@ function snapshot(boardId: string, title: string): Snapshot {
 		truncated: false,
 		tags: [],
 		custom_fields: [],
+		archived_cards: [],
 		columns: [
 			{
 				id: `${boardId}-column`,

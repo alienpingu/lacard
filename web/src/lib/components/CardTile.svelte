@@ -20,7 +20,7 @@
 	import MentionText from './MentionText.svelte';
 	import StartBadge from './StartBadge.svelte';
 
-	let { card }: { card: Card } = $props();
+	let { card, archived = false }: { card: Card; archived?: boolean } = $props();
 
 	const store = getContext<BoardStore>('board');
 	const tags = $derived(card.tags ?? []);
@@ -106,6 +106,26 @@
 		}
 	}
 
+	async function archiveCard(): Promise<void> {
+		closeMenu();
+		try {
+			await store.archiveCard(card.id);
+			toasts.push('Card archived.', 'success');
+		} catch {
+			// The store reports the error.
+		}
+	}
+
+	async function unarchiveCard(): Promise<void> {
+		closeMenu();
+		try {
+			await store.unarchiveCard(card.id);
+			toasts.push('Card restored.', 'success');
+		} catch {
+			// The store reports the error.
+		}
+	}
+
 	async function deleteCard(): Promise<void> {
 		closeMenu();
 		if (!confirm(`Delete the card “${card.title}” and its sub-cards?`)) return;
@@ -177,6 +197,7 @@
 <article
 	class="card"
 	class:done={card.done}
+	class:archived
 	data-card-id={card.id}
 	oncontextmenu={handleContextMenu}
 	onkeydown={handleCardKeydown}
@@ -198,6 +219,7 @@
 				{/each}
 			</div>
 		{/if}
+		{#if archived}<span class="archived-badge">Archived</span>{/if}
 		<div class="grow"></div>
 		{#if assignee}
 			<Avatar
@@ -263,6 +285,22 @@
 				{/each}
 			</div>
 		{/if}
+		{#if archived}
+			<div class="archived-actions">
+				<button
+					type="button"
+					class="restore-button"
+					onclick={(event) => {
+						event.preventDefault();
+						event.stopPropagation();
+						void unarchiveCard();
+					}}
+					onpointerdown={(event) => event.stopPropagation()}
+				>
+					<Icon name="arrowLeft" size={13} /> Restore
+				</button>
+			</div>
+		{/if}
 	</div>
 
 	{#if children.length > 0}
@@ -305,6 +343,15 @@
 			<button type="button" role="menuitem" onclick={() => void shareCard()}>
 				<Icon name="share" size={14} /> Share link
 			</button>
+			{#if archived}
+				<button type="button" role="menuitem" onclick={() => void unarchiveCard()}>
+					<Icon name="arrowLeft" size={14} /> Restore card
+				</button>
+			{:else}
+				<button type="button" role="menuitem" onclick={() => void archiveCard()}>
+					<Icon name="lock" size={14} /> Archive card
+				</button>
+			{/if}
 			<button type="button" role="menuitem" class="danger" onclick={() => void deleteCard()}>
 				<Icon name="trash" size={14} /> Delete card
 			</button>
@@ -473,6 +520,45 @@
 		line-height: 1.35;
 		letter-spacing: -0.01em;
 		overflow-wrap: anywhere;
+	}
+
+	.card.archived {
+		border-style: dashed;
+		opacity: 0.72;
+	}
+
+	.archived-badge {
+		padding: 2px 6px;
+		border-radius: 999px;
+		background: var(--lacard-hover);
+		font-size: 0.58rem;
+		font-weight: 600;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+		opacity: 0.75;
+	}
+
+	.archived-actions {
+		position: relative;
+		z-index: 2;
+		display: flex;
+	}
+
+	.restore-button {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		min-height: 28px;
+		padding: 3px 8px;
+		border: 1px solid var(--lacard-border);
+		border-radius: 6px;
+		background: transparent;
+		color: inherit;
+		font-size: 0.7rem;
+	}
+
+	.restore-button:hover {
+		background: var(--lacard-hover);
 	}
 
 	.card.done h3 {

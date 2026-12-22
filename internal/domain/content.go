@@ -51,6 +51,7 @@ type Card struct {
 	Done            bool
 	AssigneeID      *uuid.UUID
 	CreatedBy       uuid.UUID
+	ArchivedAt      *time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 }
