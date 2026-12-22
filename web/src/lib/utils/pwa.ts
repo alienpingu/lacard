@@ -1,4 +1,6 @@
 export const SERVICE_WORKER_URL = '/sw.js';
+export const SERVICE_WORKER_VERSION = 'lacard-shell-v2';
+export const SERVICE_WORKER_REGISTER_URL = `${SERVICE_WORKER_URL}?v=${SERVICE_WORKER_VERSION}`;
 
 export type PushStatus = 'enabled' | 'denied' | 'unconfigured' | 'unsupported';
 
@@ -73,7 +75,10 @@ async function pushPublicKey(): Promise<string> {
 export async function registerServiceWorker(): Promise<ServiceWorkerRegistration | null> {
 	if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null;
 	try {
-		const registration = await navigator.serviceWorker.register(SERVICE_WORKER_URL, { scope: '/' });
+		const registration = await navigator.serviceWorker.register(SERVICE_WORKER_REGISTER_URL, {
+			scope: '/',
+			updateViaCache: 'none'
+		});
 		void registration.update().catch(() => {});
 		return registration;
 	} catch {
