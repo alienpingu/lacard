@@ -151,9 +151,10 @@ type UpdateCardCommand struct {
 	Done            *bool
 }
 
-// MoveCardCommand reorders a card, optionally into another column.
+// MoveCardCommand reorders a card and can change its column or parent.
 type MoveCardCommand struct {
 	ColumnID *uuid.UUID
+	ParentID *uuid.UUID
 	BeforeID *uuid.UUID
 	AfterID  *uuid.UUID
 }
@@ -742,11 +743,46 @@ func (s *ContentService) MoveCard(ctx context.Context, actor Identity, cardID uu
 	if _, err := s.writer(ctx, actor, card.BoardID); err != nil {
 		return domain.Card{}, err
 	}
+	if cmd.ColumnID != nil && cmd.ParentID != nil {
+		return domain.Card{}, domain.Invalid("parent_id", "use column_id or parent_id, not both")
+	}
 
 	now := s.clock.Now()
 	projected := card
-	if card.ParentID == nil && cmd.ColumnID != nil {
-		projected.ColumnID = cmd.ColumnID
+	switch {
+	case cmd.ParentID != nil:
+		if *cmd.ParentID == card.ID {
+			return domain.Card{}, domain.Invalid("parent_id", "a card cannot be its own parent")
+		}
+		target, err := s.cards.CardByID(ctx, *cmd.ParentID)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return domain.Card{}, domain.Invalid("parent_id", "destination card not found")
+			}
+			return domain.Card{}, err
+		}
+		if target.BoardID != card.BoardID {
+			return domain.Card{}, domain.Invalid("parent_id", "destination card does not belong to this board")
+		}
+		boardCards, err := s.cards.CardsByBoard(ctx, card.BoardID, 0)
+		if err != nil {
+			return domain.Card{}, err
+		}
+		if err := validateCardReparent(boardCards, card.ID, target.ID); err != nil {
+			return domain.Card{}, err
+		}
+		projected.ParentID = &target.ID
+		projected.ColumnID = nil
+	case cmd.ColumnID != nil:
+		column, err := s.columns.ColumnByID(ctx, *cmd.ColumnID)
+		if err != nil {
+			return domain.Card{}, err
+		}
+		if column.BoardID != card.BoardID {
+			return domain.Card{}, domain.Invalid("column_id", "column does not belong to this board")
+		}
+		projected.ParentID = nil
+		projected.ColumnID = &column.ID
 	}
 	if err := s.enforcePointsMutation(ctx, card.BoardID, func(cards []domain.Card) []domain.Card {
 		next := append([]domain.Card(nil), cards...)
@@ -760,75 +796,40 @@ func (s *ContentService) MoveCard(ctx context.Context, actor Identity, cardID uu
 		return domain.Card{}, err
 	}
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		if card.ParentID != nil {
-			if cmd.ColumnID != nil {
-				return domain.Invalid("column_id", "sub-cards stay in their parent's column")
-			}
-			if _, err := s.cards.LockCard(txCtx, *card.ParentID); err != nil {
+		destinationColumn := projected.ColumnID
+		destinationParent := projected.ParentID
+		if destinationParent != nil {
+			if _, err := s.cards.LockCard(txCtx, *destinationParent); err != nil {
 				return err
 			}
-			siblings, err := s.cards.CardPositions(txCtx, nil, card.ParentID, card.ID)
-			if err != nil {
+		} else if destinationColumn != nil {
+			if _, err := s.columns.LockColumn(txCtx, *destinationColumn); err != nil {
 				return err
-			}
-			index, err := insertionIndex(siblings, cmd.BeforeID, cmd.AfterID)
-			if err != nil {
-				return err
-			}
-			if position, ok := targetPosition(siblings, index); ok {
-				if err := s.cards.MoveCard(txCtx, card.ID, nil, card.ParentID, position, now); err != nil {
-					return err
-				}
-			} else {
-				updates := rebalancedOrder(siblings, card.ID, index)
-				movingPosition, rest := splitMoving(updates, card.ID)
-				if err := s.cards.UpdateCardPositions(txCtx, rest, now); err != nil {
-					return err
-				}
-				if err := s.cards.MoveCard(txCtx, card.ID, nil, card.ParentID, movingPosition, now); err != nil {
-					return err
-				}
 			}
 		} else {
-			destination := card.ColumnID
-			if cmd.ColumnID != nil {
-				column, err := s.columns.ColumnByID(txCtx, *cmd.ColumnID)
-				if err != nil {
-					return err
-				}
-				if column.BoardID != card.BoardID {
-					return domain.Invalid("column_id", "column does not belong to this board")
-				}
-				destination = &column.ID
-			}
-			if destination == nil {
-				return fmt.Errorf("card has no destination column")
-			}
+			return fmt.Errorf("card has no destination container")
+		}
 
-			if _, err := s.columns.LockColumn(txCtx, *destination); err != nil {
+		siblings, err := s.cards.CardPositions(txCtx, destinationColumn, destinationParent, card.ID)
+		if err != nil {
+			return err
+		}
+		index, err := insertionIndex(siblings, cmd.BeforeID, cmd.AfterID)
+		if err != nil {
+			return err
+		}
+		if position, ok := targetPosition(siblings, index); ok {
+			if err := s.cards.MoveCard(txCtx, card.ID, destinationColumn, destinationParent, position, now); err != nil {
 				return err
 			}
-			siblings, err := s.cards.CardPositions(txCtx, destination, nil, card.ID)
-			if err != nil {
+		} else {
+			updates := rebalancedOrder(siblings, card.ID, index)
+			movingPosition, rest := splitMoving(updates, card.ID)
+			if err := s.cards.UpdateCardPositions(txCtx, rest, now); err != nil {
 				return err
 			}
-			index, err := insertionIndex(siblings, cmd.BeforeID, cmd.AfterID)
-			if err != nil {
+			if err := s.cards.MoveCard(txCtx, card.ID, destinationColumn, destinationParent, movingPosition, now); err != nil {
 				return err
-			}
-			if position, ok := targetPosition(siblings, index); ok {
-				if err := s.cards.MoveCard(txCtx, card.ID, destination, nil, position, now); err != nil {
-					return err
-				}
-			} else {
-				updates := rebalancedOrder(siblings, card.ID, index)
-				movingPosition, rest := splitMoving(updates, card.ID)
-				if err := s.cards.UpdateCardPositions(txCtx, rest, now); err != nil {
-					return err
-				}
-				if err := s.cards.MoveCard(txCtx, card.ID, destination, nil, movingPosition, now); err != nil {
-					return err
-				}
 			}
 		}
 
@@ -845,6 +846,52 @@ func (s *ContentService) MoveCard(ctx context.Context, actor Identity, cardID uu
 		"card_id": card.ID.String(),
 	})
 	return card, nil
+}
+
+// validateCardReparent rejects cycles and subtrees that would exceed the
+// maximum nesting depth when moving movingID below targetParentID.
+func validateCardReparent(cards []domain.Card, movingID, targetParentID uuid.UUID) error {
+	parentByID := make(map[uuid.UUID]*uuid.UUID, len(cards))
+	childrenByID := make(map[uuid.UUID][]uuid.UUID, len(cards))
+	for _, card := range cards {
+		parentByID[card.ID] = card.ParentID
+		if card.ParentID != nil {
+			childrenByID[*card.ParentID] = append(childrenByID[*card.ParentID], card.ID)
+		}
+	}
+	depth := 0
+	current := &targetParentID
+	seen := map[uuid.UUID]bool{}
+	for current != nil {
+		if *current == movingID {
+			return domain.Invalid("parent_id", "a card cannot be moved under one of its sub-cards")
+		}
+		if seen[*current] {
+			break
+		}
+		seen[*current] = true
+		depth++
+		parent, ok := parentByID[*current]
+		if !ok {
+			break
+		}
+		current = parent
+	}
+	height := 0
+	var walk func(id uuid.UUID, level int)
+	walk = func(id uuid.UUID, level int) {
+		if level > height {
+			height = level
+		}
+		for _, child := range childrenByID[id] {
+			walk(child, level+1)
+		}
+	}
+	walk(movingID, 0)
+	if depth+1+height > domain.MaxCardDepth {
+		return domain.Invalid("parent_id", fmt.Sprintf("sub-cards can be nested at most %d levels", domain.MaxCardDepth))
+	}
+	return nil
 }
 
 // DeleteCard removes a card and its subtree.

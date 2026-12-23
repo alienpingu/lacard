@@ -75,6 +75,7 @@ type moveCardInput struct {
 	CardID string `path:"cardID" format:"uuid"`
 	Body   struct {
 		ColumnID *string `json:"column_id,omitempty" format:"uuid"`
+		ParentID *string `json:"parent_id,omitempty" format:"uuid"`
 		BeforeID *string `json:"before_id,omitempty" format:"uuid"`
 		AfterID  *string `json:"after_id,omitempty" format:"uuid"`
 	}
@@ -289,7 +290,7 @@ func registerCardRoutes(api huma.API, deps Deps) {
 		Method:      http.MethodPost,
 		Path:        "/v1/cards/{cardID}/move",
 		Summary:     "Move a card",
-		Description: "Top-level cards may change column. Sub-cards may only be reordered within their parent. With no before/after, the card is appended.",
+		Description: "Move a card between columns or parents and reorder it among siblings. Use column_id to move to a column (promoting sub-cards), parent_id to nest under another card, or only before_id/after_id to reorder in place. With no before/after, the card is appended.",
 		Tags:        []string{"Cards"},
 		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity},
 	}, func(ctx context.Context, in *moveCardInput) (*cardOutput, error) {
@@ -305,6 +306,10 @@ func registerCardRoutes(api huma.API, deps Deps) {
 		if err != nil {
 			return nil, err
 		}
+		parentID, err := parseOptionalUUID(in.Body.ParentID)
+		if err != nil {
+			return nil, err
+		}
 		beforeID, err := parseOptionalUUID(in.Body.BeforeID)
 		if err != nil {
 			return nil, err
@@ -316,6 +321,7 @@ func registerCardRoutes(api huma.API, deps Deps) {
 
 		card, err := deps.Content.MoveCard(ctx, identity, cardID, app.MoveCardCommand{
 			ColumnID: columnID,
+			ParentID: parentID,
 			BeforeID: beforeID,
 			AfterID:  afterID,
 		})

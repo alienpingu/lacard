@@ -25,6 +25,7 @@
 <div class="obc-bar-chart" role="list" aria-label={`${label}: ${summary}`}>
 	<div class="bars">
 		{#each data as item (item.label)}
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 			<div
 				class="bar-column"
 				role="listitem"
