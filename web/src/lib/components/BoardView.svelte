@@ -1026,8 +1026,10 @@
 	}
 
 	.chip.active {
-		background: color-mix(in srgb, var(--element-active-color) 13%, transparent);
-		border-color: color-mix(in srgb, var(--element-active-color) 35%, transparent);
+		border-color: var(--lacard-accent);
+		background: var(--lacard-accent-soft);
+		color: var(--lacard-accent-hover);
+		box-shadow: 0 0 0 1px color-mix(in srgb, var(--lacard-accent) 22%, transparent);
 		font-weight: 600;
 	}
 
@@ -1062,9 +1064,20 @@
 		font-size: 0.76rem;
 	}
 
-	.subcards-toggle:hover,
-	.subcards-toggle[aria-pressed='true'] {
+	.subcards-toggle:hover {
 		background: var(--lacard-hover);
+	}
+
+	.subcards-toggle[aria-pressed='true'] {
+		border-color: var(--lacard-accent);
+		background: var(--lacard-accent-soft);
+		color: var(--lacard-accent-hover);
+		box-shadow: 0 0 0 1px color-mix(in srgb, var(--lacard-accent) 28%, transparent);
+		font-weight: 600;
+	}
+
+	.subcards-toggle[aria-pressed='true']:hover {
+		background: color-mix(in srgb, var(--lacard-accent) 16%, var(--lacard-accent-soft));
 	}
 
 	.clear {
