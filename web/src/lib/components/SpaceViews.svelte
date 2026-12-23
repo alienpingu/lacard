@@ -2,7 +2,7 @@
 	import { setContext } from 'svelte';
 
 	import type { Board, Member, Snapshot } from '$lib/api/types';
-	import type { BoardStore, BoardViewMode } from '$lib/stores/board.svelte';
+	import type { BoardStore } from '$lib/stores/board.svelte';
 	import type { CalendarView } from '$lib/utils/calendar';
 	import { mergeSpaceColumns, mergeSpaceMembers } from '$lib/utils/spaceViews';
 
@@ -17,7 +17,7 @@
 	}: {
 		boards: Board[];
 		snapshots: Record<string, Snapshot | undefined>;
-		view: BoardViewMode;
+		view: 'calendar' | 'stats';
 		onRefresh?: () => Promise<void> | void;
 	} = $props();
 
