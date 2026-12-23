@@ -8,43 +8,59 @@
 		href = '',
 		count,
 		open = true,
+		compact = false,
 		children
 	}: {
 		title: string;
 		href?: string;
 		count?: number;
 		open?: boolean;
+		compact?: boolean;
 		children: Snippet;
 	} = $props();
 
 	let expanded = $state(untrack(() => open));
 	const contentId = `space-accordion-${Math.random().toString(36).slice(2)}`;
+	const initial = $derived(title.trim().charAt(0).toUpperCase() || '?');
 
 	function toggle(): void {
 		expanded = !expanded;
 	}
 </script>
 
-<section class="space-accordion" class:open={expanded}>
+<section class="space-accordion" class:open={expanded} class:compact>
 	<div class="accordion-header">
 		{#if href}
-			<a class="title-link" {href}>
-				<span class="title">{title}</span>
-				{#if count !== undefined}<span class="count" aria-hidden="true">{count}</span>{/if}
+			<a
+				class="title-link"
+				{href}
+				aria-label={compact ? `Space ${title}` : undefined}
+				title={compact ? title : undefined}
+			>
+				{#if compact}
+					<span class="title compact-initial" aria-hidden="true">{initial}</span>
+				{:else}
+					<span class="title">{title}</span>
+					{#if count !== undefined}<span class="count" aria-hidden="true">{count}</span>{/if}
+				{/if}
 			</a>
+		{:else if compact}
+			<span class="title compact-initial" {title} aria-label={title}>{initial}</span>
 		{:else}
 			<span class="title">{title}</span>
 		{/if}
-		<button
-			type="button"
-			class="toggle"
-			aria-expanded={expanded}
-			aria-controls={contentId}
-			aria-label={expanded ? `Collapse ${title} boards` : `Expand ${title} boards`}
-			onclick={toggle}
-		>
-			<Icon name="chevron" size={15} />
-		</button>
+		{#if !compact}
+			<button
+				type="button"
+				class="toggle"
+				aria-expanded={expanded}
+				aria-controls={contentId}
+				aria-label={expanded ? `Collapse ${title} boards` : `Expand ${title} boards`}
+				onclick={toggle}
+			>
+				<Icon name="chevron" size={15} />
+			</button>
+		{/if}
 	</div>
 
 	{#if expanded}
@@ -141,6 +157,37 @@
 		flex-direction: column;
 		gap: 2px;
 		padding: 2px 0 6px;
+	}
+
+	.space-accordion.compact {
+		border-bottom: 0;
+	}
+
+	.space-accordion.compact .accordion-header {
+		justify-content: center;
+		padding: 2px;
+	}
+
+	.space-accordion.compact .title-link {
+		justify-content: center;
+		flex: none;
+		width: 42px;
+		padding: 5px;
+	}
+
+	.compact-initial {
+		display: grid;
+		place-items: center;
+		width: 28px;
+		height: 28px;
+		border-radius: 7px;
+		background: color-mix(in srgb, var(--accent) 16%, var(--lacard-surface));
+		color: var(--lacard-accent-hover);
+		font-size: 0.78rem;
+		font-weight: 700;
+		letter-spacing: 0;
+		text-transform: uppercase;
+		opacity: 1;
 	}
 
 	@media (prefers-reduced-motion: reduce) {

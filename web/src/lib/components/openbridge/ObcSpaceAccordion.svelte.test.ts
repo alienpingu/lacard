@@ -33,3 +33,20 @@ describe('ObcSpaceAccordion', () => {
 		expect(screen.container.textContent).toContain('Board inside space');
 	});
 });
+
+describe('ObcSpaceAccordion compact mode', () => {
+	it('shows only the space initial with full accessible label', async () => {
+		const content = createRawSnippet(() => ({
+			render: () => '<p>Board inside space</p>'
+		}));
+		const screen = await render(ObcSpaceAccordion, {
+			props: { title: 'Solovera', href: '/s/solovera', count: 4, compact: true, children: content }
+		});
+		const link = screen.container.querySelector<HTMLAnchorElement>('a.title-link')!;
+		expect(link.textContent?.trim()).toBe('S');
+		expect(link.getAttribute('aria-label')).toBe('Space Solovera');
+		expect(link.getAttribute('title')).toBe('Solovera');
+		expect(screen.container.querySelector('button.toggle')).toBeNull();
+		expect(link.textContent).not.toContain('4');
+	});
+});
