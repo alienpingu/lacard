@@ -4,6 +4,13 @@ All notable changes to LaCard are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions use
 semantic versioning.
 
+## v0.1.11 — 2026-12-23
+
+### Changed
+
+- **Space view** — removed the Board tab/panels from the space page (Board remains available from each board) and moved space management into a dedicated **Manage space** tab alongside Calendar and Statistics, with rename/delete actions for owners inside the tab. Refs LC-081/LC-082.
+- Bumped the web package version to 0.1.11.
+
 ## v0.1.10 — 2026-12-23
 
 ### Added

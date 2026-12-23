@@ -7,24 +7,20 @@
 	import type { Board, Snapshot, Space } from '$lib/api/types';
 	import Icon from '$lib/components/Icon.svelte';
 	import SpaceChatPanel from '$lib/components/SpaceChatPanel.svelte';
-	import SpacePanel from '$lib/components/SpacePanel.svelte';
 	import SpaceViews from '$lib/components/SpaceViews.svelte';
 	import Spinner from '$lib/components/Spinner.svelte';
 	import ObcTabRow from '$lib/components/openbridge/ObcTabRow.svelte';
 	import { boards } from '$lib/stores/boards.svelte';
-	import type { BoardViewMode } from '$lib/stores/board.svelte';
 	import { toasts } from '$lib/stores/toast.svelte';
 
 	let space = $state<Space | null>(null);
 	let loading = $state(true);
 	let error = $state<string | null>(null);
-	let spaceView = $state<BoardViewMode>('board');
-	let manageOpen = $state(false);
+	let spaceView = $state<SpaceView>('calendar');
 	let snapshots = $state<Record<string, Snapshot | undefined>>({});
 	let snapshotsLoading = $state(false);
 	let snapshotsError = $state<string | null>(null);
 	let snapshotRequest = 0;
-	let activeBoardId = $state('');
 	let newBoardName = $state('');
 	let addMemberEmail = $state('');
 	let addExistingBoardId = $state('');
@@ -34,10 +30,11 @@
 	const owner = $derived(space?.role === 'owner');
 	const manager = $derived(space?.role === 'owner' || space?.role === 'admin');
 	const spaceBoards = $derived(space?.boards ?? []);
-	const viewTabs = [
-		{ id: 'board', title: 'Board' },
+	type SpaceView = 'calendar' | 'stats' | 'manage';
+	const viewTabs: { id: SpaceView; title: string }[] = [
 		{ id: 'calendar', title: 'Calendar' },
-		{ id: 'stats', title: 'Statistics' }
+		{ id: 'stats', title: 'Statistics' },
+		{ id: 'manage', title: 'Manage space' }
 	];
 	const availableBoards = $derived(
 		boards.items.filter(
@@ -62,7 +59,6 @@
 			});
 			if (!response.ok) throw new Error(`Space unavailable (${response.status})`);
 			space = (await response.json()) as Space;
-			if (!activeBoardId && space.boards?.[0]) activeBoardId = space.boards[0].id;
 			void loadSnapshots(space.boards ?? []);
 		} catch (err) {
 			error = errorMessage(err);
@@ -214,38 +210,7 @@
 			error = errorMessage(err);
 		}
 	}
-
-	function moveActive(direction: -1 | 1): void {
-		const list = space?.boards ?? [];
-		if (list.length === 0) return;
-		const index = Math.max(
-			0,
-			list.findIndex((board) => board.id === activeBoardId)
-		);
-		const next = Math.min(list.length - 1, Math.max(0, index + direction));
-		activeBoardId = list[next].id;
-		document.getElementById(`space-panel-${activeBoardId}`)?.scrollIntoView({
-			behavior: 'smooth',
-			inline: 'nearest',
-			block: 'start'
-		});
-	}
-
-	function handleKeydown(event: KeyboardEvent): void {
-		if (spaceView !== 'board') return;
-		const target = event.target as HTMLElement | null;
-		if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
-		if (event.key === 'ArrowLeft') {
-			event.preventDefault();
-			moveActive(-1);
-		} else if (event.key === 'ArrowRight') {
-			event.preventDefault();
-			moveActive(1);
-		}
-	}
 </script>
-
-<svelte:window onkeydown={handleKeydown} />
 
 <svelte:head>
 	<title>{space?.name ?? 'Space'} · LaCard</title>
@@ -269,16 +234,6 @@
 					{space.boards?.length ?? 0} boards · {space.members?.length ?? 0} members
 				</p>
 			</div>
-			<div class="head-actions">
-				<button type="button" class="primary" onclick={() => (manageOpen = !manageOpen)}>
-					<Icon name="settings" size={15} />
-					{manageOpen ? 'Hide management' : 'Manage space'}
-				</button>
-				{#if owner}
-					<button type="button" onclick={renameSpace}>Rename</button>
-					<button type="button" class="danger" onclick={removeSpace}>Delete space</button>
-				{/if}
-			</div>
 		</header>
 
 		{#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -288,144 +243,129 @@
 				<ObcTabRow
 					tabs={viewTabs}
 					selected={spaceView}
-					onSelect={(id) => (spaceView = id as BoardViewMode)}
+					onSelect={(id) => (spaceView = id as SpaceView)}
 				/>
 			</div>
 			<SpaceChatPanel {spaceId} />
 		</div>
 
-		{#if manageOpen}
-			<div class="overview-grid">
-				<section class="panel">
-					<header>
-						<h2>Boards</h2>
-					</header>
-					{#if (space.boards ?? []).length === 0}
-						<p class="empty">No boards yet.</p>
-					{:else}
-						<ul class="board-list">
-							{#each space.boards ?? [] as board (board.id)}
+		{#if spaceView === 'manage'}
+			<div class="space-view-body">
+				{#if owner}
+					<div class="manage-actions">
+						<button type="button" onclick={renameSpace}>Rename space</button>
+						<button type="button" class="danger" onclick={removeSpace}>Delete space</button>
+					</div>
+				{/if}
+				<div class="overview-grid">
+					<section class="panel">
+						<header>
+							<h2>Boards</h2>
+						</header>
+						{#if (space.boards ?? []).length === 0}
+							<p class="empty">No boards yet.</p>
+						{:else}
+							<ul class="board-list">
+								{#each space.boards ?? [] as board (board.id)}
+									<li>
+										<a href={`/b/${board.id}`}>
+											<strong>{board.name}</strong>
+											<small>{board.role}</small>
+										</a>
+										{#if manager}
+											<button
+												type="button"
+												class="danger"
+												disabled={busy}
+												onclick={() => void removeBoard(board)}
+											>
+												Remove
+											</button>
+										{/if}
+									</li>
+								{/each}
+							</ul>
+						{/if}
+
+						{#if manager}
+							<form class="inline-form" onsubmit={createBoard}>
+								<input
+									bind:value={newBoardName}
+									placeholder="New board name"
+									aria-label="New board name"
+									maxlength="100"
+								/>
+								<button type="submit" class="primary" disabled={busy || !newBoardName.trim()}>
+									Create board
+								</button>
+							</form>
+							{#if availableBoards.length > 0}
+								<form class="inline-form" onsubmit={addExistingBoard}>
+									<select bind:value={addExistingBoardId} aria-label="Board to add">
+										<option value="">Add existing board…</option>
+										{#each availableBoards as board (board.id)}
+											<option value={board.id}>{board.name}</option>
+										{/each}
+									</select>
+									<button type="submit" disabled={busy || !addExistingBoardId}>Add</button>
+								</form>
+							{/if}
+						{/if}
+					</section>
+
+					<section class="panel">
+						<header>
+							<h2>Members</h2>
+						</header>
+						<ul class="member-list">
+							{#each space.members ?? [] as member (member.user_id)}
 								<li>
-									<a href={`/b/${board.id}`}>
-										<strong>{board.name}</strong>
-										<small>{board.role}</small>
-									</a>
-									{#if manager}
-										<button
-											type="button"
-											class="danger"
-											disabled={busy}
-											onclick={() => void removeBoard(board)}
-										>
-											Remove
-										</button>
+									<span>
+										<strong>
+											{member.display_name}
+											{#if member.role === 'admin'}<span class="role-badge">admin</span>{/if}
+										</strong>
+										<small>{member.email} · {member.role}</small>
+									</span>
+									{#if owner && member.role !== 'owner'}
+										<div class="member-actions">
+											<select
+												aria-label={`Role for ${member.display_name}`}
+												value={member.role}
+												disabled={busy}
+												onchange={(event) =>
+													void changeRole(member.user_id, event.currentTarget.value)}
+											>
+												<option value="member">Member</option>
+												<option value="admin">Admin</option>
+											</select>
+											<button
+												type="button"
+												class="danger"
+												disabled={busy}
+												onclick={() => void removeMember(member.user_id)}
+											>
+												Remove
+											</button>
+										</div>
 									{/if}
 								</li>
 							{/each}
 						</ul>
-					{/if}
-
-					{#if manager}
-						<form class="inline-form" onsubmit={createBoard}>
-							<input
-								bind:value={newBoardName}
-								placeholder="New board name"
-								aria-label="New board name"
-								maxlength="100"
-							/>
-							<button type="submit" class="primary" disabled={busy || !newBoardName.trim()}>
-								Create board
-							</button>
-						</form>
-						{#if availableBoards.length > 0}
-							<form class="inline-form" onsubmit={addExistingBoard}>
-								<select bind:value={addExistingBoardId} aria-label="Board to add">
-									<option value="">Add existing board…</option>
-									{#each availableBoards as board (board.id)}
-										<option value={board.id}>{board.name}</option>
-									{/each}
-								</select>
-								<button type="submit" disabled={busy || !addExistingBoardId}>Add</button>
+						{#if owner}
+							<form class="inline-form" onsubmit={addMember}>
+								<input
+									type="email"
+									bind:value={addMemberEmail}
+									placeholder="member@example.com"
+									aria-label="Member email"
+								/>
+								<button type="submit" disabled={busy || !addMemberEmail.trim()}>Add member</button>
 							</form>
 						{/if}
-					{/if}
-				</section>
-
-				<section class="panel">
-					<header>
-						<h2>Members</h2>
-					</header>
-					<ul class="member-list">
-						{#each space.members ?? [] as member (member.user_id)}
-							<li>
-								<span>
-									<strong>
-										{member.display_name}
-										{#if member.role === 'admin'}<span class="role-badge">admin</span>{/if}
-									</strong>
-									<small>{member.email} · {member.role}</small>
-								</span>
-								{#if owner && member.role !== 'owner'}
-									<div class="member-actions">
-										<select
-											aria-label={`Role for ${member.display_name}`}
-											value={member.role}
-											disabled={busy}
-											onchange={(event) =>
-												void changeRole(member.user_id, event.currentTarget.value)}
-										>
-											<option value="member">Member</option>
-											<option value="admin">Admin</option>
-										</select>
-										<button
-											type="button"
-											class="danger"
-											disabled={busy}
-											onclick={() => void removeMember(member.user_id)}
-										>
-											Remove
-										</button>
-									</div>
-								{/if}
-							</li>
-						{/each}
-					</ul>
-					{#if owner}
-						<form class="inline-form" onsubmit={addMember}>
-							<input
-								type="email"
-								bind:value={addMemberEmail}
-								placeholder="member@example.com"
-								aria-label="Member email"
-							/>
-							<button type="submit" disabled={busy || !addMemberEmail.trim()}>Add member</button>
-						</form>
-					{/if}
-				</section>
+					</section>
+				</div>
 			</div>
-		{/if}
-
-		{#if spaceView === 'board'}
-			{#if spaceBoards.length === 0}
-				<p class="empty">No boards in this space yet.</p>
-			{:else}
-				<div class="mode-toolbar">
-					<button type="button" aria-label="Previous board" onclick={() => moveActive(-1)}>
-						<Icon name="chevronLeft" size={16} />
-					</button>
-					<span class="active-label">
-						{spaceBoards.find((board) => board.id === activeBoardId)?.name ?? 'No boards'}
-					</span>
-					<button type="button" aria-label="Next board" onclick={() => moveActive(1)}>
-						<Icon name="chevronRight" size={16} />
-					</button>
-				</div>
-				<div class="panels">
-					{#each spaceBoards as board (board.id)}
-						<SpacePanel {board} active={board.id === activeBoardId} />
-					{/each}
-				</div>
-			{/if}
 		{:else if snapshotsLoading && Object.keys(snapshots).length === 0}
 			<div class="state"><Spinner /><span>Loading boards…</span></div>
 		{:else if snapshotsError}
@@ -486,12 +426,6 @@
 		opacity: 0.55;
 	}
 
-	.head-actions {
-		display: flex;
-		gap: 6px;
-		flex-wrap: wrap;
-	}
-
 	button,
 	.inline-form input,
 	.inline-form select,
@@ -521,6 +455,14 @@
 
 	.danger {
 		color: var(--alert-error-color);
+	}
+
+	.manage-actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: 6px;
+		flex-wrap: wrap;
+		margin-bottom: 12px;
 	}
 
 	.overview-grid {
@@ -615,24 +557,6 @@
 		min-width: 130px;
 	}
 
-	.mode-toolbar {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-	}
-
-	.mode-toolbar button {
-		display: inline-grid;
-		place-items: center;
-		width: 34px;
-		padding: 0;
-	}
-
-	.active-label {
-		font-size: 0.8rem;
-		font-weight: 600;
-	}
-
 	.space-toolbar {
 		display: flex;
 		align-items: center;
@@ -644,24 +568,6 @@
 		min-width: 0;
 		overflow-x: auto;
 		padding-bottom: 2px;
-	}
-
-	.panels {
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		align-items: stretch;
-		min-width: 0;
-		max-width: 100%;
-		overflow-x: hidden;
-		padding-bottom: 8px;
-	}
-
-	.panels :global(.space-panel) {
-		min-width: 0;
-		max-width: none;
-		width: 100%;
-		max-height: none;
 	}
 
 	.space-view-body {
