@@ -4,6 +4,20 @@ All notable changes to LaCard are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions use
 semantic versioning.
 
+## v0.1.10 — 2026-12-23
+
+### Added
+
+- **Drag sub-cards anywhere** — sub-cards can be reordered by dragging in the card modal and board view, moved under another card, or promoted to a column. `POST /v1/cards/{cardID}/move` now accepts `parent_id` and revalidates cycles, board membership and max nesting depth. Refs #85.
+
+### Changed
+
+- **Dense chart handling** — both “Points by column” and “Cards by column” keep the top 8 series and aggregate the rest into `Other`; slim bar chart columns show their truncated name inside the track with full tooltip/ARIA labels; compact donut legends and breakdown lists no longer overflow. Refs #81.
+- **Sub-cards hidden by default** — board view hides sub-cards by default and the “Show subcards” toggle reveals the parent/epic card with its linked sub-cards underneath, keeping the per-board preference. Refs #84.
+- **Active toggle contrast** — pressed Show archived / Show subcards toggles and active filter chips use clear accent borders/backgrounds in the light and dark palettes. Refs #83.
+- **Collapsed sidebar spaces** — collapsed sidebar shows only the first letter of each space with a full accessible tooltip/label. Refs #82.
+- Bumped the web package version to 0.1.10.
+
 ## v0.1.9 — 2026-12-23
 
 ### Added
