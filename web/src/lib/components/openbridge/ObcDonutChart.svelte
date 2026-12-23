@@ -5,11 +5,13 @@
 	let {
 		data,
 		centerLabel = 'Total',
-		colors
+		colors,
+		compact = false
 	}: {
 		data: DonutChartDataItem[];
 		centerLabel?: string;
 		colors?: string[];
+		compact?: boolean;
 	} = $props();
 
 	type DonutElement = HTMLElement & {
@@ -17,6 +19,8 @@
 		colors?: string[];
 		centerReadoutLabel: string;
 		fixedHeight: number;
+		legend: boolean;
+		showOuterLabels: boolean;
 	};
 
 	let element: DonutElement | undefined = $state();
@@ -26,8 +30,10 @@
 		element.data = data;
 		if (colors) element.colors = colors;
 		element.centerReadoutLabel = centerLabel;
-		element.fixedHeight = 260;
+		element.fixedHeight = compact ? 210 : 260;
+		element.legend = !compact;
+		element.showOuterLabels = !compact;
 	});
 </script>
 
-<obc-donut-chart bind:this={element} legend showOuterLabels></obc-donut-chart>
+<obc-donut-chart bind:this={element}></obc-donut-chart>

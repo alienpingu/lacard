@@ -5,7 +5,12 @@
 	import type { BoardStore } from '$lib/stores/board.svelte';
 	import { formatEstimate } from '$lib/utils/date';
 	import { chartPalette } from '$lib/utils/palette';
-	import { boardStats, columnPointTotals, type StatBucket } from '$lib/utils/stats';
+	import {
+		boardStats,
+		columnPointTotals,
+		limitChartSeries,
+		type StatBucket
+	} from '$lib/utils/stats';
 
 	import Icon from './Icon.svelte';
 	import ObcBarChart from './openbridge/ObcBarChart.svelte';
@@ -24,17 +29,22 @@
 	const stats = $derived(boardStats(columns, store.members));
 	const columnPalette = $derived(chartPalette());
 	const columnSlices = $derived(
-		stats.byColumn
-			.map((bucket, index) => ({
-				label: bucket.label,
-				value: bucket.total,
-				color: columnPalette[index % columnPalette.length]
-			}))
-			.filter((slice) => slice.value > 0)
+		limitChartSeries(
+			stats.byColumn
+				.map((bucket) => ({ label: bucket.label, value: bucket.total }))
+				.filter((slice) => slice.value > 0)
+		).map((slice, index) => ({
+			...slice,
+			color:
+				slice.label === 'Other'
+					? 'var(--lacard-muted)'
+					: columnPalette[index % columnPalette.length]
+		}))
 	);
 	const columnData = $derived(columnSlices.map(({ label, value }) => ({ label, value })));
-	const columnPoints = $derived(columnPointTotals(columns));
+	const columnPoints = $derived(limitChartSeries(columnPointTotals(columns)));
 	const columnColors = $derived(columnSlices.map((slice) => slice.color));
+	const compactDonut = $derived(columnSlices.length > 6);
 
 	function percent(bucket: StatBucket): number {
 		return bucket.total === 0 ? 0 : (bucket.done / bucket.total) * 100;
@@ -100,7 +110,23 @@
 			/>
 			<div class="chart-wrap">
 				{#if stats.total > 0}
-					<ObcDonutChart data={columnData} centerLabel="Cards" colors={columnColors} />
+					<ObcDonutChart
+						data={columnData}
+						centerLabel="Cards"
+						colors={columnColors}
+						compact={compactDonut}
+					/>
+					{#if compactDonut}
+						<ul class="donut-legend" aria-label="Cards by column legend">
+							{#each columnSlices as slice (slice.label)}
+								<li title={`${slice.label}: ${slice.value}`}>
+									<span class="legend-dot" style={`--dot:${slice.color}`}></span>
+									<span class="legend-label">{slice.label}</span>
+									<span class="legend-value">{slice.value}</span>
+								</li>
+							{/each}
+						</ul>
+					{/if}
 				{:else}
 					<p class="muted">No cards in any column.</p>
 				{/if}
@@ -262,16 +288,60 @@
 
 	.chart-wrap {
 		display: flex;
-		justify-content: center;
+		flex-direction: column;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
 		margin-top: 8px;
+	}
+
+	.donut-legend {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+		gap: 4px 10px;
+		width: 100%;
+		max-height: 132px;
+		margin: 0;
+		padding: 0;
+		overflow-y: auto;
+		list-style: none;
+		font-size: 0.7rem;
+	}
+
+	.donut-legend li {
+		display: grid;
+		grid-template-columns: 8px minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 5px;
+		min-width: 0;
+	}
+
+	.legend-dot {
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: var(--dot);
+	}
+
+	.legend-label {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.legend-value {
+		font-variant-numeric: tabular-nums;
+		opacity: 0.65;
 	}
 
 	.breakdown {
 		display: flex;
 		flex-direction: column;
 		gap: 9px;
+		max-height: 360px;
 		margin: 0;
-		padding: 0;
+		padding: 0 2px 0 0;
+		overflow-y: auto;
 		list-style: none;
 	}
 
@@ -280,11 +350,20 @@
 		align-items: baseline;
 		justify-content: space-between;
 		gap: 10px;
+		min-width: 0;
 		margin-bottom: 3px;
 		font-size: 0.74rem;
 	}
 
+	.breakdown-head span:first-child {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
 	.breakdown-head span:last-child {
+		flex: none;
 		opacity: 0.5;
 		font-size: 0.68rem;
 	}
