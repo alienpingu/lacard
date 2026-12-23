@@ -46,11 +46,17 @@ async function capError(response: Response, fallback: string): Promise<string> {
 
 const SUBCARDS_COLLAPSED_PREFIX = 'lacard-subcards-collapsed:';
 
-function readSubcardsCollapsed(boardId: string): boolean {
+export function readSubcardsCollapsed(
+	boardId: string,
+	storage: Pick<Storage, 'getItem'> | null = typeof localStorage !== 'undefined'
+		? localStorage
+		: null
+): boolean {
+	if (!storage) return true;
 	try {
-		return localStorage.getItem(`${SUBCARDS_COLLAPSED_PREFIX}${boardId}`) === '1';
+		return storage.getItem(`${SUBCARDS_COLLAPSED_PREFIX}${boardId}`) !== '0';
 	} catch {
-		return false;
+		return true;
 	}
 }
 

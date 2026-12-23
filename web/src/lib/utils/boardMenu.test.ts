@@ -22,7 +22,7 @@ describe('boardMenuOptions', () => {
 		]);
 		expect(options[1].children?.map((option) => option.label)).toEqual([
 			'Show archived cards',
-			'Collapse sub-cards'
+			'Hide subcards'
 		]);
 		expect(options[2].children?.map((option) => option.value)).toEqual([
 			'export-json',
@@ -47,7 +47,7 @@ describe('boardMenuOptions', () => {
 		expect(options[0].children?.map((option) => option.value)).toEqual(['refresh']);
 		expect(options[1].children?.map((option) => option.label)).toEqual([
 			'Hide archived cards',
-			'Expand sub-cards'
+			'Show subcards'
 		]);
 	});
 });

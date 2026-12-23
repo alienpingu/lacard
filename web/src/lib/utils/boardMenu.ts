@@ -33,7 +33,7 @@ export function boardMenuOptions(options: {
 				},
 				{
 					value: 'toggle-subcards',
-					label: options.subcardsCollapsed ? 'Expand sub-cards' : 'Collapse sub-cards'
+					label: options.subcardsCollapsed ? 'Show subcards' : 'Hide subcards'
 				}
 			]
 		}

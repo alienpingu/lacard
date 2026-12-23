@@ -579,12 +579,12 @@
 			<button
 				type="button"
 				class="subcards-toggle"
-				aria-pressed={store.subcardsCollapsed}
-				title="Default state for sub-cards on cards"
+				aria-pressed={!store.subcardsCollapsed}
+				title="Show sub-cards under their parent card"
 				onclick={() => store.setSubcardsCollapsed(!store.subcardsCollapsed)}
 			>
-				<Icon name="list" size={14} />
-				Sub-cards {store.subcardsCollapsed ? 'collapsed' : 'expanded'}
+				<Icon name={store.subcardsCollapsed ? 'chevronRight' : 'chevron'} size={14} />
+				Show subcards
 			</button>
 			<ChatPanel {store} />
 		</div>
