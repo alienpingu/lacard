@@ -27,6 +27,7 @@
 		chevronLeft: 'M15 6l-6 6 6 6',
 		chevronRight: 'M9 6l6 6-6 6',
 		more: 'M5 12h.01M12 12h.01M19 12h.01',
+		drag: 'M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01',
 		arrowLeft: 'M19 12H5m6-6-6 6 6 6',
 		comment: 'M4 5h16v12H8l-4 4V5Zm4 4h8m-8 4h5',
 		chart: 'M4 20V9m5 11V4m5 16v-7m5 7V7',

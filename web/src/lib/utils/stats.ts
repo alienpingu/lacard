@@ -156,3 +156,18 @@ export function columnPointTotals(columns: ColumnView[]): { label: string; value
 		return { label: column.title, value };
 	});
 }
+
+export type ChartSeries = { label: string; value: number };
+
+/**
+ * Keeps the top `limit` series by value and aggregates the rest into "Other".
+ * The total is preserved so dense charts stay readable without losing data.
+ */
+export function limitChartSeries(series: ChartSeries[], limit = 8): ChartSeries[] {
+	if (series.length <= limit) return series;
+	const ranked = [...series].sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
+	const top = ranked.slice(0, limit);
+	const rest = ranked.slice(limit);
+	const otherValue = rest.reduce((sum, item) => sum + item.value, 0);
+	return [...top, { label: 'Other', value: otherValue }];
+}

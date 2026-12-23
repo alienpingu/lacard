@@ -345,10 +345,20 @@ func TestContentLifecycle(t *testing.T) {
 		t.Fatalf("card was not moved: %+v", moved)
 	}
 
-	resp, _ = doJSON(t, alice, http.MethodPost, server.URL+"/api/v1/cards/"+child.ID+"/move", map[string]any{
+	resp, data = doJSON(t, alice, http.MethodPost, server.URL+"/api/v1/cards/"+child.ID+"/move", map[string]any{
 		"column_id": todo.ID,
 	}, nil)
-	requireStatus(t, resp, http.StatusUnprocessableEntity)
+	requireStatus(t, resp, http.StatusOK)
+	if promoted := decode[cardResponse](t, data); promoted.ParentID != nil || promoted.ColumnID == nil || *promoted.ColumnID != todo.ID {
+		t.Fatalf("sub-card was not promoted: %+v", promoted)
+	}
+	resp, data = doJSON(t, alice, http.MethodPost, server.URL+"/api/v1/cards/"+child.ID+"/move", map[string]any{
+		"parent_id": parent.ID,
+	}, nil)
+	requireStatus(t, resp, http.StatusOK)
+	if reparented := decode[cardResponse](t, data); reparented.ParentID == nil || *reparented.ParentID != parent.ID {
+		t.Fatalf("sub-card was not reparented: %+v", reparented)
+	}
 
 	resp, data = doJSON(t, alice, http.MethodPatch, server.URL+"/api/v1/checklist/"+item.ID, map[string]any{
 		"done": true,

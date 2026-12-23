@@ -451,7 +451,12 @@
 				{#each boards.spaces as space (space.id)}
 					{@const group = boardsInSpace(space.id)}
 					<div class="space-group">
-						<ObcSpaceAccordion title={space.name} href={`/s/${space.id}`} count={group.length}>
+						<ObcSpaceAccordion
+							title={space.name}
+							href={`/s/${space.id}`}
+							count={group.length}
+							compact={collapsed}
+						>
 							{#each group as board, index (board.id)}
 								{@render boardRow(board, index, group)}
 							{/each}
@@ -747,7 +752,7 @@
 		min-height: 0;
 		padding: 16px 12px;
 		border-right: 1px solid var(--lacard-border);
-		background: color-mix(in srgb, var(--container-section-color) 82%, transparent);
+		background: color-mix(in srgb, var(--lacard-sidebar-bg) 92%, transparent);
 	}
 
 	.sidebar-top {

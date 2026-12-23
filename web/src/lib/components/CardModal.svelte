@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { getContext } from 'svelte';
+	import { dndzone, SOURCES, TRIGGERS, type DndEvent } from 'svelte-dnd-action';
 
 	import { api, errorMessage, unwrap } from '$lib/api/client';
 	import type { Card, ChecklistItem, Tag, UpdateCardBody } from '$lib/api/types';
@@ -8,6 +9,7 @@
 	import { boards } from '$lib/stores/boards.svelte';
 	import { toasts } from '$lib/stores/toast.svelte';
 	import { formatEstimate, fromDateTimeLocal, toDateTimeLocal } from '$lib/utils/date';
+	import { moveTargetFor, sameCardOrder } from '$lib/utils/dnd';
 	import { tokenizeText } from '$lib/utils/links';
 	import { DEFAULT_TAG_COLOR } from '$lib/utils/palette';
 	import { blockingCandidates } from '$lib/utils/tree';
@@ -56,6 +58,7 @@
 	let copyColumnId = $state('');
 	let copyColumns = $state<{ id: string; title: string }[]>([]);
 	const copyTargets = $derived(boards.items.filter((board) => board.id !== store.boardId));
+	let childItems = $state<Card[]>([]);
 
 	const checklist = $derived(card?.checklist ?? []);
 	const children = $derived(card?.children ?? []);
@@ -73,6 +76,10 @@
 		card?.blocked_by_card_id ? store.findCard(card.blocked_by_card_id) : null
 	);
 	const blockerOptions = $derived(card ? blockingCandidates(store.columns, card.id) : []);
+
+	$effect.pre(() => {
+		if (!store.dragging && !store.moving) childItems = children;
+	});
 
 	$effect(() => {
 		if (!cardId) return;
@@ -426,6 +433,55 @@
 		}
 	}
 
+	async function persistChildMove(movedId: string): Promise<void> {
+		if (!card) return;
+		const target = moveTargetFor(childItems, movedId);
+		if (!target || sameCardOrder(childItems, children)) {
+			store.dragging = false;
+			return;
+		}
+		try {
+			await store.moveCard(movedId, { parent_id: card.id, ...target });
+			await load(true);
+		} catch {
+			// The store reports the error and reloads.
+		} finally {
+			store.dragging = false;
+		}
+	}
+
+	function handleChildConsider(event: CustomEvent<DndEvent<Card>>): void {
+		childItems = event.detail.items;
+		const { trigger, id, source } = event.detail.info;
+		const containsMoved = childItems.some((item) => item.id === id);
+		if (trigger === TRIGGERS.DRAG_STARTED) {
+			store.dragging = true;
+			return;
+		}
+		if (!containsMoved) return;
+		store.dragging = true;
+		if (source === SOURCES.KEYBOARD && trigger === TRIGGERS.DRAG_STOPPED) {
+			void persistChildMove(id);
+		}
+	}
+
+	function handleChildFinalize(event: CustomEvent<DndEvent<Card>>): void {
+		childItems = event.detail.items;
+		const { trigger, id, source } = event.detail.info;
+		const containsMoved = childItems.some((item) => item.id === id);
+		if (trigger === TRIGGERS.DROPPED_OUTSIDE_OF_ANY) {
+			store.dragging = false;
+			return;
+		}
+		if (!containsMoved) return;
+		if (source === SOURCES.KEYBOARD) return;
+		if (trigger !== TRIGGERS.DROPPED_INTO_ZONE && trigger !== TRIGGERS.DROPPED_INTO_ANOTHER) {
+			store.dragging = false;
+			return;
+		}
+		void persistChildMove(id);
+	}
+
 	async function addSubCard(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
 		const value = newSubCard.trim();
@@ -668,9 +724,26 @@
 								{/if}
 							</span>
 						</div>
-						<ul class="children">
-							{#each children as child (child.id)}
+						<ul
+							class="children"
+							use:dndzone={{
+								items: childItems,
+								type: 'card',
+								flipDurationMs: 120,
+								dropTargetStyle: {},
+								dropTargetClasses: ['dnd-drop-target'],
+								delayTouchStart: true,
+								centreDraggedOnCursor: true,
+								dragDisabled: store.moving
+							}}
+							onconsider={handleChildConsider}
+							onfinalize={handleChildFinalize}
+						>
+							{#each childItems as child (child.id)}
 								<li class:done={child.done}>
+									<span class="drag-handle" title="Drag to reorder or move" aria-hidden="true">
+										<Icon name="drag" size={12} />
+									</span>
 									<input
 										type="checkbox"
 										checked={child.done}
@@ -1374,9 +1447,37 @@
 	}
 
 	.checklist li.done > span,
+	.children:global(.dnd-drop-target) {
+		outline: 2px dashed var(--border-focus-color);
+		outline-offset: -2px;
+		background: color-mix(in srgb, var(--element-active-color) 8%, transparent);
+	}
+
 	.children li.done a {
 		text-decoration: line-through;
 		opacity: 0.5;
+	}
+
+	.children .drag-handle {
+		display: inline-grid;
+		place-items: center;
+		width: 22px;
+		height: 22px;
+		padding: 0;
+		border: 0;
+		border-radius: 5px;
+		background: transparent;
+		color: var(--lacard-muted);
+		cursor: grab;
+		opacity: 0.6;
+		flex: none;
+	}
+
+	.children .drag-handle:hover,
+	.children .drag-handle:focus-visible {
+		background: var(--lacard-hover);
+		color: var(--lacard-text);
+		opacity: 1;
 	}
 
 	.checklist input,

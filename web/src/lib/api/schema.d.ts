@@ -753,7 +753,7 @@ export interface paths {
         put?: never;
         /**
          * Move a card
-         * @description Top-level cards may change column. Sub-cards may only be reordered within their parent. With no before/after, the card is appended.
+         * @description Move a card between columns or parents and reorder it among siblings. Use column_id to move to a column (promoting sub-cards), parent_id to nest under another card, or only before_id/after_id to reorder in place. With no before/after, the card is appended.
          */
         post: operations["cards-move"];
         delete?: never;
@@ -1903,6 +1903,8 @@ export interface components {
             before_id?: string;
             /** Format: uuid */
             column_id?: string;
+            /** Format: uuid */
+            parent_id?: string;
         };
         MoveColumnInputBody: {
             /** Format: uuid */

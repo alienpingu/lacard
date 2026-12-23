@@ -101,3 +101,38 @@ describe('BoardStats column points bar chart', () => {
 		expect(bars[2].querySelector<HTMLElement>('.bar-fill')?.style.height).toBe('40%');
 	});
 });
+
+describe('BoardStats dense chart handling', () => {
+	it('aggregates series beyond the top 8 into Other for both charts', async () => {
+		const columns = Array.from({ length: 10 }, (_, index) =>
+			column(`c${index}`, `Column ${String(index + 1).padStart(2, '0')}`, [
+				card(`card-${index}`, `c${index}`, false, index + 1)
+			])
+		);
+		const screen = await render(BoardStats, {
+			props: { columns },
+			context: new Map([['board', boardStore()]])
+		});
+		const donut = screen.container.querySelector('obc-donut-chart') as HTMLElement & {
+			data: { label: string; value: number }[];
+			legend: boolean;
+			showOuterLabels: boolean;
+		};
+		await expect.poll(() => donut.data.length).toBe(9);
+		expect(donut.data.map((item) => item.label)).toContain('Other');
+		expect(donut.data.reduce((sum, item) => sum + item.value, 0)).toBe(10);
+		await expect.poll(() => donut.legend).toBe(false);
+		expect(donut.showOuterLabels).toBe(false);
+		expect(screen.container.querySelectorAll('.donut-legend li')).toHaveLength(9);
+		expect(screen.container.querySelector('.donut-legend')?.textContent).toContain('Other');
+
+		const bars = Array.from(screen.container.querySelectorAll<HTMLElement>('.bar-column'));
+		expect(bars).toHaveLength(9);
+		const otherBar = bars[bars.length - 1];
+		expect(otherBar.querySelector('.bar-track .bar-label')?.textContent).toBe('Other');
+		expect(otherBar.getAttribute('title')).toContain('Other');
+		const topBar = bars[0];
+		expect(topBar.getAttribute('title')).toContain('Column 10');
+		expect(topBar.querySelector('.bar-track .bar-label')?.textContent).toBe('Column 10');
+	});
+});

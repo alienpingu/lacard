@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Card, ColumnView, Member } from '../api/types';
 
-import { boardStats, columnPointTotals } from './stats';
+import { boardStats, columnPointTotals, limitChartSeries } from './stats';
 
 const now = new Date('2026-12-07T12:00:00Z');
 
@@ -126,5 +126,29 @@ describe('columnPointTotals', () => {
 			{ label: 'Doing', value: 0 },
 			{ label: 'Done', value: 3 }
 		]);
+	});
+});
+
+describe('limitChartSeries', () => {
+	it('keeps the top 8 values and aggregates the rest into Other', () => {
+		const series = Array.from({ length: 11 }, (_, index) => ({
+			label: `Col ${index + 1}`,
+			value: index + 1
+		}));
+		const limited = limitChartSeries(series);
+		expect(limited).toHaveLength(9);
+		expect(limited.slice(0, 8).map((item) => item.value)).toEqual([11, 10, 9, 8, 7, 6, 5, 4]);
+		expect(limited[8]).toEqual({ label: 'Other', value: 1 + 2 + 3 });
+		expect(limited.reduce((sum, item) => sum + item.value, 0)).toBe(
+			series.reduce((sum, item) => sum + item.value, 0)
+		);
+	});
+
+	it('leaves small series unchanged', () => {
+		const series = [
+			{ label: 'Todo', value: 2 },
+			{ label: 'Done', value: 1 }
+		];
+		expect(limitChartSeries(series)).toEqual(series);
 	});
 });

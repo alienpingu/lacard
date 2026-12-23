@@ -25,17 +25,19 @@
 <div class="obc-bar-chart" role="list" aria-label={`${label}: ${summary}`}>
 	<div class="bars">
 		{#each data as item (item.label)}
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 			<div
 				class="bar-column"
 				role="listitem"
+				tabindex="0"
 				aria-label={`${item.label}: ${formatEstimate(item.value)} ${unit}`}
 				title={`${item.label}: ${formatEstimate(item.value)} ${unit}`}
 			>
 				<span class="bar-value">{formatEstimate(item.value)}</span>
-				<div class="bar-track" aria-hidden="true">
-					<div class="bar-fill" style={`height:${barHeight(item.value)}`}></div>
+				<div class="bar-track">
+					<div class="bar-fill" style={`height:${barHeight(item.value)}`} aria-hidden="true"></div>
+					<span class="bar-label">{item.label}</span>
 				</div>
-				<span class="bar-label">{item.label}</span>
 			</div>
 		{/each}
 	</div>
@@ -50,7 +52,7 @@
 	.bars {
 		display: flex;
 		align-items: flex-end;
-		gap: 10px;
+		gap: 6px;
 		min-width: 0;
 		overflow-x: auto;
 		padding: 4px 2px 8px;
@@ -58,24 +60,27 @@
 
 	.bar-column {
 		display: flex;
-		flex: 1 0 58px;
+		flex: 0 0 48px;
 		flex-direction: column;
 		align-items: center;
-		gap: 5px;
-		min-width: 58px;
-		max-width: 140px;
-		height: 190px;
+		gap: 4px;
+		width: 48px;
+		min-width: 48px;
+		max-width: 48px;
+		height: 200px;
+		cursor: default;
 	}
 
 	.bar-value {
-		font-size: 0.68rem;
+		font-size: 0.66rem;
 		font-variant-numeric: tabular-nums;
-		color: var(--element-active-color);
-		opacity: 0.75;
+		color: var(--lacard-text);
+		opacity: 0.78;
 		white-space: nowrap;
 	}
 
 	.bar-track {
+		position: relative;
 		display: flex;
 		align-items: flex-end;
 		justify-content: center;
@@ -83,43 +88,48 @@
 		flex: 1;
 		min-height: 0;
 		border-radius: 6px;
-		background: color-mix(in srgb, var(--container-section-color) 55%, transparent);
-		border: 1px solid var(--border-divider-color, var(--lacard-border));
+		background: color-mix(in srgb, var(--lacard-surface) 62%, transparent);
+		border: 1px solid var(--lacard-border);
 		overflow: hidden;
 	}
 
 	.bar-fill {
-		width: min(72%, 42px);
+		width: 100%;
 		min-height: 2px;
-		border-radius: 4px 4px 0 0;
-		background: var(--element-active-color);
+		border-radius: 5px 5px 0 0;
+		background: var(--lacard-accent);
 		transition: height 160ms ease;
 	}
 
 	.bar-column:hover .bar-fill,
-	.bar-column:focus-within .bar-fill {
-		background: var(--element-active-color);
-		filter: brightness(1.15);
+	.bar-column:focus-visible .bar-fill {
+		background: var(--lacard-accent-hover);
 	}
 
 	.bar-label {
-		width: 100%;
-		font-size: 0.66rem;
-		line-height: 1.2;
+		position: absolute;
+		inset: auto 3px 4px;
+		z-index: 1;
+		padding: 2px 3px;
+		border-radius: 4px;
+		background: color-mix(in srgb, var(--lacard-surface) 82%, transparent);
+		color: var(--lacard-text);
+		font-size: 0.58rem;
+		line-height: 1.15;
 		text-align: center;
-		color: var(--element-active-color);
-		opacity: 0.65;
 		overflow: hidden;
-		display: -webkit-box;
-		line-clamp: 2;
-		-webkit-line-clamp: 2;
-		-webkit-box-orient: vertical;
-		overflow-wrap: anywhere;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.bar-column:hover .bar-label,
+	.bar-column:focus-visible .bar-label {
+		background: var(--lacard-surface);
 	}
 
 	@media (max-width: 640px) {
 		.bar-column {
-			height: 160px;
+			height: 170px;
 		}
 	}
 </style>
