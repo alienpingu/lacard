@@ -168,6 +168,7 @@ type CardView struct {
 	Children  []*CardView
 	// FieldValues maps custom field IDs to this card's stored values.
 	FieldValues map[uuid.UUID]string
+	AssigneeIDs []uuid.UUID
 
 	// Derived subtree summaries used by the UI and API consumers.
 	CommentCount       int
@@ -549,6 +550,11 @@ func (s *ContentService) CreateCard(ctx context.Context, actor Identity, boardID
 				return err
 			}
 		}
+		if cmd.AssigneeID != nil {
+			if err := s.cards.ReplaceCardAssignees(txCtx, card.ID, []uuid.UUID{*cmd.AssigneeID}, now); err != nil {
+				return err
+			}
+		}
 		return s.boards.BumpVersion(txCtx, boardID, now)
 	})
 	if err != nil {
@@ -566,7 +572,11 @@ func (s *ContentService) CreateCard(ctx context.Context, actor Identity, boardID
 	s.notifyMentions(ctx, actor, boardID, card.ID, "card_description", cmd.Description, domain.ExtractMentions(cmd.Description))
 	s.notifyDue(ctx, actor, card, s.clock.Now())
 
-	return CardView{Card: card, Tags: selectedTags}, nil
+	view := CardView{Card: card, Tags: selectedTags}
+	if cmd.AssigneeID != nil {
+		view.AssigneeIDs = []uuid.UUID{*cmd.AssigneeID}
+	}
+	return view, nil
 }
 
 // UpdateCard applies partial edits.
@@ -698,6 +708,15 @@ func (s *ContentService) UpdateCard(ctx context.Context, actor Identity, cardID 
 		updated, err = s.cards.UpdateCard(txCtx, card)
 		if err != nil {
 			return err
+		}
+		if cmd.AssigneeID != nil || cmd.ClearAssignee {
+			var assignees []uuid.UUID
+			if updated.AssigneeID != nil {
+				assignees = []uuid.UUID{*updated.AssigneeID}
+			}
+			if err := s.cards.ReplaceCardAssignees(txCtx, card.ID, assignees, card.UpdatedAt); err != nil {
+				return err
+			}
 		}
 		return s.boards.BumpVersion(txCtx, card.BoardID, card.UpdatedAt)
 	})
@@ -954,9 +973,18 @@ func (s *ContentService) GetCard(ctx context.Context, actor Identity, cardID uui
 	if err != nil {
 		return CardView{}, err
 	}
+	assigneeIDs, err := s.cards.CardAssigneeIDs(ctx, card.ID)
+	if err != nil {
+		return CardView{}, err
+	}
 	var fieldValues []domain.CardCustomFieldValue
+	var customFields []domain.BoardCustomField
 	if s.customFields != nil {
 		fieldValues, err = s.customFields.CardCustomFieldValuesByCard(ctx, card.ID)
+		if err != nil {
+			return CardView{}, err
+		}
+		customFields, err = s.customFields.CustomFieldsByBoard(ctx, card.BoardID)
 		if err != nil {
 			return CardView{}, err
 		}
@@ -970,9 +998,15 @@ func (s *ContentService) GetCard(ctx context.Context, actor Identity, cardID uui
 		DescendantEstimate: descendantEstimate,
 		DescendantCount:    descendantCount,
 		FieldValues:        make(map[uuid.UUID]string, len(fieldValues)),
+		AssigneeIDs:        assigneeIDs,
 	}
 	for _, value := range fieldValues {
 		view.FieldValues[value.FieldID] = value.Value
+	}
+	if len(customFields) > 0 {
+		valuesByCard := map[uuid.UUID]map[uuid.UUID]string{card.ID: view.FieldValues}
+		applyFormulaValues(customFields, valuesByCard, []uuid.UUID{card.ID})
+		view.FieldValues = valuesByCard[card.ID]
 	}
 	tagSet := make(map[uuid.UUID]bool, len(tagIDs))
 	for _, id := range tagIDs {
@@ -1067,6 +1101,10 @@ func (s *ContentService) Snapshot(ctx context.Context, actor Identity, boardID u
 	if err != nil {
 		return BoardSnapshot{}, err
 	}
+	assigneeIDs, err := s.cards.CardAssigneeIDsByBoard(ctx, boardID)
+	if err != nil {
+		return BoardSnapshot{}, err
+	}
 	checklist, err := s.checklists.ChecklistByBoard(ctx, boardID)
 	if err != nil {
 		return BoardSnapshot{}, err
@@ -1094,8 +1132,34 @@ func (s *ContentService) Snapshot(ctx context.Context, actor Identity, boardID u
 		if err != nil {
 			return BoardSnapshot{}, err
 		}
+		if len(customFields) > 0 {
+			valuesByCard := make(map[uuid.UUID]map[uuid.UUID]string)
+			for _, value := range fieldValues {
+				if valuesByCard[value.CardID] == nil {
+					valuesByCard[value.CardID] = make(map[uuid.UUID]string)
+				}
+				valuesByCard[value.CardID][value.FieldID] = value.Value
+			}
+			cardIDs := make([]uuid.UUID, 0, len(cards)+len(archivedCards))
+			for _, card := range cards {
+				cardIDs = append(cardIDs, card.ID)
+			}
+			for _, card := range archivedCards {
+				cardIDs = append(cardIDs, card.ID)
+			}
+			applyFormulaValues(customFields, valuesByCard, cardIDs)
+			fieldValues = fieldValues[:0]
+			now := s.clock.Now()
+			for cardID, values := range valuesByCard {
+				for fieldID, value := range values {
+					fieldValues = append(fieldValues, domain.CardCustomFieldValue{
+						CardID: cardID, FieldID: fieldID, Value: value, UpdatedAt: now,
+					})
+				}
+			}
+		}
 	}
-	snapshot := assembleSnapshot(board, role, members, columns, cards, archivedCards, checklist, commentCounts, tags, links, fieldValues, count, maxCards)
+	snapshot := assembleSnapshot(board, role, members, columns, cards, archivedCards, checklist, commentCounts, tags, links, fieldValues, assigneeIDs, count, maxCards)
 	snapshot.CustomFields = customFields
 	if s.pointsCaps != nil {
 		now := s.clock.Now()
@@ -1666,6 +1730,7 @@ func assembleSnapshot(
 	tags []domain.Tag,
 	links []domain.CardTag,
 	fieldValues []domain.CardCustomFieldValue,
+	assigneeIDs map[uuid.UUID][]uuid.UUID,
 	count int,
 	limit int,
 ) BoardSnapshot {
@@ -1677,6 +1742,7 @@ func assembleSnapshot(
 		views[allCards[i].ID] = &CardView{
 			Card:         allCards[i],
 			CommentCount: commentCounts[allCards[i].ID],
+			AssigneeIDs:  assigneeIDs[allCards[i].ID],
 		}
 	}
 

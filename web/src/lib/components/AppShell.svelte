@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { errorMessage } from '$lib/api/client';
-	import { SOURCE_URL } from '$lib/app';
+	import { ISSUE_FORM_URL, SOURCE_URL } from '$lib/app';
 	import type { Board } from '$lib/api/types';
 	import { clickOutside } from '$lib/actions/clickOutside';
 	import { boards } from '$lib/stores/boards.svelte';
@@ -357,6 +357,9 @@
 				</label>
 				{#if session.user?.is_admin}<a class="panel-link" href="/admin">Admin</a>{/if}
 				<a class="panel-link" href="/settings">Settings</a>
+				<a class="panel-link" href={ISSUE_FORM_URL} target="_blank" rel="external noreferrer">
+					Report an issue
+				</a>
 				<a class="panel-link" href={SOURCE_URL} rel="external noreferrer">Source code</a>
 				<button type="button" class="panel-link danger" onclick={signOut}>Sign out</button>
 			</div>
@@ -479,6 +482,17 @@
 					onclick={() => (sidebarOpen = false)}
 				>
 					<Icon name="settings" size={16} /> <span class="nav-label">Settings</span>
+				</a>
+				<a
+					class="nav-link"
+					href={ISSUE_FORM_URL}
+					target="_blank"
+					rel="external noreferrer"
+					title="Report an issue"
+					aria-label="Report an issue"
+					onclick={() => (sidebarOpen = false)}
+				>
+					<Icon name="alert" size={16} /> <span class="nav-label">Report an issue</span>
 				</a>
 			</div>
 		</aside>

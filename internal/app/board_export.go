@@ -51,10 +51,11 @@ type BoardExportTag struct {
 }
 
 type BoardExportField struct {
-	Label     string `json:"label"`
-	FieldType string `json:"field_type"`
-	Required  bool   `json:"required"`
-	Position  int64  `json:"position"`
+	Label      string `json:"label"`
+	FieldType  string `json:"field_type"`
+	Expression string `json:"expression,omitempty"`
+	Required   bool   `json:"required"`
+	Position   int64  `json:"position"`
 }
 
 type BoardExportChecklistItem struct {
@@ -153,7 +154,7 @@ func (s *ContentService) ExportBoard(ctx context.Context, actor Identity, boardI
 	for _, field := range fields {
 		fieldByID[field.ID] = field
 		export.CustomFields = append(export.CustomFields, BoardExportField{
-			Label: field.Label, FieldType: string(field.Type), Required: field.Required, Position: field.Position,
+			Label: field.Label, FieldType: string(field.Type), Expression: field.Expression, Required: field.Required, Position: field.Position,
 		})
 	}
 	emailByUser := make(map[uuid.UUID]string, len(members))
@@ -258,7 +259,7 @@ func ExportBoardCSV(export BoardExport) ([]byte, error) {
 	header := []string{
 		"record_type", "id", "parent_id", "column", "title", "description", "position",
 		"start_at", "due_at", "estimate", "done", "blocked_by_card_id", "assignee_email",
-		"tags", "checklist", "custom_fields", "color", "field_type", "required",
+		"tags", "checklist", "custom_fields", "color", "field_type", "required", "expression",
 	}
 	if err := writer.Write(header); err != nil {
 		return nil, err
@@ -288,6 +289,7 @@ func ExportBoardCSV(export BoardExport) ([]byte, error) {
 		row[6] = fmt.Sprint(field.Position)
 		row[17] = field.FieldType
 		row[18] = fmt.Sprint(field.Required)
+		row[19] = field.Expression
 		if err := writer.Write(row); err != nil {
 			return nil, err
 		}
@@ -402,7 +404,7 @@ func ParseBoardCSV(data []byte) (BoardExport, error) {
 				return BoardExport{}, domain.Invalid("data", fmt.Sprintf("row %d: invalid required flag", rowNumber))
 			}
 			export.CustomFields = append(export.CustomFields, BoardExportField{
-				Label: cell(row, "title"), FieldType: cell(row, "field_type"), Required: requiredFlag, Position: position,
+				Label: cell(row, "title"), FieldType: cell(row, "field_type"), Expression: cell(row, "expression"), Required: requiredFlag, Position: position,
 			})
 		case "card":
 			position, err := parseOptionalInt64(cell(row, "position"), 0)
@@ -655,11 +657,19 @@ func (s *ContentService) ImportBoard(ctx context.Context, actor Identity, boardI
 	for i, item := range export.CustomFields {
 		label := domain.NormalizeCustomFieldLabel(item.Label)
 		kind := domain.NormalizeCustomFieldType(item.FieldType)
+		expression := domain.NormalizeCustomFieldExpression(item.Expression)
 		if err := domain.ValidateCustomFieldLabel(label); err != nil {
 			return BoardImportResult{}, domain.Invalid("custom_fields", fmt.Sprintf("custom field %d: %v", i+1, err))
 		}
 		if err := domain.ValidateCustomFieldType(kind); err != nil {
 			return BoardImportResult{}, domain.Invalid("custom_fields", fmt.Sprintf("custom field %q: %v", label, err))
+		}
+		if kind == domain.CustomFieldFormula {
+			if err := domain.ValidateCustomFieldExpression(expression); err != nil {
+				return BoardImportResult{}, domain.Invalid("custom_fields", fmt.Sprintf("custom field %q: %v", label, err))
+			}
+		} else {
+			expression = ""
 		}
 		key := strings.ToLower(label)
 		if seenFields[key] && !existingFieldLabels[key] {
@@ -687,9 +697,15 @@ func (s *ContentService) ImportBoard(ctx context.Context, actor Identity, boardI
 		fieldMap[key] = id
 		fieldTypes[key] = kind
 		fieldsToCreate = append(fieldsToCreate, domain.BoardCustomField{
-			ID: id, BoardID: boardID, Label: label, Type: kind, Required: item.Required,
+			ID: id, BoardID: boardID, Label: label, Type: kind, Expression: expression, Required: item.Required,
 			Position: position, CreatedAt: now, UpdatedAt: now,
 		})
+	}
+
+	allFields := append([]domain.BoardCustomField(nil), existingFields...)
+	allFields = append(allFields, fieldsToCreate...)
+	if err := validateFormulaFields(allFields); err != nil {
+		return BoardImportResult{}, err
 	}
 
 	// Validate all cards and build the dependency map before touching the DB.
@@ -792,6 +808,9 @@ func (s *ContentService) ImportBoard(ctx context.Context, actor Identity, boardI
 			fieldID, ok := fieldMap[key]
 			if !ok {
 				return BoardImportResult{}, domain.Invalid("cards", fmt.Sprintf("card %q references unknown custom field %q", source.ID, label))
+			}
+			if fieldTypes[key] == domain.CustomFieldFormula {
+				continue
 			}
 			value, err := domain.NormalizeCustomFieldValue(fieldTypes[key], raw)
 			if err != nil {

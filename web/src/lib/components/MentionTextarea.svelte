@@ -10,7 +10,8 @@
 		maxlength = 20000,
 		placeholder = '',
 		ariaLabel = 'Text',
-		onblur
+		onblur,
+		members
 	}: {
 		value?: string;
 		rows?: number;
@@ -18,9 +19,11 @@
 		placeholder?: string;
 		ariaLabel?: string;
 		onblur?: () => void;
+		members?: Member[];
 	} = $props();
 
 	const store = getContext<BoardStore>('board');
+	const availableMembers = $derived(members ?? store.members);
 
 	let textarea: HTMLTextAreaElement | undefined = $state();
 	let query = $state<string | null>(null);
@@ -30,7 +33,7 @@
 	const suggestions = $derived.by(() => {
 		if (query === null) return [];
 		const needle = query.toLowerCase();
-		return store.members
+		return availableMembers
 			.filter(
 				(member) =>
 					member.display_name.toLowerCase().includes(needle) ||
@@ -103,7 +106,7 @@
 		}}></textarea>
 
 	{#if query !== null && suggestions.length > 0}
-		<ul class="suggestions" role="listbox" aria-label="Mention a board member">
+		<ul class="suggestions" role="listbox" aria-label="Mention a member">
 			{#each suggestions as member, index (member.user_id)}
 				<li>
 					<button

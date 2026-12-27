@@ -550,3 +550,40 @@ func cardFilter(
 		Offset:     offset,
 	}, nil
 }
+
+type setCardAssigneesInput struct {
+	CardID string `path:"cardID" format:"uuid"`
+	Body   struct {
+		UserIDs []string `json:"user_ids"`
+	}
+}
+
+func registerCardAssigneeRoute(api huma.API, deps Deps) {
+	huma.Register(api, huma.Operation{
+		OperationID: "cards-assignees-set",
+		Method:      http.MethodPut,
+		Path:        "/v1/cards/{cardID}/assignees",
+		Summary:     "Set card assignees",
+		Description: "Replaces the card's assignees with the provided board members. An empty list clears assignees.",
+		Tags:        []string{"Cards"},
+		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity},
+	}, func(ctx context.Context, in *setCardAssigneesInput) (*cardOutput, error) {
+		identity, err := requireIdentity(ctx)
+		if err != nil {
+			return nil, apiError(ctx, deps.Logger, err)
+		}
+		cardID, err := parseUUID(in.CardID)
+		if err != nil {
+			return nil, err
+		}
+		userIDs, err := parseUUIDList(in.Body.UserIDs)
+		if err != nil {
+			return nil, err
+		}
+		view, err := deps.Content.SetCardAssignees(ctx, identity, cardID, userIDs)
+		if err != nil {
+			return nil, apiError(ctx, deps.Logger, err)
+		}
+		return &cardOutput{Body: newCardViewDTO(&view)}, nil
+	})
+}

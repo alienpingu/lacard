@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Card, ColumnView, Member } from '../api/types';
 
-import { boardStats, columnPointTotals, limitChartSeries } from './stats';
+import { boardPointStats, boardStats, columnPointTotals, limitChartSeries } from './stats';
 
 const now = new Date('2026-12-07T12:00:00Z');
 
@@ -150,5 +150,44 @@ describe('limitChartSeries', () => {
 			{ label: 'Done', value: 1 }
 		];
 		expect(limitChartSeries(series)).toEqual(series);
+	});
+});
+
+function columnsFixture(): ColumnView[] {
+	return [
+		{
+			id: 'column-1',
+			board_id: 'board-1',
+			title: 'Todo',
+			position: 1024,
+			cards: [],
+			created_at: '',
+			updated_at: ''
+		}
+	];
+}
+
+describe('boardPointStats', () => {
+	it('groups points and completed/remaining totals by board prefix', () => {
+		const columns = [
+			{
+				...columnsFixture()[0],
+				title: 'Alpha · Todo',
+				cards: [card({ id: 'a', estimate: 5 }), card({ id: 'b', estimate: 2, done: true })]
+			},
+			{
+				...columnsFixture()[0],
+				id: 'col-b',
+				title: 'Beta · Todo',
+				cards: [card({ id: 'c', estimate: 3 })]
+			}
+		];
+		expect(boardPointStats(columns)).toEqual([
+			{ key: 'Alpha', label: 'Alpha', total: 7, completed: 2, remaining: 5 },
+			{ key: 'Beta', label: 'Beta', total: 3, completed: 0, remaining: 3 }
+		]);
+		expect(boardPointStats(columnsFixture(), 'Roadmap')).toEqual([
+			{ key: 'Roadmap', label: 'Roadmap', total: 0, completed: 0, remaining: 0 }
+		]);
 	});
 });

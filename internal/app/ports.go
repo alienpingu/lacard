@@ -144,6 +144,9 @@ type CardRepository interface {
 	MaxCardPosition(ctx context.Context, columnID, parentID *uuid.UUID) (int64, error)
 	CardDepth(ctx context.Context, id uuid.UUID) (int, error)
 	CardDescendantSummary(ctx context.Context, id uuid.UUID) (estimate float64, count int, err error)
+	CardAssigneeIDs(ctx context.Context, cardID uuid.UUID) ([]uuid.UUID, error)
+	CardAssigneeIDsByBoard(ctx context.Context, boardID uuid.UUID) (map[uuid.UUID][]uuid.UUID, error)
+	ReplaceCardAssignees(ctx context.Context, cardID uuid.UUID, userIDs []uuid.UUID, at time.Time) error
 	BlockingChainContains(ctx context.Context, startID, targetID uuid.UUID) (bool, error)
 	CardsBlockedBy(ctx context.Context, blockerID uuid.UUID) ([]domain.Card, error)
 }

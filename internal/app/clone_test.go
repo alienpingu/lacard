@@ -303,3 +303,15 @@ func TestCloneCardRemapsInternalBlocker(t *testing.T) {
 	}
 	_ = parent
 }
+
+func (s *cloneStore) CardAssigneeIDs(context.Context, uuid.UUID) ([]uuid.UUID, error) {
+	return nil, nil
+}
+
+func (s *cloneStore) CardAssigneeIDsByBoard(context.Context, uuid.UUID) (map[uuid.UUID][]uuid.UUID, error) {
+	return nil, nil
+}
+
+func (s *cloneStore) ReplaceCardAssignees(context.Context, uuid.UUID, []uuid.UUID, time.Time) error {
+	return nil
+}

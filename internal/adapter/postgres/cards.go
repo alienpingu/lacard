@@ -226,7 +226,9 @@ func (s *Store) SearchCards(ctx context.Context, userID uuid.UUID, filter app.Ca
 		  AND ($2::uuid IS NULL OR c.board_id = $2)
 		  AND ($3::uuid IS NULL OR c.column_id = $3)
 		  AND ($4::uuid IS NULL OR c.parent_id = $4)
-		  AND ($5::uuid IS NULL OR c.assignee_id = $5)
+		  AND ($5::uuid IS NULL OR c.assignee_id = $5 OR EXISTS (
+		      SELECT 1 FROM card_assignees ca WHERE ca.card_id = c.id AND ca.user_id = $5
+		  ))
 		  AND ($6::uuid IS NULL OR EXISTS (
 		      SELECT 1 FROM card_tags ct WHERE ct.card_id = c.id AND ct.tag_id = $6
 		  ))
@@ -447,4 +449,64 @@ func (s *Store) CardsBlockedBy(ctx context.Context, blockerID uuid.UUID) ([]doma
 		cards = append(cards, card)
 	}
 	return cards, rows.Err()
+}
+
+// CardAssigneeIDs returns the ordered assignees for one card.
+func (s *Store) CardAssigneeIDs(ctx context.Context, cardID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := s.q(ctx).Query(ctx, `
+		SELECT user_id FROM card_assignees WHERE card_id = $1 ORDER BY created_at, user_id
+	`, cardID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// CardAssigneeIDsByBoard maps each card id to its ordered assignees.
+func (s *Store) CardAssigneeIDsByBoard(ctx context.Context, boardID uuid.UUID) (map[uuid.UUID][]uuid.UUID, error) {
+	rows, err := s.q(ctx).Query(ctx, `
+		SELECT ca.card_id, ca.user_id
+		FROM card_assignees ca
+		JOIN cards c ON c.id = ca.card_id
+		WHERE c.board_id = $1
+		ORDER BY ca.card_id, ca.created_at, ca.user_id
+	`, boardID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := make(map[uuid.UUID][]uuid.UUID)
+	for rows.Next() {
+		var cardID, userID uuid.UUID
+		if err := rows.Scan(&cardID, &userID); err != nil {
+			return nil, err
+		}
+		result[cardID] = append(result[cardID], userID)
+	}
+	return result, rows.Err()
+}
+
+// ReplaceCardAssignees replaces all assignees for a card.
+func (s *Store) ReplaceCardAssignees(ctx context.Context, cardID uuid.UUID, userIDs []uuid.UUID, at time.Time) error {
+	if _, err := s.q(ctx).Exec(ctx, `DELETE FROM card_assignees WHERE card_id = $1`, cardID); err != nil {
+		return writeError(err)
+	}
+	for _, userID := range userIDs {
+		if _, err := s.q(ctx).Exec(ctx, `
+			INSERT INTO card_assignees (card_id, user_id, created_at) VALUES ($1, $2, $3)
+			ON CONFLICT (card_id, user_id) DO NOTHING
+		`, cardID, userID, at); err != nil {
+			return writeError(err)
+		}
+	}
+	return nil
 }

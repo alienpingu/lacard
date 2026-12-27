@@ -29,7 +29,15 @@
 	const checklistDone = $derived(checklist.filter((item) => item.done).length);
 	const childrenDone = $derived(children.filter((child) => child.done).length);
 	const descendantTotal = $derived(card.descendant_count ?? children.length);
-	const assignee = $derived(store.member(card.assignee_id));
+	const assignees = $derived(
+		[
+			...new Set(
+				card.assignee_ids?.length ? card.assignee_ids : card.assignee_id ? [card.assignee_id] : []
+			)
+		]
+			.map((id) => store.member(id))
+			.filter((member): member is NonNullable<typeof member> => Boolean(member))
+	);
 	const blocker = $derived(
 		card.blocked_by_card_id ? store.findCard(card.blocked_by_card_id) : null
 	);
@@ -221,13 +229,20 @@
 		{/if}
 		{#if archived}<span class="archived-badge">Archived</span>{/if}
 		<div class="grow"></div>
-		{#if assignee}
-			<Avatar
-				name={assignee.display_name}
-				imageUrl={assignee.avatar_url ?? ''}
-				size={22}
-				title={assignee.email}
-			/>
+		{#if assignees.length > 0}
+			<div class="avatar-stack" aria-label="Assignees">
+				{#each assignees.slice(0, 3) as member (member.user_id)}
+					<Avatar
+						name={member.display_name}
+						imageUrl={member.avatar_url ?? ''}
+						size={22}
+						title={member.email}
+					/>
+				{/each}
+				{#if assignees.length > 3}
+					<span class="more-assignees">+{assignees.length - 3}</span>
+				{/if}
+			</div>
 		{/if}
 		<button
 			bind:this={triggerElement}
@@ -360,6 +375,28 @@
 </article>
 
 <style>
+	.avatar-stack {
+		display: inline-flex;
+		align-items: center;
+	}
+
+	.avatar-stack :global(.avatar) {
+		margin-left: -6px;
+		border: 1px solid var(--lacard-surface);
+	}
+
+	.avatar-stack :global(.avatar:first-child) {
+		margin-left: 0;
+	}
+
+	.more-assignees {
+		margin-left: -5px;
+		padding: 2px 5px;
+		border-radius: 999px;
+		background: var(--lacard-hover);
+		font-size: 0.62rem;
+	}
+
 	.card-menu-trigger {
 		display: inline-grid;
 		place-items: center;

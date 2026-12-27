@@ -34,7 +34,12 @@ export function cardMatches(card: Card, filters: BoardFilters, now = new Date())
 		if (!haystack.includes(query)) return false;
 	}
 
-	if (filters.assignee && card.assignee_id !== filters.assignee) return false;
+	const assignees = card.assignee_ids?.length
+		? card.assignee_ids
+		: card.assignee_id
+			? [card.assignee_id]
+			: [];
+	if (filters.assignee && !assignees.includes(filters.assignee)) return false;
 
 	if (filters.tag && !(card.tags ?? []).some((tag) => tag.id === filters.tag)) return false;
 
