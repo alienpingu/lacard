@@ -666,6 +666,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cards/{cardID}/assignees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set card assignees
+         * @description Replaces the card's assignees with the provided board members. An empty list clears assignees.
+         */
+        put: operations["cards-assignees-set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cards/{cardID}/checklist": {
         parameters: {
             query?: never;
@@ -1503,6 +1523,7 @@ export interface components {
             /** Format: date-time */
             archived_at?: string;
             assignee_id?: string;
+            assignee_ids?: string[] | null;
             blocked: boolean;
             blocked_by_card_id?: string;
             board_id: string;
@@ -1714,8 +1735,9 @@ export interface components {
             body: string;
         };
         CreateCustomFieldInputBody: {
+            expression?: string;
             /** @enum {string} */
-            field_type: "text" | "number";
+            field_type: "text" | "number" | "formula";
             label: string;
             required?: boolean;
         };
@@ -1747,6 +1769,7 @@ export interface components {
             board_id: string;
             /** Format: date-time */
             created_at: string;
+            expression?: string;
             field_type: string;
             id: string;
             label: string;
@@ -1965,6 +1988,9 @@ export interface components {
         SessionOutputBody: {
             user: components["schemas"]["UserDTO"];
         };
+        SetCardAssigneesInputBody: {
+            user_ids: string[] | null;
+        };
         SetCardTagsInputBody: {
             tag_ids: string[] | null;
         };
@@ -2130,8 +2156,9 @@ export interface components {
             body: string;
         };
         UpdateCustomFieldInputBody: {
+            expression?: string;
             /** @enum {string} */
-            field_type?: "text" | "number";
+            field_type?: "text" | "number" | "formula";
             label?: string;
             required?: boolean;
         };
@@ -4939,6 +4966,77 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardDTO"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "cards-assignees-set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cardID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCardAssigneesInputBody"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

@@ -19,26 +19,28 @@ const (
 type CustomFieldType string
 
 const (
-	CustomFieldText   CustomFieldType = "text"
-	CustomFieldNumber CustomFieldType = "number"
+	CustomFieldText    CustomFieldType = "text"
+	CustomFieldNumber  CustomFieldType = "number"
+	CustomFieldFormula CustomFieldType = "formula"
 )
 
 // Valid reports whether t is a supported custom field type.
 func (t CustomFieldType) Valid() bool {
-	return t == CustomFieldText || t == CustomFieldNumber
+	return t == CustomFieldText || t == CustomFieldNumber || t == CustomFieldFormula
 }
 
 // BoardCustomField is a board-scoped custom field definition shared by every
 // card on the board. Each card stores its own value for the field.
 type BoardCustomField struct {
-	ID        uuid.UUID
-	BoardID   uuid.UUID
-	Label     string
-	Type      CustomFieldType
-	Required  bool
-	Position  int64
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID         uuid.UUID
+	BoardID    uuid.UUID
+	Label      string
+	Type       CustomFieldType
+	Expression string
+	Required   bool
+	Position   int64
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 // CardCustomFieldValue is one card's value for a custom field.
@@ -73,7 +75,7 @@ func NormalizeCustomFieldType(raw string) CustomFieldType {
 // ValidateCustomFieldType rejects unknown field types.
 func ValidateCustomFieldType(fieldType CustomFieldType) error {
 	if !fieldType.Valid() {
-		return Invalid("field_type", "must be text or number")
+		return Invalid("field_type", "must be text, number or formula")
 	}
 	return nil
 }
@@ -90,6 +92,8 @@ func NormalizeCustomFieldValue(fieldType CustomFieldType, raw string) (string, e
 		return "", Invalid("value", fmt.Sprintf("must be at most %d characters", MaxCustomFieldValueLength))
 	}
 	switch fieldType {
+	case CustomFieldFormula:
+		return "", Invalid("value", "formula fields are calculated")
 	case CustomFieldNumber:
 		number, err := strconv.ParseFloat(value, 64)
 		if err != nil || math.IsNaN(number) || math.IsInf(number, 0) {

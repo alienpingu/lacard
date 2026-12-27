@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 
-	import type { ChatMessage, ChatPage } from '$lib/api/types';
+	import type { ChatMessage, ChatPage, Member } from '$lib/api/types';
 	import { onUserEvent } from '$lib/realtime/user';
 	import { session } from '$lib/stores/session.svelte';
 	import { formatRelative } from '$lib/utils/date';
@@ -9,8 +9,9 @@
 	import Avatar from './Avatar.svelte';
 	import Icon from './Icon.svelte';
 	import MentionText from './MentionText.svelte';
+	import MentionTextarea from './MentionTextarea.svelte';
 
-	let { spaceId }: { spaceId: string } = $props();
+	let { spaceId, members = [] }: { spaceId: string; members?: Member[] } = $props();
 
 	let open = $state(false);
 	let loading = $state(false);
@@ -223,12 +224,14 @@
 			</div>
 
 			<form class="composer" onsubmit={send}>
-				<textarea
+				<MentionTextarea
 					bind:value={draft}
-					rows="2"
-					maxlength="4000"
-					placeholder="Message the space"
-					aria-label="Space chat message"></textarea>
+					rows={2}
+					maxlength={4000}
+					placeholder="Message the space — type @ to tag a member"
+					ariaLabel="Space chat message"
+					{members}
+				/>
 				<button type="submit" class="send" disabled={sending || !draft.trim()}>
 					<Icon name="send" size={14} />
 				</button>

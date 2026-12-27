@@ -44,7 +44,8 @@
 	let newTagName = $state('');
 	let newTagColor = $state(DEFAULT_TAG_COLOR);
 	let newFieldLabel = $state('');
-	let newFieldType = $state<'text' | 'number'>('text');
+	let newFieldType = $state<'text' | 'number' | 'formula'>('text');
+	let newFieldExpression = $state('');
 	let titleInput: HTMLInputElement | undefined = $state();
 	let modalElement: HTMLDivElement | undefined = $state();
 	let request = 0;
@@ -76,6 +77,18 @@
 		card?.blocked_by_card_id ? store.findCard(card.blocked_by_card_id) : null
 	);
 	const blockerOptions = $derived(card ? blockingCandidates(store.columns, card.id) : []);
+	const assignedIds = $derived(
+		card
+			? card.assignee_ids?.length
+				? card.assignee_ids
+				: card.assignee_id
+					? [card.assignee_id]
+					: []
+			: []
+	);
+	const unassignedMembers = $derived(
+		store.members.filter((member) => !assignedIds.includes(member.user_id))
+	);
 
 	$effect.pre(() => {
 		if (!store.dragging && !store.moving) childItems = children;
@@ -305,9 +318,31 @@
 		if (!(await save({ clear_blocked_by: true }))) restoreFields();
 	}
 
-	async function changeAssignee(event: Event): Promise<void> {
+	async function addAssignee(event: Event): Promise<void> {
+		if (!card) return;
 		const value = (event.currentTarget as HTMLSelectElement).value;
-		await save(value ? { assignee_id: value } : { clear_assignee: true });
+		if (!value) return;
+		(event.currentTarget as HTMLSelectElement).value = '';
+		if (assignedIds.includes(value)) return;
+		try {
+			await store.setCardAssignees(card.id, [...assignedIds, value]);
+			await load(true);
+		} catch {
+			// The store reports the error.
+		}
+	}
+
+	async function removeAssignee(userId: string): Promise<void> {
+		if (!card) return;
+		try {
+			await store.setCardAssignees(
+				card.id,
+				assignedIds.filter((id) => id !== userId)
+			);
+			await load(true);
+		} catch {
+			// The store reports the error.
+		}
 	}
 
 	async function toggleDone(): Promise<void> {
@@ -373,19 +408,42 @@
 		const label = newFieldLabel.trim();
 		if (!label) return;
 		try {
-			await store.createCustomField(label, newFieldType);
+			await store.createCustomField(
+				label,
+				newFieldType,
+				false,
+				newFieldType === 'formula' ? newFieldExpression : ''
+			);
 			newFieldLabel = '';
+			newFieldExpression = '';
 			await load(true);
 		} catch {
 			// The store reports the error.
 		}
 	}
 
-	async function renameCustomField(fieldId: string, current: string): Promise<void> {
-		const label = prompt('Field label', current)?.trim();
-		if (!label || label === current) return;
+	function insertFieldReference(label: string): void {
+		newFieldExpression = `${newFieldExpression}{${label}}`;
+	}
+
+	async function renameCustomField(field: {
+		id: string;
+		label: string;
+		field_type: string;
+		expression?: string;
+	}): Promise<void> {
+		const label = prompt('Field label', field.label)?.trim();
+		if (!label) return;
+		const patch: { label?: string; expression?: string } = {};
+		if (label !== field.label) patch.label = label;
+		if (field.field_type === 'formula') {
+			const expression = prompt('Formula expression', field.expression ?? '')?.trim();
+			if (expression === undefined) return;
+			if (expression !== (field.expression ?? '')) patch.expression = expression;
+		}
+		if (Object.keys(patch).length === 0) return;
 		try {
-			await store.updateCustomField(fieldId, { label });
+			await store.updateCustomField(field.id, patch);
 			await load(true);
 		} catch {
 			// The store reports the error.
@@ -776,13 +834,34 @@
 					</div>
 
 					<section class="side-section">
-						<label class="label" for="card-assignee">Assignee</label>
-						<select id="card-assignee" value={card.assignee_id ?? ''} onchange={changeAssignee}>
-							<option value="">Unassigned</option>
-							{#each store.members as member (member.user_id)}
-								<option value={member.user_id}>{member.display_name}</option>
-							{/each}
-						</select>
+						<span class="label">Assignees</span>
+						{#if assignedIds.length > 0}
+							<div class="assignee-chips">
+								{#each assignedIds as userId (userId)}
+									{@const member = store.member(userId)}
+									<span class="assignee-chip">
+										{member?.display_name ?? userId}
+										<button
+											type="button"
+											aria-label={`Remove ${member?.display_name ?? 'assignee'}`}
+											onclick={() => void removeAssignee(userId)}
+										>
+											×
+										</button>
+									</span>
+								{/each}
+							</div>
+						{:else}
+							<p class="muted">Unassigned</p>
+						{/if}
+						{#if unassignedMembers.length > 0}
+							<select id="card-assignee" value="" aria-label="Add assignee" onchange={addAssignee}>
+								<option value="">Add assignee…</option>
+								{#each unassignedMembers as member (member.user_id)}
+									<option value={member.user_id}>{member.display_name}</option>
+								{/each}
+							</select>
+						{/if}
 					</section>
 
 					<section class="side-section side-grid">
@@ -926,6 +1005,9 @@
 								<label class="custom-field-label" for={`field-${field.id}`}>
 									{field.label}{#if field.required}
 										*{/if}
+									{#if field.field_type === 'formula'}
+										<small title={field.expression ?? ''}> = {field.expression}</small>
+									{/if}
 								</label>
 								<div class="inline">
 									<input
@@ -933,7 +1015,13 @@
 										type={field.field_type === 'number' ? 'number' : 'text'}
 										step={field.field_type === 'number' ? 'any' : undefined}
 										value={card.custom_field_values?.[field.id] ?? ''}
-										placeholder={field.field_type === 'number' ? 'Number' : 'Text'}
+										placeholder={field.field_type === 'formula'
+											? 'Calculated'
+											: field.field_type === 'number'
+												? 'Number'
+												: 'Text'}
+										readonly={field.field_type === 'formula'}
+										aria-readonly={field.field_type === 'formula'}
 										onchange={(event) =>
 											void setCustomFieldValue(field.id, event.currentTarget.value)}
 									/>
@@ -941,7 +1029,7 @@
 										type="button"
 										class="icon-button"
 										aria-label={`Rename ${field.label}`}
-										onclick={() => void renameCustomField(field.id, field.label)}
+										onclick={() => void renameCustomField(field)}
 									>
 										<Icon name="edit" size={13} />
 									</button>
@@ -966,9 +1054,27 @@
 							<select bind:value={newFieldType} aria-label="New field type">
 								<option value="text">Text</option>
 								<option value="number">Number</option>
+								<option value="formula">Formula</option>
 							</select>
 							<button type="submit" class="small">Add field</button>
 						</form>
+						{#if newFieldType === 'formula'}
+							<div class="formula-builder">
+								<input
+									bind:value={newFieldExpression}
+									placeholder={'{Prezzo} * {Quantita}'}
+									aria-label="Formula expression"
+									maxlength="500"
+								/>
+								<div class="field-refs">
+									{#each store.customFields.filter((item) => item.field_type !== 'formula') as item (item.id)}
+										<button type="button" onclick={() => insertFieldReference(item.label)}>
+											{item.label}
+										</button>
+									{/each}
+								</div>
+							</div>
+						{/if}
 					</section>
 
 					<section class="side-section">
@@ -1194,6 +1300,72 @@
 		min-width: 0;
 		padding-left: 20px;
 		border-left: 1px solid var(--lacard-border);
+	}
+
+	.assignee-chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 5px;
+		margin-bottom: 5px;
+	}
+
+	.assignee-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		padding: 2px 7px;
+		border: 1px solid var(--lacard-border);
+		border-radius: 999px;
+		background: var(--lacard-hover);
+		font-size: 0.72rem;
+	}
+
+	.assignee-chip button {
+		display: inline-grid;
+		place-items: center;
+		width: 15px;
+		height: 15px;
+		padding: 0;
+		border: 0;
+		border-radius: 50%;
+		background: transparent;
+		color: inherit;
+		line-height: 1;
+	}
+
+	.assignee-chip button:hover {
+		background: var(--lacard-border);
+	}
+
+	.formula-builder {
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+		margin-top: 6px;
+	}
+
+	.formula-builder input {
+		width: 100%;
+		font-size: 0.75rem;
+	}
+
+	.field-refs {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+	}
+
+	.field-refs button {
+		padding: 2px 6px;
+		border: 1px solid var(--lacard-border);
+		border-radius: 999px;
+		background: transparent;
+		color: inherit;
+		font-size: 0.68rem;
+	}
+
+	.field-refs button:hover {
+		background: var(--lacard-hover);
 	}
 
 	.side-section {

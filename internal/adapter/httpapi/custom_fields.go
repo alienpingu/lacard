@@ -11,20 +11,21 @@ import (
 )
 
 type customFieldDTO struct {
-	ID        string    `json:"id"`
-	BoardID   string    `json:"board_id"`
-	Label     string    `json:"label"`
-	FieldType string    `json:"field_type"`
-	Required  bool      `json:"required"`
-	Position  int64     `json:"position"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID         string    `json:"id"`
+	BoardID    string    `json:"board_id"`
+	Label      string    `json:"label"`
+	FieldType  string    `json:"field_type"`
+	Expression string    `json:"expression,omitempty"`
+	Required   bool      `json:"required"`
+	Position   int64     `json:"position"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 func newCustomFieldDTO(field domain.BoardCustomField) customFieldDTO {
 	return customFieldDTO{
 		ID: field.ID.String(), BoardID: field.BoardID.String(), Label: field.Label,
-		FieldType: string(field.Type), Required: field.Required, Position: field.Position,
+		FieldType: string(field.Type), Expression: field.Expression, Required: field.Required, Position: field.Position,
 		CreatedAt: field.CreatedAt.UTC(), UpdatedAt: field.UpdatedAt.UTC(),
 	}
 }
@@ -32,9 +33,10 @@ func newCustomFieldDTO(field domain.BoardCustomField) customFieldDTO {
 type createCustomFieldInput struct {
 	BoardID string `path:"boardID" format:"uuid"`
 	Body    struct {
-		Label     string `json:"label" minLength:"1" maxLength:"100"`
-		FieldType string `json:"field_type" enum:"text,number"`
-		Required  bool   `json:"required,omitempty"`
+		Label      string `json:"label" minLength:"1" maxLength:"100"`
+		FieldType  string `json:"field_type" enum:"text,number,formula"`
+		Expression string `json:"expression,omitempty" maxLength:"500"`
+		Required   bool   `json:"required,omitempty"`
 	}
 }
 
@@ -49,9 +51,10 @@ type customFieldPathInput struct {
 type updateCustomFieldInput struct {
 	FieldID string `path:"fieldID" format:"uuid"`
 	Body    struct {
-		Label     *string `json:"label,omitempty" minLength:"1" maxLength:"100"`
-		FieldType *string `json:"field_type,omitempty" enum:"text,number"`
-		Required  *bool   `json:"required,omitempty"`
+		Label      *string `json:"label,omitempty" minLength:"1" maxLength:"100"`
+		FieldType  *string `json:"field_type,omitempty" enum:"text,number,formula"`
+		Expression *string `json:"expression,omitempty" maxLength:"500"`
+		Required   *bool   `json:"required,omitempty"`
 	}
 }
 
@@ -90,7 +93,7 @@ func registerCustomFieldRoutes(api huma.API, deps Deps) {
 		if err != nil {
 			return nil, err
 		}
-		field, err := deps.Content.CreateCustomField(ctx, identity, boardID, in.Body.Label, in.Body.FieldType, in.Body.Required)
+		field, err := deps.Content.CreateCustomField(ctx, identity, boardID, in.Body.Label, in.Body.FieldType, in.Body.Required, in.Body.Expression)
 		if err != nil {
 			return nil, apiError(ctx, deps.Logger, err)
 		}
@@ -113,7 +116,7 @@ func registerCustomFieldRoutes(api huma.API, deps Deps) {
 		if err != nil {
 			return nil, err
 		}
-		field, err := deps.Content.UpdateCustomField(ctx, identity, fieldID, in.Body.Label, in.Body.FieldType, in.Body.Required)
+		field, err := deps.Content.UpdateCustomField(ctx, identity, fieldID, in.Body.Label, in.Body.FieldType, in.Body.Required, in.Body.Expression)
 		if err != nil {
 			return nil, apiError(ctx, deps.Logger, err)
 		}

@@ -18,10 +18,14 @@
 
 <style>
 	.mention {
-		padding: 0 3px;
-		border-radius: 4px;
-		background: color-mix(in srgb, var(--element-active-color) 14%, transparent);
+		display: inline-block;
+		padding: 0 5px;
+		border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+		border-radius: 999px;
+		background: var(--accent-soft);
+		color: var(--accent-hover);
 		font-weight: 600;
+		line-height: 1.35;
 	}
 
 	.link {

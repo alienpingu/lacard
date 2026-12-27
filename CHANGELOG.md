@@ -4,6 +4,21 @@ All notable changes to LaCard are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions use
 semantic versioning.
 
+## v0.1.12 — 2026-12-27
+
+### Added
+
+- **Multiple assignees** — additive `card_assignees` migration with backfill, `PUT /v1/cards/{cardID}/assignees`, snapshot/card DTO `assignee_ids`, multi-assignee chips picker, avatar stacks, assignee filter/My cards coverage and copy/clone support. Refs LC-085.
+- **Formula custom fields** — additive `expression` migration and `formula` field type with `{Field}` references, safe + - * / parentheses evaluator, validation/cycle rejection, computed values in snapshots/cards, read-only UI with reference picker and export/import/copy support. Refs LC-086.
+- **Tag users in chat** — @ mention autocomplete in board chat and space chat using the relevant board/space member list, with mention chips and existing mention notifications. Refs LC-085.
+- **Public issue form link** — “Report an issue” link to `https://pipe.solovera.work/form/lacard-issue` in the user menu and sidebar. Refs LC-087.
+- **Board-level analytics** — points by board bar chart, completed vs remaining dual bar chart and points-by-board donut using board-level totals (Top 8 + Other). Refs LC-088.
+
+### Changed
+
+- **New LaCard logo icons** — regenerated `favicon.ico`, `icon.png`, `icon-192.png`, `icon-512.png` and `apple-touch-icon.png` (180×180) from `web/static/brand/lacard-logo.png` and updated manifest/layout links. Refs LC-088.
+- Bumped the web package version to 0.1.12.
+
 ## v0.1.11 — 2026-12-23
 
 ### Changed

@@ -9,6 +9,7 @@
 	import Avatar from './Avatar.svelte';
 	import Icon from './Icon.svelte';
 	import MentionText from './MentionText.svelte';
+	import MentionTextarea from './MentionTextarea.svelte';
 
 	let { store }: { store: BoardStore } = $props();
 
@@ -218,12 +219,14 @@
 			</div>
 
 			<form class="composer" onsubmit={send}>
-				<textarea
+				<MentionTextarea
 					bind:value={draft}
-					rows="2"
-					maxlength="4000"
-					placeholder="Message the board"
-					aria-label="Board chat message"></textarea>
+					rows={2}
+					maxlength={4000}
+					placeholder="Message the board — type @ to tag a member"
+					ariaLabel="Board chat message"
+					members={store.members}
+				/>
 				<button type="submit" class="send" disabled={sending || !draft.trim()}>
 					<Icon name="send" size={14} />
 				</button>

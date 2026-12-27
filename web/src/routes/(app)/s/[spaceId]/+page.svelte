@@ -246,7 +246,7 @@
 					onSelect={(id) => (spaceView = id as SpaceView)}
 				/>
 			</div>
-			<SpaceChatPanel {spaceId} />
+			<SpaceChatPanel {spaceId} members={space.members ?? []} />
 		</div>
 
 		{#if spaceView === 'manage'}

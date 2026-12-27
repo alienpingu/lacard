@@ -114,18 +114,26 @@ export function boardStats(
 		}
 
 		if (card.blocked) stats.blocked += 1;
-		if (!card.assignee_id) stats.unassigned += 1;
+		const cardAssignees = card.assignee_ids?.length
+			? card.assignee_ids
+			: card.assignee_id
+				? [card.assignee_id]
+				: [];
+		if (cardAssignees.length === 0) stats.unassigned += 1;
 		stats.comments += card.comment_count ?? 0;
 
-		const assigneeKey = card.assignee_id ?? 'unassigned';
-		const assigneeLabel = card.assignee_id
-			? (memberNames.get(card.assignee_id) ?? 'Unknown member')
-			: 'Unassigned';
-		const assignee = bucket(byAssignee, assigneeKey, assigneeLabel);
-		assignee.total += 1;
-		assignee.estimate += estimate;
-		if (card.done) assignee.done += 1;
-		if (state === 'overdue') assignee.overdue += 1;
+		const assigneeIds = cardAssignees.length > 0 ? cardAssignees : [null];
+		for (const assigneeId of assigneeIds) {
+			const assigneeKey = assigneeId ?? 'unassigned';
+			const assigneeLabel = assigneeId
+				? (memberNames.get(assigneeId) ?? 'Unknown member')
+				: 'Unassigned';
+			const assignee = bucket(byAssignee, assigneeKey, assigneeLabel);
+			assignee.total += 1;
+			assignee.estimate += estimate;
+			if (card.done) assignee.done += 1;
+			if (state === 'overdue') assignee.overdue += 1;
+		}
 
 		for (const tag of card.tags ?? []) {
 			const tagBucket = bucket(byTag, tag.id, tag.name);
@@ -170,4 +178,41 @@ export function limitChartSeries(series: ChartSeries[], limit = 8): ChartSeries[
 	const rest = ranked.slice(limit);
 	const otherValue = rest.reduce((sum, item) => sum + item.value, 0);
 	return [...top, { label: 'Other', value: otherValue }];
+}
+
+export type BoardPointBucket = {
+	key: string;
+	label: string;
+	total: number;
+	completed: number;
+	remaining: number;
+};
+
+/**
+ * Aggregates point estimates per board. Space views prefix column titles with
+ * the board name ("Board · Column"); board views use the fallback board name.
+ */
+export function boardPointStats(
+	columns: ColumnView[],
+	fallbackLabel = 'Board'
+): BoardPointBucket[] {
+	const buckets = new Map<string, BoardPointBucket>();
+	for (const column of columns) {
+		const separator = column.title.indexOf(' · ');
+		const label = separator >= 0 ? column.title.slice(0, separator) : fallbackLabel;
+		let bucket = buckets.get(label);
+		if (!bucket) {
+			bucket = { key: label, label, total: 0, completed: 0, remaining: 0 };
+			buckets.set(label, bucket);
+		}
+		for (const { card } of flattenCards([column])) {
+			const estimate = card.estimate ?? 0;
+			bucket.total += estimate;
+			if (card.done) bucket.completed += estimate;
+		}
+	}
+	return [...buckets.values()].map((bucket) => ({
+		...bucket,
+		remaining: Math.max(0, bucket.total - bucket.completed)
+	}));
 }

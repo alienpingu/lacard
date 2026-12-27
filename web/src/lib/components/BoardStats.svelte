@@ -5,46 +5,64 @@
 	import type { BoardStore } from '$lib/stores/board.svelte';
 	import { formatEstimate } from '$lib/utils/date';
 	import { chartPalette } from '$lib/utils/palette';
-	import {
-		boardStats,
-		columnPointTotals,
-		limitChartSeries,
-		type StatBucket
-	} from '$lib/utils/stats';
+	import { boardPointStats, boardStats, type StatBucket } from '$lib/utils/stats';
 
 	import Icon from './Icon.svelte';
 	import ObcBarChart from './openbridge/ObcBarChart.svelte';
 	import ObcDonutChart from './openbridge/ObcDonutChart.svelte';
+	import ObcDualBarChart from './openbridge/ObcDualBarChart.svelte';
 	import ObcProgressBar from './openbridge/ObcProgressBar.svelte';
 
 	let {
 		columns,
-		filtered = false
+		filtered = false,
+		boardName
 	}: {
 		columns: ColumnView[];
 		filtered?: boolean;
+		boardName?: string;
 	} = $props();
 
 	const store = getContext<BoardStore>('board');
 	const stats = $derived(boardStats(columns, store.members));
-	const columnPalette = $derived(chartPalette());
-	const columnSlices = $derived(
-		limitChartSeries(
-			stats.byColumn
-				.map((bucket) => ({ label: bucket.label, value: bucket.total }))
-				.filter((slice) => slice.value > 0)
-		).map((slice, index) => ({
-			...slice,
-			color:
-				slice.label === 'Other'
-					? 'var(--lacard-muted)'
-					: columnPalette[index % columnPalette.length]
-		}))
+	const boardPoints = $derived(boardPointStats(columns, boardName ?? store.board?.name ?? 'Board'));
+	const chartBoardPoints = $derived.by(() => {
+		if (boardPoints.length <= 8) return boardPoints;
+		const ranked = [...boardPoints].sort(
+			(a, b) => b.total - a.total || a.label.localeCompare(b.label)
+		);
+		const top = ranked.slice(0, 8);
+		const rest = ranked.slice(8);
+		return [
+			...top,
+			{
+				key: 'Other',
+				label: 'Other',
+				total: rest.reduce((sum, item) => sum + item.total, 0),
+				completed: rest.reduce((sum, item) => sum + item.completed, 0),
+				remaining: rest.reduce((sum, item) => sum + item.remaining, 0)
+			}
+		];
+	});
+	const boardPalette = $derived(chartPalette());
+	const boardSlices = $derived(
+		chartBoardPoints
+			.map((bucket) => ({ label: bucket.label, value: bucket.total }))
+			.filter((slice) => slice.value > 0)
+			.map((slice, index) => ({
+				...slice,
+				color:
+					slice.label === 'Other'
+						? 'var(--lacard-muted)'
+						: boardPalette[index % boardPalette.length]
+			}))
 	);
-	const columnData = $derived(columnSlices.map(({ label, value }) => ({ label, value })));
-	const columnPoints = $derived(limitChartSeries(columnPointTotals(columns)));
-	const columnColors = $derived(columnSlices.map((slice) => slice.color));
-	const compactDonut = $derived(columnSlices.length > 6);
+	const boardData = $derived(boardSlices.map(({ label, value }) => ({ label, value })));
+	const boardColors = $derived(boardSlices.map((slice) => slice.color));
+	const compactDonut = $derived(boardSlices.length > 6);
+	const pointsCompletion = $derived(
+		stats.estimateTotal > 0 ? (stats.estimateDone / stats.estimateTotal) * 100 : 0
+	);
 
 	function percent(bucket: StatBucket): number {
 		return bucket.total === 0 ? 0 : (bucket.done / bucket.total) * 100;
@@ -93,33 +111,53 @@
 	</section>
 
 	<section class="panel chart-panel">
-		<h2><Icon name="chart" size={15} /> Points by column</h2>
-		{#if columns.length === 0}
-			<p class="muted">No columns yet.</p>
+		<h2><Icon name="chart" size={15} /> Points by board</h2>
+		{#if boardPoints.length === 0}
+			<p class="muted">No boards yet.</p>
 		{:else}
-			<ObcBarChart data={columnPoints} unit="pt" label="Points by column" />
+			<ObcBarChart
+				data={chartBoardPoints.map((bucket) => ({ label: bucket.label, value: bucket.total }))}
+				unit="pt"
+				label="Points by board"
+			/>
+		{/if}
+	</section>
+
+	<section class="panel chart-panel">
+		<h2><Icon name="chart" size={15} /> Completed vs remaining points</h2>
+		{#if boardPoints.length === 0}
+			<p class="muted">No boards yet.</p>
+		{:else}
+			<ObcDualBarChart
+				data={chartBoardPoints.map((bucket) => ({
+					label: bucket.label,
+					completed: bucket.completed,
+					remaining: bucket.remaining
+				}))}
+				unit="pt"
+			/>
 		{/if}
 	</section>
 
 	<section class="panels">
 		<div class="panel">
-			<h2><Icon name="chart" size={15} /> Cards by column</h2>
+			<h2><Icon name="chart" size={15} /> Points by board</h2>
 			<ObcProgressBar
-				value={stats.completion}
-				label={`${stats.done} of ${stats.total} cards done`}
+				value={pointsCompletion}
+				label={`${formatEstimate(stats.estimateDone)} of ${formatEstimate(stats.estimateTotal)} points completed`}
 			/>
 			<div class="chart-wrap">
-				{#if stats.total > 0}
+				{#if boardSlices.length > 0}
 					<ObcDonutChart
-						data={columnData}
-						centerLabel="Cards"
-						colors={columnColors}
+						data={boardData}
+						centerLabel="Points"
+						colors={boardColors}
 						compact={compactDonut}
 					/>
 					{#if compactDonut}
-						<ul class="donut-legend" aria-label="Cards by column legend">
-							{#each columnSlices as slice (slice.label)}
-								<li title={`${slice.label}: ${slice.value}`}>
+						<ul class="donut-legend" aria-label="Points by board legend">
+							{#each boardSlices as slice (slice.label)}
+								<li title={`${slice.label}: ${slice.value} pt`}>
 									<span class="legend-dot" style={`--dot:${slice.color}`}></span>
 									<span class="legend-label">{slice.label}</span>
 									<span class="legend-value">{slice.value}</span>
@@ -128,7 +166,7 @@
 						</ul>
 					{/if}
 				{:else}
-					<p class="muted">No cards in any column.</p>
+					<p class="muted">No estimated points yet.</p>
 				{/if}
 			</div>
 		</div>

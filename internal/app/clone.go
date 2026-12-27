@@ -24,11 +24,12 @@ type CloneCardCommand struct {
 }
 
 type cloneNode struct {
-	source    domain.Card
-	id        uuid.UUID
-	children  []*cloneNode
-	checklist []domain.ChecklistItem
-	tagIDs    []uuid.UUID
+	source      domain.Card
+	id          uuid.UUID
+	children    []*cloneNode
+	checklist   []domain.ChecklistItem
+	tagIDs      []uuid.UUID
+	assigneeIDs []uuid.UUID
 }
 
 // CloneCard duplicates a card and, by default, its entire descendant subtree
@@ -182,14 +183,27 @@ func (s *ContentService) CloneCard(ctx context.Context, actor Identity, cardID u
 				card.ParentID = &parentID
 			}
 			card.BlockedByCardID = nil
-			if crossBoard && card.AssigneeID != nil {
-				if _, err := s.boards.Role(txCtx, destinationBoardID, *card.AssigneeID); err != nil {
-					if errors.Is(err, domain.ErrNotFound) {
-						card.AssigneeID = nil
-					} else {
+			var allowedAssignees []uuid.UUID
+			sourceAssignees := node.assigneeIDs
+			if len(sourceAssignees) == 0 && card.AssigneeID != nil {
+				sourceAssignees = []uuid.UUID{*card.AssigneeID}
+			}
+			for _, assigneeID := range sourceAssignees {
+				if crossBoard {
+					if _, err := s.boards.Role(txCtx, destinationBoardID, assigneeID); err != nil {
+						if errors.Is(err, domain.ErrNotFound) {
+							continue
+						}
 						return err
 					}
 				}
+				allowedAssignees = append(allowedAssignees, assigneeID)
+			}
+			if len(allowedAssignees) > 0 {
+				primary := allowedAssignees[0]
+				card.AssigneeID = &primary
+			} else {
+				card.AssigneeID = nil
 			}
 			card.CreatedBy = actor.UserID
 			card.CreatedAt = now
@@ -201,6 +215,11 @@ func (s *ContentService) CloneCard(ctx context.Context, actor Identity, cardID u
 			}
 			if err := s.cards.CreateCard(txCtx, card); err != nil {
 				return err
+			}
+			if len(allowedAssignees) > 0 {
+				if err := s.cards.ReplaceCardAssignees(txCtx, card.ID, allowedAssignees, now); err != nil {
+					return err
+				}
 			}
 			if len(node.tagIDs) > 0 {
 				tagIDs := node.tagIDs
@@ -337,6 +356,11 @@ func (s *ContentService) loadCloneNode(ctx context.Context, card domain.Card, in
 		return nil, err
 	}
 	node.tagIDs = tagIDs
+	assigneeIDs, err := s.cards.CardAssigneeIDs(ctx, card.ID)
+	if err != nil {
+		return nil, err
+	}
+	node.assigneeIDs = assigneeIDs
 	if !includeChildren {
 		return node, nil
 	}

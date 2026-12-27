@@ -11,7 +11,7 @@ import (
 // CustomFieldsByBoard returns a board's custom field definitions in display order.
 func (s *Store) CustomFieldsByBoard(ctx context.Context, boardID uuid.UUID) ([]domain.BoardCustomField, error) {
 	rows, err := s.q(ctx).Query(ctx, `
-		SELECT id, board_id, label, field_type, required, position, created_at, updated_at
+		SELECT id, board_id, label, field_type, expression, required, position, created_at, updated_at
 		FROM board_custom_fields
 		WHERE board_id = $1
 		ORDER BY position, created_at, id
@@ -28,7 +28,7 @@ func (s *Store) CustomFieldsByBoard(ctx context.Context, boardID uuid.UUID) ([]d
 			fieldType string
 		)
 		if err := rows.Scan(
-			&field.ID, &field.BoardID, &field.Label, &fieldType, &field.Required,
+			&field.ID, &field.BoardID, &field.Label, &fieldType, &field.Expression, &field.Required,
 			&field.Position, &field.CreatedAt, &field.UpdatedAt,
 		); err != nil {
 			return nil, err
@@ -46,10 +46,10 @@ func (s *Store) CustomFieldByID(ctx context.Context, id uuid.UUID) (domain.Board
 		fieldType string
 	)
 	err := s.q(ctx).QueryRow(ctx, `
-		SELECT id, board_id, label, field_type, required, position, created_at, updated_at
+		SELECT id, board_id, label, field_type, expression, required, position, created_at, updated_at
 		FROM board_custom_fields WHERE id = $1
 	`, id).Scan(
-		&field.ID, &field.BoardID, &field.Label, &fieldType, &field.Required,
+		&field.ID, &field.BoardID, &field.Label, &fieldType, &field.Expression, &field.Required,
 		&field.Position, &field.CreatedAt, &field.UpdatedAt,
 	)
 	if err != nil {
@@ -63,9 +63,9 @@ func (s *Store) CustomFieldByID(ctx context.Context, id uuid.UUID) (domain.Board
 func (s *Store) CreateCustomField(ctx context.Context, field domain.BoardCustomField) error {
 	_, err := s.q(ctx).Exec(ctx, `
 		INSERT INTO board_custom_fields
-			(id, board_id, label, field_type, required, position, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-	`, field.ID, field.BoardID, field.Label, string(field.Type), field.Required,
+			(id, board_id, label, field_type, expression, required, position, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+	`, field.ID, field.BoardID, field.Label, string(field.Type), field.Expression, field.Required,
 		field.Position, field.CreatedAt, field.UpdatedAt)
 	return writeError(err)
 }
@@ -78,11 +78,11 @@ func (s *Store) UpdateCustomField(ctx context.Context, field domain.BoardCustomF
 	)
 	err := s.q(ctx).QueryRow(ctx, `
 		UPDATE board_custom_fields
-		SET label = $2, field_type = $3, required = $4, position = $5, updated_at = $6
+		SET label = $2, field_type = $3, expression = $4, required = $5, position = $6, updated_at = $7
 		WHERE id = $1
-		RETURNING id, board_id, label, field_type, required, position, created_at, updated_at
-	`, field.ID, field.Label, string(field.Type), field.Required, field.Position, field.UpdatedAt).Scan(
-		&updated.ID, &updated.BoardID, &updated.Label, &fieldType, &updated.Required,
+		RETURNING id, board_id, label, field_type, expression, required, position, created_at, updated_at
+	`, field.ID, field.Label, string(field.Type), field.Expression, field.Required, field.Position, field.UpdatedAt).Scan(
+		&updated.ID, &updated.BoardID, &updated.Label, &fieldType, &updated.Expression, &updated.Required,
 		&updated.Position, &updated.CreatedAt, &updated.UpdatedAt,
 	)
 	if err != nil {

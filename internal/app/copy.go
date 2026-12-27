@@ -162,6 +162,7 @@ func (s *ContentService) CopyBoard(ctx context.Context, actor Identity, boardID 
 		if err != nil {
 			return err
 		}
+		assigneesByCard, _ := s.cards.CardAssigneeIDsByBoard(txCtx, boardID)
 		cardMap := make(map[uuid.UUID]uuid.UUID, len(sourceCards))
 		for _, card := range sourceCards {
 			newID, err := s.ids.New()
@@ -217,8 +218,18 @@ func (s *ContentService) CopyBoard(ctx context.Context, actor Identity, boardID 
 				}
 			}
 			var assigneeID *uuid.UUID
-			if card.AssigneeID != nil && allowedAssignees[*card.AssigneeID] {
-				mapped := *card.AssigneeID
+			var allowed []uuid.UUID
+			sourceAssignees := assigneesByCard[card.ID]
+			if len(sourceAssignees) == 0 && card.AssigneeID != nil {
+				sourceAssignees = []uuid.UUID{*card.AssigneeID}
+			}
+			for _, id := range sourceAssignees {
+				if allowedAssignees[id] {
+					allowed = append(allowed, id)
+				}
+			}
+			if len(allowed) > 0 {
+				mapped := allowed[0]
 				assigneeID = &mapped
 			}
 			if err := s.cards.CreateCard(txCtx, domain.Card{
@@ -240,6 +251,51 @@ func (s *ContentService) CopyBoard(ctx context.Context, actor Identity, boardID 
 				UpdatedAt:       now,
 			}); err != nil {
 				return err
+			}
+			if len(allowed) > 0 {
+				if err := s.cards.ReplaceCardAssignees(txCtx, cardMap[card.ID], allowed, now); err != nil {
+					return err
+				}
+			}
+		}
+		if s.customFields != nil {
+			sourceFields, err := s.customFields.CustomFieldsByBoard(txCtx, boardID)
+			if err != nil {
+				return err
+			}
+			fieldMap := make(map[uuid.UUID]domain.BoardCustomField, len(sourceFields))
+			for _, field := range sourceFields {
+				newField := field
+				newField.ID, err = s.ids.New()
+				if err != nil {
+					return err
+				}
+				newField.BoardID = dest.ID
+				newField.CreatedAt = now
+				newField.UpdatedAt = now
+				if err := s.customFields.CreateCustomField(txCtx, newField); err != nil {
+					return err
+				}
+				fieldMap[field.ID] = newField
+			}
+			sourceValues, err := s.customFields.CardCustomFieldValuesByBoard(txCtx, boardID)
+			if err != nil {
+				return err
+			}
+			for _, value := range sourceValues {
+				field, ok := fieldMap[value.FieldID]
+				if !ok || field.Type == domain.CustomFieldFormula {
+					continue
+				}
+				newCardID, ok := cardMap[value.CardID]
+				if !ok {
+					continue
+				}
+				if err := s.customFields.SetCardCustomFieldValue(txCtx, domain.CardCustomFieldValue{
+					CardID: newCardID, FieldID: field.ID, Value: value.Value, UpdatedAt: now,
+				}); err != nil {
+					return err
+				}
 			}
 		}
 		for cardID, blockerID := range blockers {

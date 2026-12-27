@@ -650,14 +650,15 @@ export class BoardStore {
 
 	async createCustomField(
 		label: string,
-		fieldType: 'text' | 'number',
-		required = false
+		fieldType: 'text' | 'number' | 'formula',
+		required = false,
+		expression = ''
 	): Promise<void> {
 		await this.mutate(async () => {
 			await unwrap(
 				await api.POST('/v1/boards/{boardID}/custom-fields', {
 					params: { path: { boardID: this.boardId } },
-					body: { label, field_type: fieldType, required }
+					body: { label, field_type: fieldType, required, expression }
 				})
 			);
 		});
@@ -665,7 +666,12 @@ export class BoardStore {
 
 	async updateCustomField(
 		fieldId: string,
-		body: { label?: string; field_type?: 'text' | 'number'; required?: boolean }
+		body: {
+			label?: string;
+			field_type?: 'text' | 'number' | 'formula';
+			required?: boolean;
+			expression?: string;
+		}
 	): Promise<void> {
 		await this.mutate(async () => {
 			await unwrap(
@@ -693,6 +699,17 @@ export class BoardStore {
 				await api.PUT('/v1/cards/{cardID}/custom-fields/{fieldID}', {
 					params: { path: { cardID: cardId, fieldID: fieldId } },
 					body: { value }
+				})
+			);
+		});
+	}
+
+	async setCardAssignees(cardId: string, userIds: string[]): Promise<void> {
+		await this.mutate(async () => {
+			await unwrap(
+				await api.PUT('/v1/cards/{cardID}/assignees', {
+					params: { path: { cardID: cardId } },
+					body: { user_ids: userIds }
 				})
 			);
 		});

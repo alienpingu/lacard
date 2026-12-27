@@ -70,6 +70,7 @@ type cardResponse struct {
 	Blocked            bool                `json:"blocked"`
 	Done               bool                `json:"done"`
 	AssigneeID         *string             `json:"assignee_id"`
+	AssigneeIDs        []string            `json:"assignee_ids"`
 	Tags               []tagResponse       `json:"tags"`
 	Checklist          []checklistResponse `json:"checklist"`
 	Comments           []commentResponse   `json:"comments"`

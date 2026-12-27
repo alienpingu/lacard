@@ -147,6 +147,7 @@ type cardDTO struct {
 	ArchivedAt         *time.Time         `json:"archived_at,omitempty"`
 	Done               bool               `json:"done"`
 	AssigneeID         *string            `json:"assignee_id,omitempty"`
+	AssigneeIDs        []string           `json:"assignee_ids,omitempty"`
 	CreatedBy          string             `json:"created_by"`
 	CreatedAt          time.Time          `json:"created_at"`
 	UpdatedAt          time.Time          `json:"updated_at"`
@@ -181,6 +182,7 @@ func newCardDTO(card domain.Card) cardDTO {
 	if card.AssigneeID != nil {
 		value := card.AssigneeID.String()
 		dto.AssigneeID = &value
+		dto.AssigneeIDs = []string{value}
 	}
 	if card.StartAt != nil {
 		value := card.StartAt.UTC()
@@ -210,6 +212,12 @@ func newCardViewDTO(view *app.CardView) cardDTO {
 	dto.DescendantEstimate = view.DescendantEstimate
 	dto.DescendantCount = view.DescendantCount
 	dto.CommentCount = view.CommentCount
+	if len(view.AssigneeIDs) > 0 {
+		dto.AssigneeIDs = make([]string, 0, len(view.AssigneeIDs))
+		for _, id := range view.AssigneeIDs {
+			dto.AssigneeIDs = append(dto.AssigneeIDs, id.String())
+		}
+	}
 	dto.Tags = make([]tagDTO, 0, len(view.Tags))
 	for _, tag := range view.Tags {
 		dto.Tags = append(dto.Tags, newTagDTO(tag))
