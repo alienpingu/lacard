@@ -132,6 +132,54 @@ func TestReleaseFlowAuthInvitesSpacesAndCopy(t *testing.T) {
 	}, nil)
 	requireStatus(t, resp, http.StatusUnprocessableEntity)
 
+	// Issue link is board-scoped, owner-only, validated and persists.
+	resp, data = doJSON(t, admin, http.MethodPatch, server.URL+"/api/v1/boards/"+boardID, map[string]string{
+		"issue_url": "https://github.com/alienpingu/lacard/issues/new",
+	}, nil)
+	requireStatus(t, resp, http.StatusOK)
+	if decode[boardResponse](t, data).IssueURL != "https://github.com/alienpingu/lacard/issues/new" {
+		t.Fatalf("issue_url not saved")
+	}
+	resp, data = doJSON(t, admin, http.MethodGet, server.URL+"/api/v1/boards/"+boardID, nil, nil)
+	requireStatus(t, resp, http.StatusOK)
+	boardDetail := decode[boardResponse](t, data)
+	if boardDetail.IssueURL != "https://github.com/alienpingu/lacard/issues/new" {
+		t.Fatalf("issue_url not persisted: %+v", boardDetail)
+	}
+	if boardDetail.MeetURL != "https://meet.google.com/abc-defg-hij" {
+		t.Fatalf("meet_url lost after issue link update: %+v", boardDetail)
+	}
+	resp, _ = doJSON(t, bob, http.MethodPatch, server.URL+"/api/v1/boards/"+boardID, map[string]string{
+		"issue_url": "https://github.com/alienpingu/lacard/issues/new",
+	}, nil)
+	requireStatus(t, resp, http.StatusForbidden)
+	resp, _ = doJSON(t, admin, http.MethodPatch, server.URL+"/api/v1/boards/"+boardID, map[string]string{
+		"issue_url": "javascript:alert(1)",
+	}, nil)
+	requireStatus(t, resp, http.StatusUnprocessableEntity)
+	resp, data = doJSON(t, admin, http.MethodPatch, server.URL+"/api/v1/boards/"+boardID, map[string]string{
+		"issue_url": "",
+	}, nil)
+	requireStatus(t, resp, http.StatusOK)
+	if decode[boardResponse](t, data).IssueURL != "" {
+		t.Fatalf("issue_url not cleared")
+	}
+	// Another board keeps its own issue link.
+	otherBoard := createBoard(t, admin, server, "Other board")
+	resp, data = doJSON(t, admin, http.MethodPatch, server.URL+"/api/v1/boards/"+otherBoard, map[string]string{
+		"issue_url": "https://example.com/board-issues",
+	}, nil)
+	requireStatus(t, resp, http.StatusOK)
+	otherDetail := decode[boardResponse](t, data)
+	if otherDetail.IssueURL != "https://example.com/board-issues" {
+		t.Fatalf("board issue_url not saved")
+	}
+	resp, data = doJSON(t, admin, http.MethodGet, server.URL+"/api/v1/boards/"+boardID, nil, nil)
+	requireStatus(t, resp, http.StatusOK)
+	if decode[boardResponse](t, data).IssueURL != "" {
+		t.Fatalf("first board issue_url changed by another board")
+	}
+
 	// Spaces share membership across boards.
 	resp, data = doJSON(t, admin, http.MethodPost, server.URL+"/api/v1/spaces", map[string]string{"name": "Studio"}, nil)
 	requireStatus(t, resp, http.StatusCreated)

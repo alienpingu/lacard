@@ -7,6 +7,7 @@ export type Board = Schemas['BoardDTO'] & {
 	space_id?: string;
 	space_position?: number;
 	meet_url?: string;
+	issue_url?: string;
 };
 
 export type Space = {

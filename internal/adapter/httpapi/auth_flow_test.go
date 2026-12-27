@@ -51,13 +51,14 @@ type meResponse struct {
 }
 
 type boardResponse struct {
-	ID      string  `json:"id"`
-	Name    string  `json:"name"`
-	Role    string  `json:"role"`
-	Version int64   `json:"version"`
-	SpaceID *string `json:"space_id"`
-	MeetURL string  `json:"meet_url"`
-	Members []struct {
+	ID       string  `json:"id"`
+	Name     string  `json:"name"`
+	Role     string  `json:"role"`
+	Version  int64   `json:"version"`
+	SpaceID  *string `json:"space_id"`
+	MeetURL  string  `json:"meet_url"`
+	IssueURL string  `json:"issue_url"`
+	Members  []struct {
 		UserID string `json:"user_id"`
 		Email  string `json:"email"`
 		Role   string `json:"role"`

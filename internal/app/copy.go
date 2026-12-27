@@ -96,6 +96,7 @@ func (s *ContentService) CopyBoard(ctx context.Context, actor Identity, boardID 
 		SpaceID:       destSpaceID,
 		SpacePosition: spacePosition,
 		MeetURL:       "",
+		IssueURL:      "",
 		CreatedAt:     now,
 		UpdatedAt:     now,
 	}

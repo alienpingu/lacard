@@ -12,9 +12,9 @@ import (
 // CreateBoard inserts a board.
 func (s *Store) CreateBoard(ctx context.Context, board domain.Board) error {
 	_, err := s.q(ctx).Exec(ctx, `
-		INSERT INTO boards (id, name, version, space_id, space_position, meet_url, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), $7, $8)
-	`, board.ID, board.Name, board.Version, board.SpaceID, board.SpacePosition, board.MeetURL, board.CreatedAt, board.UpdatedAt)
+		INSERT INTO boards (id, name, version, space_id, space_position, meet_url, issue_url, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), NULLIF($7, ''), $8, $9)
+	`, board.ID, board.Name, board.Version, board.SpaceID, board.SpacePosition, board.MeetURL, board.IssueURL, board.CreatedAt, board.UpdatedAt)
 	return writeError(err)
 }
 
@@ -52,7 +52,7 @@ func (s *Store) member(ctx context.Context, boardID, userID uuid.UUID) (domain.M
 // ListBoards returns boards the user belongs to directly or through a space.
 func (s *Store) ListBoards(ctx context.Context, userID uuid.UUID) ([]domain.BoardAccess, error) {
 	rows, err := s.q(ctx).Query(ctx, `
-		SELECT b.id, b.name, b.version, b.space_id, b.space_position, COALESCE(b.meet_url, ''),
+		SELECT b.id, b.name, b.version, b.space_id, b.space_position, COALESCE(b.meet_url, ''), COALESCE(b.issue_url, ''),
 		       b.created_at, b.updated_at,
 		       CASE WHEN bm.role = 'owner' OR sm.role IN ('owner', 'admin') THEN 'owner' ELSE 'member' END AS role
 		FROM boards b
@@ -75,7 +75,7 @@ func (s *Store) ListBoards(ctx context.Context, userID uuid.UUID) ([]domain.Boar
 		)
 		if err := rows.Scan(
 			&access.Board.ID, &access.Board.Name, &access.Board.Version,
-			&access.Board.SpaceID, &access.Board.SpacePosition, &access.Board.MeetURL,
+			&access.Board.SpaceID, &access.Board.SpacePosition, &access.Board.MeetURL, &access.Board.IssueURL,
 			&access.Board.CreatedAt, &access.Board.UpdatedAt, &role,
 		); err != nil {
 			return nil, err
@@ -104,7 +104,7 @@ func (s *Store) ReorderBoards(ctx context.Context, userID uuid.UUID, boardIDs []
 // BoardByID loads one board.
 func (s *Store) BoardByID(ctx context.Context, boardID uuid.UUID) (domain.Board, error) {
 	return s.scanBoard(ctx, `
-		SELECT id, name, version, space_id, space_position, COALESCE(meet_url, ''), created_at, updated_at
+		SELECT id, name, version, space_id, space_position, COALESCE(meet_url, ''), COALESCE(issue_url, ''), created_at, updated_at
 		FROM boards WHERE id = $1
 	`, boardID)
 }
@@ -131,7 +131,7 @@ func (s *Store) UpdateBoard(ctx context.Context, boardID uuid.UUID, name string,
 		UPDATE boards
 		SET name = $2, updated_at = $3, version = version + 1
 		WHERE id = $1
-		RETURNING id, name, version, space_id, space_position, COALESCE(meet_url, ''), created_at, updated_at
+		RETURNING id, name, version, space_id, space_position, COALESCE(meet_url, ''), COALESCE(issue_url, ''), created_at, updated_at
 	`, boardID, name, updatedAt)
 }
 
@@ -141,8 +141,18 @@ func (s *Store) UpdateBoardMeetURL(ctx context.Context, boardID uuid.UUID, meetU
 		UPDATE boards
 		SET meet_url = NULLIF($2, ''), updated_at = $3, version = version + 1
 		WHERE id = $1
-		RETURNING id, name, version, space_id, space_position, COALESCE(meet_url, ''), created_at, updated_at
+		RETURNING id, name, version, space_id, space_position, COALESCE(meet_url, ''), COALESCE(issue_url, ''), created_at, updated_at
 	`, boardID, meetURL, updatedAt)
+}
+
+// UpdateBoardIssueURL sets or clears the issue link and bumps the version.
+func (s *Store) UpdateBoardIssueURL(ctx context.Context, boardID uuid.UUID, issueURL string, updatedAt time.Time) (domain.Board, error) {
+	return s.scanBoard(ctx, `
+		UPDATE boards
+		SET issue_url = NULLIF($2, ''), updated_at = $3, version = version + 1
+		WHERE id = $1
+		RETURNING id, name, version, space_id, space_position, COALESCE(meet_url, ''), COALESCE(issue_url, ''), created_at, updated_at
+	`, boardID, issueURL, updatedAt)
 }
 
 // SetBoardSpace moves a board into a space (or detaches it).
@@ -175,7 +185,7 @@ func (s *Store) ReorderSpaceBoards(ctx context.Context, spaceID uuid.UUID, board
 // BoardsBySpace lists the boards in a space in space order.
 func (s *Store) BoardsBySpace(ctx context.Context, spaceID uuid.UUID) ([]domain.Board, error) {
 	rows, err := s.q(ctx).Query(ctx, `
-		SELECT id, name, version, space_id, space_position, COALESCE(meet_url, ''), created_at, updated_at
+		SELECT id, name, version, space_id, space_position, COALESCE(meet_url, ''), COALESCE(issue_url, ''), created_at, updated_at
 		FROM boards WHERE space_id = $1
 		ORDER BY space_position, created_at, id
 	`, spaceID)
@@ -188,7 +198,7 @@ func (s *Store) BoardsBySpace(ctx context.Context, spaceID uuid.UUID) ([]domain.
 		var board domain.Board
 		if err := rows.Scan(
 			&board.ID, &board.Name, &board.Version, &board.SpaceID, &board.SpacePosition,
-			&board.MeetURL, &board.CreatedAt, &board.UpdatedAt,
+			&board.MeetURL, &board.IssueURL, &board.CreatedAt, &board.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -209,7 +219,7 @@ func (s *Store) DeleteBoard(ctx context.Context, boardID uuid.UUID) error {
 // LockBoard loads a board and holds a row lock until the transaction ends.
 func (s *Store) LockBoard(ctx context.Context, boardID uuid.UUID) (domain.Board, error) {
 	return s.scanBoard(ctx, `
-		SELECT id, name, version, space_id, space_position, COALESCE(meet_url, ''), created_at, updated_at
+		SELECT id, name, version, space_id, space_position, COALESCE(meet_url, ''), COALESCE(issue_url, ''), created_at, updated_at
 		FROM boards WHERE id = $1 FOR UPDATE
 	`, boardID)
 }
@@ -279,7 +289,7 @@ func (s *Store) scanBoard(ctx context.Context, sql string, args ...any) (domain.
 	var board domain.Board
 	err := s.q(ctx).QueryRow(ctx, sql, args...).Scan(
 		&board.ID, &board.Name, &board.Version, &board.SpaceID, &board.SpacePosition,
-		&board.MeetURL, &board.CreatedAt, &board.UpdatedAt,
+		&board.MeetURL, &board.IssueURL, &board.CreatedAt, &board.UpdatedAt,
 	)
 	if err != nil {
 		return domain.Board{}, readError(err)

@@ -61,6 +61,7 @@ type boardDTO struct {
 	SpaceID       *string     `json:"space_id,omitempty"`
 	SpacePosition int64       `json:"space_position,omitempty"`
 	MeetURL       string      `json:"meet_url,omitempty"`
+	IssueURL      string      `json:"issue_url,omitempty"`
 	CreatedAt     time.Time   `json:"created_at"`
 	UpdatedAt     time.Time   `json:"updated_at"`
 	Members       []memberDTO `json:"members,omitempty"`
@@ -74,6 +75,7 @@ func newBoardDTO(board domain.Board, role domain.Role) boardDTO {
 		Version:       board.Version,
 		SpacePosition: board.SpacePosition,
 		MeetURL:       board.MeetURL,
+		IssueURL:      board.IssueURL,
 		CreatedAt:     board.CreatedAt.UTC(),
 		UpdatedAt:     board.UpdatedAt.UTC(),
 	}
