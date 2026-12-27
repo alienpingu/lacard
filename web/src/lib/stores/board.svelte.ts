@@ -296,6 +296,18 @@ export class BoardStore {
 		await boards.load(true);
 	}
 
+	async setIssueURL(issueUrl: string): Promise<void> {
+		const response = await fetch(`/api/v1/boards/${this.boardId}`, {
+			method: 'PATCH',
+			credentials: 'include',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ issue_url: issueUrl })
+		});
+		if (!response.ok) throw new Error(`Could not update issue link (${response.status})`);
+		await this.load();
+		await boards.load(true);
+	}
+
 	async removeMember(userId: string): Promise<void> {
 		const response = await fetch(`/api/v1/boards/${this.boardId}/members/${userId}`, {
 			method: 'DELETE',

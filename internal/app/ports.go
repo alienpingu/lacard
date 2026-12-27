@@ -53,6 +53,7 @@ type BoardRepository interface {
 	LockBoard(ctx context.Context, boardID uuid.UUID) (domain.Board, error)
 	BumpVersion(ctx context.Context, boardID uuid.UUID, updatedAt time.Time) error
 	UpdateBoardMeetURL(ctx context.Context, boardID uuid.UUID, meetURL string, updatedAt time.Time) (domain.Board, error)
+	UpdateBoardIssueURL(ctx context.Context, boardID uuid.UUID, issueURL string, updatedAt time.Time) (domain.Board, error)
 	SetBoardSpace(ctx context.Context, boardID uuid.UUID, spaceID *uuid.UUID, position int64, updatedAt time.Time) error
 	ReorderSpaceBoards(ctx context.Context, spaceID uuid.UUID, boardIDs []uuid.UUID, updatedAt time.Time) error
 	BoardsBySpace(ctx context.Context, spaceID uuid.UUID) ([]domain.Board, error)

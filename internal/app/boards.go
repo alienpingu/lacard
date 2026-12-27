@@ -245,6 +245,23 @@ func (s *BoardService) SetMeetURL(ctx context.Context, actor Identity, boardID u
 	return board, nil
 }
 
+// SetIssueURL updates the optional issue link. Owner only.
+func (s *BoardService) SetIssueURL(ctx context.Context, actor Identity, boardID uuid.UUID, issueURL string) (domain.Board, error) {
+	if _, err := s.access.Owner(ctx, actor, boardID); err != nil {
+		return domain.Board{}, err
+	}
+	issueURL = domain.NormalizeIssueURL(issueURL)
+	if err := domain.ValidateIssueURL(issueURL); err != nil {
+		return domain.Board{}, err
+	}
+	board, err := s.boards.UpdateBoardIssueURL(ctx, boardID, issueURL, s.clock.Now())
+	if err != nil {
+		return domain.Board{}, err
+	}
+	s.publishBoardEvent(ctx, actor, board, EventBoardUpdated, map[string]any{"issue_url": board.IssueURL})
+	return board, nil
+}
+
 // SearchUsersForInvite returns non-member account suggestions for board owners.
 func (s *BoardService) SearchUsersForInvite(ctx context.Context, actor Identity, boardID uuid.UUID, query string) ([]domain.User, error) {
 	if _, err := s.access.Owner(ctx, actor, boardID); err != nil {

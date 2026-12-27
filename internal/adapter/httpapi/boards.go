@@ -42,8 +42,9 @@ type boardListOutput struct {
 type updateBoardInput struct {
 	BoardID string `path:"boardID" format:"uuid"`
 	Body    struct {
-		Name    *string `json:"name,omitempty" minLength:"1" maxLength:"100"`
-		MeetURL *string `json:"meet_url,omitempty" maxLength:"500" doc:"Empty string clears the call link"`
+		Name     *string `json:"name,omitempty" minLength:"1" maxLength:"100"`
+		MeetURL  *string `json:"meet_url,omitempty" maxLength:"500" doc:"Empty string clears the call link"`
+		IssueURL *string `json:"issue_url,omitempty" maxLength:"500" doc:"Empty string clears the issue link"`
 	}
 }
 
@@ -103,7 +104,7 @@ func registerBoardRoutes(api huma.API, deps Deps) {
 			Method:        http.MethodPost,
 			Path:          "/v1/boards/{boardID}/copy",
 			Summary:       "Copy a board",
-			Description:   "Copies columns, cards, sub-cards, checklists, tags, and templates into a destination space or outside any space. Comments, chat, invites, members, and the call link are not copied.",
+			Description:   "Copies columns, cards, sub-cards, checklists, tags, and templates into a destination space or outside any space. Comments, chat, invites, members, the call link and the issue link are not copied.",
 			Tags:          []string{"Boards"},
 			DefaultStatus: http.StatusCreated,
 			Errors:        []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity},
@@ -212,8 +213,8 @@ func registerBoardRoutes(api huma.API, deps Deps) {
 		OperationID: "boards-update",
 		Method:      http.MethodPatch,
 		Path:        "/v1/boards/{boardID}",
-		Summary:     "Rename a board",
-		Description: "Owner only.",
+		Summary:     "Update a board",
+		Description: "Rename a board or update its call or issue link. Owner only.",
 		Tags:        []string{"Boards"},
 		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity},
 	}, func(ctx context.Context, in *updateBoardInput) (*boardOutput, error) {
@@ -226,8 +227,8 @@ func registerBoardRoutes(api huma.API, deps Deps) {
 			return nil, err
 		}
 
-		if in.Body.Name == nil && in.Body.MeetURL == nil {
-			return nil, huma.Error422UnprocessableEntity("provide name or meet_url")
+		if in.Body.Name == nil && in.Body.MeetURL == nil && in.Body.IssueURL == nil {
+			return nil, huma.Error422UnprocessableEntity("provide name, meet_url, or issue_url")
 		}
 		var board domain.Board
 		if in.Body.Name != nil {
@@ -238,6 +239,12 @@ func registerBoardRoutes(api huma.API, deps Deps) {
 		}
 		if in.Body.MeetURL != nil {
 			board, err = deps.Boards.SetMeetURL(ctx, identity, boardID, *in.Body.MeetURL)
+			if err != nil {
+				return nil, apiError(ctx, deps.Logger, err)
+			}
+		}
+		if in.Body.IssueURL != nil {
+			board, err = deps.Boards.SetIssueURL(ctx, identity, boardID, *in.Body.IssueURL)
 			if err != nil {
 				return nil, apiError(ctx, deps.Logger, err)
 			}

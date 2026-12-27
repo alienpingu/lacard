@@ -1,6 +1,7 @@
 package domain_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -50,6 +51,35 @@ func TestBoardName(t *testing.T) {
 	}
 	if err := domain.ValidateBoardName("Roadmap"); err != nil {
 		t.Fatalf("ValidateBoardName() = %v", err)
+	}
+}
+
+func TestBoardLinks(t *testing.T) {
+	if got := domain.NormalizeMeetURL("  https://meet.example.com/x "); got != "https://meet.example.com/x" {
+		t.Fatalf("NormalizeMeetURL() = %q", got)
+	}
+	if got := domain.NormalizeIssueURL("  https://example.com/issues "); got != "https://example.com/issues" {
+		t.Fatalf("NormalizeIssueURL() = %q", got)
+	}
+	for _, raw := range []string{"", "https://example.com/x", "http://example.com"} {
+		if err := domain.ValidateIssueURL(raw); err != nil {
+			t.Errorf("ValidateIssueURL(%q) = %v", raw, err)
+		}
+		if err := domain.ValidateMeetURL(raw); err != nil {
+			t.Errorf("ValidateMeetURL(%q) = %v", raw, err)
+		}
+	}
+	for _, raw := range []string{"javascript:alert(1)", "not-a-url", "/relative", "https://"} {
+		if err := domain.ValidateIssueURL(raw); err == nil {
+			t.Errorf("ValidateIssueURL(%q) = nil, want an error", raw)
+		}
+		if err := domain.ValidateMeetURL(raw); err == nil {
+			t.Errorf("ValidateMeetURL(%q) = nil, want an error", raw)
+		}
+	}
+	long := "https://example.com/" + strings.Repeat("a", domain.MaxIssueURLLength)
+	if err := domain.ValidateIssueURL(long); err == nil {
+		t.Error("ValidateIssueURL(long) = nil, want an error")
 	}
 }
 

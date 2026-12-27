@@ -127,7 +127,8 @@ func TestCopyBoard(t *testing.T) {
 		t.Fatalf("create source chat message: %v", err)
 	}
 	resp, _ = doJSON(t, alice, http.MethodPatch, server.URL+"/api/v1/boards/"+source.ID, map[string]string{
-		"meet_url": "https://meet.google.com/abc-defg-hij",
+		"meet_url":  "https://meet.google.com/abc-defg-hij",
+		"issue_url": "https://github.com/alienpingu/lacard/issues/new",
 	}, nil)
 	requireStatus(t, resp, http.StatusOK)
 	resp, _ = doJSON(t, alice, http.MethodPost, server.URL+"/api/v1/cards/"+alpha.ID+"/templates", map[string]string{
@@ -156,6 +157,9 @@ func TestCopyBoard(t *testing.T) {
 	}
 	if copied.MeetURL != "" {
 		t.Fatalf("meet_url copied: %q", copied.MeetURL)
+	}
+	if copied.IssueURL != "" {
+		t.Fatalf("issue_url copied: %q", copied.IssueURL)
 	}
 	if resp, data = doJSON(t, alice, http.MethodGet, server.URL+"/api/v1/spaces/"+destSpace.ID, nil, nil); resp.StatusCode != http.StatusOK {
 		t.Fatalf("get dest space status = %d", resp.StatusCode)

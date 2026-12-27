@@ -233,8 +233,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Rename a board
-         * @description Owner only.
+         * Update a board
+         * @description Rename a board or update its call or issue link. Owner only.
          */
         patch: operations["boards-update"];
         trace?: never;
@@ -330,7 +330,7 @@ export interface paths {
         put?: never;
         /**
          * Copy a board
-         * @description Copies columns, cards, sub-cards, checklists, tags, and templates into a destination space or outside any space. Comments, chat, invites, members, and the call link are not copied.
+         * @description Copies columns, cards, sub-cards, checklists, tags, and templates into a destination space or outside any space. Comments, chat, invites, members, the call link and the issue link are not copied.
          */
         post: operations["boards-copy"];
         delete?: never;
@@ -1475,6 +1475,7 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             id: string;
+            issue_url?: string;
             meet_url?: string;
             members?: components["schemas"]["MemberDTO"][] | null;
             name: string;
@@ -2118,6 +2119,8 @@ export interface components {
             endpoint: string;
         };
         UpdateBoardInputBody: {
+            /** @description Empty string clears the issue link */
+            issue_url?: string;
             /** @description Empty string clears the call link */
             meet_url?: string;
             name?: string;

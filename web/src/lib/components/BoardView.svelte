@@ -73,6 +73,9 @@
 	let meetOpen = $state(false);
 	let meetDraft = $state('');
 	let meetSaving = $state(false);
+	let issueOpen = $state(false);
+	let issueDraft = $state('');
+	let issueSaving = $state(false);
 	let copyOpen = $state(false);
 	let importInput: HTMLInputElement | undefined = $state();
 	let importFormat = $state<'json' | 'csv'>('json');
@@ -132,6 +135,25 @@
 			// The store reports the error.
 		} finally {
 			meetSaving = false;
+		}
+	}
+
+	function startIssueEdit(): void {
+		issueDraft = store.board?.issue_url ?? '';
+		issueOpen = !issueOpen;
+	}
+
+	async function saveIssue(event: SubmitEvent): Promise<void> {
+		event.preventDefault();
+		if (issueSaving) return;
+		issueSaving = true;
+		try {
+			await store.setIssueURL(issueDraft.trim());
+			issueOpen = false;
+		} catch {
+			// The store reports the error.
+		} finally {
+			issueSaving = false;
 		}
 	}
 
@@ -474,6 +496,42 @@
 					</form>
 				{/if}
 			</div>
+			<div class="issue">
+				{#if store.board?.issue_url}
+					<a
+						class="issue-link"
+						href={store.board.issue_url}
+						target="_blank"
+						rel="noopener noreferrer external"
+					>
+						<Icon name="alert" size={15} /> Issue link
+					</a>
+				{/if}
+				{#if store.board?.role === 'owner'}
+					<button
+						type="button"
+						class="issue-edit"
+						aria-label={store.board?.issue_url ? 'Edit issue link' : 'Set issue link'}
+						title={store.board?.issue_url ? 'Edit issue link' : 'Set issue link'}
+						onclick={startIssueEdit}
+					>
+						<Icon name="edit" size={14} />
+					</button>
+				{/if}
+				{#if issueOpen}
+					<form class="issue-form" onsubmit={saveIssue}>
+						<input
+							type="url"
+							bind:value={issueDraft}
+							placeholder="https://example.com/issues/new"
+							aria-label="Issue link URL"
+							maxlength="500"
+						/>
+						<button type="submit" disabled={issueSaving}>{issueSaving ? 'Saving…' : 'Save'}</button>
+						<button type="button" onclick={() => (issueOpen = false)}>Cancel</button>
+					</form>
+				{/if}
+			</div>
 			<BoardShare />
 			{#if store.presence.length > 0}
 				<div class="online" title="Online now">
@@ -813,7 +871,8 @@
 		flex-wrap: wrap;
 	}
 
-	.meet {
+	.meet,
+	.issue {
 		position: relative;
 		display: flex;
 		align-items: center;
@@ -821,7 +880,9 @@
 	}
 
 	.meet-link,
-	.meet-edit {
+	.meet-edit,
+	.issue-link,
+	.issue-edit {
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
@@ -835,16 +896,20 @@
 		text-decoration: none;
 	}
 
-	.meet-edit {
+	.meet-edit,
+	.issue-edit {
 		padding: 5px 7px;
 	}
 
 	.meet-link:hover,
-	.meet-edit:hover {
+	.meet-edit:hover,
+	.issue-link:hover,
+	.issue-edit:hover {
 		background: var(--lacard-hover);
 	}
 
-	.meet-form {
+	.meet-form,
+	.issue-form {
 		position: absolute;
 		top: calc(100% + 8px);
 		right: 0;
@@ -858,12 +923,14 @@
 		box-shadow: 0 16px 40px color-mix(in srgb, var(--lacard-shadow-color) 30%, transparent);
 	}
 
-	.meet-form input {
+	.meet-form input,
+	.issue-form input {
 		width: 220px;
 		min-width: 0;
 	}
 
-	.meet-form button {
+	.meet-form button,
+	.issue-form button {
 		min-height: 32px;
 		padding: 4px 8px;
 		border: 1px solid var(--lacard-border);

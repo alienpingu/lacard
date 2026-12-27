@@ -12,6 +12,7 @@ import (
 const (
 	MaxBoardNameLength = 100
 	MaxMeetURLLength   = 500
+	MaxIssueURLLength  = 500
 )
 
 // Role is a board membership role.
@@ -41,6 +42,7 @@ type Board struct {
 	SpaceID       *uuid.UUID
 	SpacePosition int64
 	MeetURL       string
+	IssueURL      string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 }
@@ -90,15 +92,27 @@ func NormalizeMeetURL(raw string) string { return strings.TrimSpace(raw) }
 
 // ValidateMeetURL accepts an optional absolute http(s) URL.
 func ValidateMeetURL(raw string) error {
+	return validateBoardLinkURL("meet_url", raw, MaxMeetURLLength)
+}
+
+// NormalizeIssueURL trims an issue link and treats blank as no link.
+func NormalizeIssueURL(raw string) string { return strings.TrimSpace(raw) }
+
+// ValidateIssueURL accepts an optional absolute http(s) URL.
+func ValidateIssueURL(raw string) error {
+	return validateBoardLinkURL("issue_url", raw, MaxIssueURLLength)
+}
+
+func validateBoardLinkURL(field, raw string, maxLength int) error {
 	if raw == "" {
 		return nil
 	}
-	if len(raw) > MaxMeetURLLength {
-		return Invalid("meet_url", fmt.Sprintf("must be at most %d characters", MaxMeetURLLength))
+	if len(raw) > maxLength {
+		return Invalid(field, fmt.Sprintf("must be at most %d characters", maxLength))
 	}
 	parsed, err := url.Parse(raw)
 	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-		return Invalid("meet_url", "must be an http or https URL")
+		return Invalid(field, "must be an http or https URL")
 	}
 	return nil
 }
