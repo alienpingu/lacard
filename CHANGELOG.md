@@ -4,6 +4,16 @@ All notable changes to LaCard are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions use
 semantic versioning.
 
+## v0.1.13 — 2026-12-27
+
+### Added
+
+- **Board issue link** — per-board custom issue link backed by additive `issue_url` migration, `PATCH /v1/boards/{boardID}` validation/clearing, board DTO/snapshot propagation, and a header button with an owner-only edit/clear form next to “Join call”. Refs LC-090.
+
+### Changed
+
+- Bumped the web package version to 0.1.13.
+
 ## v0.1.12 — 2026-12-27
 
 ### Added
