@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import type { Card, ColumnView, Member } from '../api/types';
 
-import { boardPointStats, boardStats, columnPointTotals, limitChartSeries } from './stats';
+import {
+	boardPointStats,
+	boardStats,
+	columnPointStats,
+	columnPointTotals,
+	limitChartSeries
+} from './stats';
 
 const now = new Date('2026-12-07T12:00:00Z');
 
@@ -166,6 +172,39 @@ function columnsFixture(): ColumnView[] {
 		}
 	];
 }
+
+describe('columnPointStats', () => {
+	it('returns points and completion totals per board column', () => {
+		const result = columnPointStats([
+			{
+				...columnsFixture()[0],
+				id: 'todo',
+				title: 'Todo',
+				cards: [
+					card({ id: 'a', estimate: 5, done: true }),
+					card({ id: 'b', parent_id: 'a', estimate: 2 })
+				]
+			},
+			{
+				...columnsFixture()[0],
+				id: 'doing',
+				title: 'Doing',
+				cards: [card({ id: 'c', estimate: 3 })]
+			},
+			{
+				...columnsFixture()[0],
+				id: 'empty',
+				title: 'Empty',
+				cards: []
+			}
+		]);
+		expect(result).toEqual([
+			{ key: 'todo', label: 'Todo', total: 7, completed: 5, remaining: 2 },
+			{ key: 'doing', label: 'Doing', total: 3, completed: 0, remaining: 3 },
+			{ key: 'empty', label: 'Empty', total: 0, completed: 0, remaining: 0 }
+		]);
+	});
+});
 
 describe('boardPointStats', () => {
 	it('groups points and completed/remaining totals by board prefix', () => {

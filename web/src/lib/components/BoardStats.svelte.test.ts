@@ -45,31 +45,34 @@ function boardStore(name = 'Board'): BoardStore {
 	} as unknown as BoardStore;
 }
 
-describe('BoardStats board-level points charts', () => {
-	it('shows points per board and completed/remaining double bars', async () => {
+describe('BoardStats scope-aware points charts', () => {
+	it('shows points per board in space scope', async () => {
 		const columns = [
 			column('alpha-todo', 'Alpha · Todo', [
 				card('a1', 'alpha-todo', true, 5),
 				card('a2', 'alpha-todo', false, 2)
 			]),
+			column('alpha-done', 'Alpha · Done', [card('a3', 'alpha-done', true, 1)]),
 			column('beta-todo', 'Beta · Todo', [card('b1', 'beta-todo', false, 3)])
 		];
 		const screen = await render(BoardStats, {
-			props: { columns },
+			props: { columns, scope: 'space' },
 			context: new Map([['board', boardStore()]])
 		});
 		const bars = Array.from(
 			screen.container.querySelectorAll<HTMLElement>('.obc-bar-chart .bar-column')
 		);
 		expect(bars.map((bar) => bar.getAttribute('aria-label'))).toEqual([
-			'Alpha: 7 pt',
+			'Alpha: 8 pt',
 			'Beta: 3 pt'
 		]);
+		expect(screen.container.textContent).toContain('Points by board');
+		expect(screen.container.textContent).toContain('By board');
 		expect(screen.container.textContent).not.toContain('Points by column');
 
 		const dual = Array.from(screen.container.querySelectorAll<HTMLElement>('.dual-column'));
 		expect(dual.map((bar) => bar.getAttribute('aria-label'))).toEqual([
-			'Alpha: 5 pt completed, 2 pt remaining',
+			'Alpha: 6 pt completed, 2 pt remaining',
 			'Beta: 0 pt completed, 3 pt remaining'
 		]);
 
@@ -79,22 +82,52 @@ describe('BoardStats board-level points charts', () => {
 		};
 		await expect.poll(() => donut.data.length).toBe(2);
 		expect(donut.data).toEqual([
-			{ label: 'Alpha', value: 7 },
+			{ label: 'Alpha', value: 8 },
 			{ label: 'Beta', value: 3 }
 		]);
 		expect(donut.centerReadoutLabel).toBe('Points');
 	});
 
-	it('uses the board name for a single board view without prefixed columns', async () => {
-		const columns = [column('todo', 'Todo', [card('t1', 'todo', false, 4)])];
+	it('shows points per column with a chart and pie in board scope', async () => {
+		const columns = [
+			column('todo', 'Todo', [card('t1', 'todo', true, 5), card('t2', 'todo', false, 2)]),
+			column('doing', 'Doing', [card('d1', 'doing', false, 3)]),
+			column('done', 'Done', [card('x1', 'done', true, 1)])
+		];
 		const screen = await render(BoardStats, {
-			props: { columns, boardName: 'Roadmap' },
+			props: { columns, scope: 'board' },
 			context: new Map([['board', boardStore()]])
 		});
 		const bars = Array.from(
 			screen.container.querySelectorAll<HTMLElement>('.obc-bar-chart .bar-column')
 		);
-		expect(bars.map((bar) => bar.getAttribute('aria-label'))).toEqual(['Roadmap: 4 pt']);
+		expect(bars.map((bar) => bar.getAttribute('aria-label'))).toEqual([
+			'Todo: 7 pt',
+			'Doing: 3 pt',
+			'Done: 1 pt'
+		]);
+		expect(screen.container.textContent).toContain('Points by column');
+		expect(screen.container.textContent).toContain('By column');
+		expect(screen.container.textContent).not.toContain('Points by board');
+
+		const dual = Array.from(screen.container.querySelectorAll<HTMLElement>('.dual-column'));
+		expect(dual.map((bar) => bar.getAttribute('aria-label'))).toEqual([
+			'Todo: 5 pt completed, 2 pt remaining',
+			'Doing: 0 pt completed, 3 pt remaining',
+			'Done: 1 pt completed, 0 pt remaining'
+		]);
+
+		const donut = screen.container.querySelector('obc-donut-chart') as HTMLElement & {
+			data: { label: string; value: number }[];
+			centerReadoutLabel: string;
+		};
+		await expect.poll(() => donut.data.length).toBe(3);
+		expect(donut.data).toEqual([
+			{ label: 'Todo', value: 7 },
+			{ label: 'Doing', value: 3 },
+			{ label: 'Done', value: 1 }
+		]);
+		expect(donut.centerReadoutLabel).toBe('Points');
 	});
 
 	it('aggregates boards beyond the top 8 into Other for dense charts', async () => {
@@ -104,7 +137,7 @@ describe('BoardStats board-level points charts', () => {
 			])
 		);
 		const screen = await render(BoardStats, {
-			props: { columns },
+			props: { columns, scope: 'space' },
 			context: new Map([['board', boardStore()]])
 		});
 		const donut = screen.container.querySelector('obc-donut-chart') as HTMLElement & {
@@ -123,7 +156,7 @@ describe('BoardStats board-level points charts', () => {
 
 	it('renders a clean empty state when there are no points', async () => {
 		const screen = await render(BoardStats, {
-			props: { columns: [column('todo', 'Todo', [])] },
+			props: { columns: [column('todo', 'Todo', [])], scope: 'board' },
 			context: new Map([['board', boardStore()]])
 		});
 		expect(screen.container.querySelector('obc-donut-chart')).toBeNull();

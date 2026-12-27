@@ -5,7 +5,13 @@
 	import type { BoardStore } from '$lib/stores/board.svelte';
 	import { formatEstimate } from '$lib/utils/date';
 	import { chartPalette } from '$lib/utils/palette';
-	import { boardPointStats, boardStats, type StatBucket } from '$lib/utils/stats';
+	import {
+		boardPointStats,
+		boardStats,
+		columnPointStats,
+		type BoardPointBucket,
+		type StatBucket
+	} from '$lib/utils/stats';
 
 	import Icon from './Icon.svelte';
 	import ObcBarChart from './openbridge/ObcBarChart.svelte';
@@ -16,21 +22,22 @@
 	let {
 		columns,
 		filtered = false,
-		boardName
+		scope = 'board'
 	}: {
 		columns: ColumnView[];
 		filtered?: boolean;
-		boardName?: string;
+		scope?: 'board' | 'space';
 	} = $props();
 
 	const store = getContext<BoardStore>('board');
 	const stats = $derived(boardStats(columns, store.members));
-	const boardPoints = $derived(boardPointStats(columns, boardName ?? store.board?.name ?? 'Board'));
-	const chartBoardPoints = $derived.by(() => {
-		if (boardPoints.length <= 8) return boardPoints;
-		const ranked = [...boardPoints].sort(
-			(a, b) => b.total - a.total || a.label.localeCompare(b.label)
-		);
+	const dimension = $derived(scope === 'space' ? 'board' : 'column');
+	const pointsTitle = $derived(scope === 'space' ? 'Points by board' : 'Points by column');
+	const emptyPointsLabel = $derived(scope === 'space' ? 'No boards yet.' : 'No columns yet.');
+	const points = $derived(scope === 'space' ? boardPointStats(columns) : columnPointStats(columns));
+	const chartPoints = $derived.by(() => {
+		if (points.length <= 8) return points;
+		const ranked = [...points].sort((a, b) => b.total - a.total || a.label.localeCompare(b.label));
 		const top = ranked.slice(0, 8);
 		const rest = ranked.slice(8);
 		return [
@@ -44,9 +51,9 @@
 			}
 		];
 	});
-	const boardPalette = $derived(chartPalette());
-	const boardSlices = $derived(
-		chartBoardPoints
+	const pointsPalette = $derived(chartPalette());
+	const pointSlices = $derived(
+		chartPoints
 			.map((bucket) => ({ label: bucket.label, value: bucket.total }))
 			.filter((slice) => slice.value > 0)
 			.map((slice, index) => ({
@@ -54,15 +61,19 @@
 				color:
 					slice.label === 'Other'
 						? 'var(--lacard-muted)'
-						: boardPalette[index % boardPalette.length]
+						: pointsPalette[index % pointsPalette.length]
 			}))
 	);
-	const boardData = $derived(boardSlices.map(({ label, value }) => ({ label, value })));
-	const boardColors = $derived(boardSlices.map((slice) => slice.color));
-	const compactDonut = $derived(boardSlices.length > 6);
+	const pointData = $derived(pointSlices.map(({ label, value }) => ({ label, value })));
+	const pointColors = $derived(pointSlices.map((slice) => slice.color));
+	const compactDonut = $derived(pointSlices.length > 6);
 	const pointsCompletion = $derived(
 		stats.estimateTotal > 0 ? (stats.estimateDone / stats.estimateTotal) * 100 : 0
 	);
+
+	function pointPercent(bucket: BoardPointBucket): number {
+		return bucket.total === 0 ? 0 : (bucket.completed / bucket.total) * 100;
+	}
 
 	function percent(bucket: StatBucket): number {
 		return bucket.total === 0 ? 0 : (bucket.done / bucket.total) * 100;
@@ -111,25 +122,25 @@
 	</section>
 
 	<section class="panel chart-panel">
-		<h2><Icon name="chart" size={15} /> Points by board</h2>
-		{#if boardPoints.length === 0}
-			<p class="muted">No boards yet.</p>
+		<h2><Icon name="chart" size={15} /> {pointsTitle}</h2>
+		{#if points.length === 0}
+			<p class="muted">{emptyPointsLabel}</p>
 		{:else}
 			<ObcBarChart
-				data={chartBoardPoints.map((bucket) => ({ label: bucket.label, value: bucket.total }))}
+				data={chartPoints.map((bucket) => ({ label: bucket.label, value: bucket.total }))}
 				unit="pt"
-				label="Points by board"
+				label={pointsTitle}
 			/>
 		{/if}
 	</section>
 
 	<section class="panel chart-panel">
 		<h2><Icon name="chart" size={15} /> Completed vs remaining points</h2>
-		{#if boardPoints.length === 0}
-			<p class="muted">No boards yet.</p>
+		{#if points.length === 0}
+			<p class="muted">{emptyPointsLabel}</p>
 		{:else}
 			<ObcDualBarChart
-				data={chartBoardPoints.map((bucket) => ({
+				data={chartPoints.map((bucket) => ({
 					label: bucket.label,
 					completed: bucket.completed,
 					remaining: bucket.remaining
@@ -141,22 +152,22 @@
 
 	<section class="panels">
 		<div class="panel">
-			<h2><Icon name="chart" size={15} /> Points by board</h2>
+			<h2><Icon name="chart" size={15} /> {pointsTitle}</h2>
 			<ObcProgressBar
 				value={pointsCompletion}
 				label={`${formatEstimate(stats.estimateDone)} of ${formatEstimate(stats.estimateTotal)} points completed`}
 			/>
 			<div class="chart-wrap">
-				{#if boardSlices.length > 0}
+				{#if pointSlices.length > 0}
 					<ObcDonutChart
-						data={boardData}
+						data={pointData}
 						centerLabel="Points"
-						colors={boardColors}
+						colors={pointColors}
 						compact={compactDonut}
 					/>
 					{#if compactDonut}
-						<ul class="donut-legend" aria-label="Points by board legend">
-							{#each boardSlices as slice (slice.label)}
+						<ul class="donut-legend" aria-label={`Points by ${dimension} legend`}>
+							{#each pointSlices as slice (slice.label)}
 								<li title={`${slice.label}: ${slice.value} pt`}>
 									<span class="legend-dot" style={`--dot:${slice.color}`}></span>
 									<span class="legend-label">{slice.label}</span>
@@ -172,8 +183,26 @@
 		</div>
 
 		<div class="panel">
-			<h2><Icon name="board" size={15} /> By column</h2>
-			{#if stats.byColumn.length === 0}
+			<h2><Icon name="board" size={15} /> By {dimension}</h2>
+			{#if scope === 'space'}
+				{#if points.length === 0}
+					<p class="muted">No boards yet.</p>
+				{:else}
+					<ul class="breakdown">
+						{#each points as bucket (bucket.key)}
+							<li>
+								<div class="breakdown-head">
+									<span>{bucket.label}</span>
+									<span>
+										{formatEstimate(bucket.completed)}/{formatEstimate(bucket.total)} pt
+									</span>
+								</div>
+								<div class="bar"><span style={`width:${pointPercent(bucket)}%`}></span></div>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			{:else if stats.byColumn.length === 0}
 				<p class="muted">No cards yet.</p>
 			{:else}
 				<ul class="breakdown">

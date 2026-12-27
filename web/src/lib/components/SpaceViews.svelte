@@ -67,5 +67,5 @@
 {#if view === 'calendar'}
 	<BoardCalendar {columns} />
 {:else if view === 'stats'}
-	<BoardStats {columns} />
+	<BoardStats {columns} scope="space" />
 {/if}

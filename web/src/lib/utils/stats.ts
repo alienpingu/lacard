@@ -189,6 +189,29 @@ export type BoardPointBucket = {
 };
 
 /**
+ * Aggregates point estimates per column in column order, including columns
+ * with no cards or zero estimates.
+ */
+export function columnPointStats(columns: ColumnView[]): BoardPointBucket[] {
+	return columns.map((column) => {
+		let total = 0;
+		let completed = 0;
+		for (const { card } of flattenCards([column])) {
+			const estimate = card.estimate ?? 0;
+			total += estimate;
+			if (card.done) completed += estimate;
+		}
+		return {
+			key: column.id,
+			label: column.title,
+			total,
+			completed,
+			remaining: Math.max(0, total - completed)
+		};
+	});
+}
+
+/**
  * Aggregates point estimates per board. Space views prefix column titles with
  * the board name ("Board · Column"); board views use the fallback board name.
  */

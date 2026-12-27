@@ -669,7 +669,7 @@
 	{:else if view === 'calendar'}
 		<BoardCalendar columns={visibleColumns} />
 	{:else if view === 'stats'}
-		<BoardStats columns={visibleColumns} filtered={filtering} />
+		<BoardStats columns={visibleColumns} filtered={filtering} scope="board" />
 	{/if}
 </div>
 
