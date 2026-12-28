@@ -717,6 +717,7 @@
 						<MentionTextarea
 							bind:value={description}
 							rows={5}
+							minHeight={110}
 							maxlength={20000}
 							placeholder="Add more detail…"
 							ariaLabel="Card description"
@@ -1449,17 +1450,10 @@
 		opacity: 0.45;
 	}
 
-	.section textarea,
 	.section input:not([type='checkbox']):not([type='color']),
 	.side-section input:not([type='checkbox']):not([type='color']),
 	.side-section select {
 		width: 100%;
-	}
-
-	.section textarea {
-		resize: vertical;
-		min-height: 110px;
-		line-height: 1.5;
 	}
 
 	.inline {

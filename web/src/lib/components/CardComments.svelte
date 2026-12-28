@@ -142,6 +142,7 @@
 							<MentionTextarea
 								bind:value={draft}
 								rows={3}
+								minHeight={70}
 								maxlength={10000}
 								ariaLabel="Edit comment"
 							/>
@@ -166,9 +167,11 @@
 		<MentionTextarea
 			bind:value={newBody}
 			rows={3}
+			minHeight={70}
 			maxlength={10000}
 			placeholder="Write a comment…"
 			ariaLabel="New comment"
+			variant="bare"
 		/>
 		<div class="composer-actions">
 			<span class="hint">Plain text · {newBody.length}/10000</span>
@@ -292,15 +295,6 @@
 		background: var(--lacard-surface);
 	}
 
-	.composer textarea,
-	.edit-form textarea {
-		width: 100%;
-		resize: vertical;
-		min-height: 70px;
-		border: 0;
-		background: transparent;
-	}
-
 	.composer-actions,
 	.edit-actions {
 		display: flex;
@@ -364,12 +358,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
-	}
-
-	.edit-form textarea {
-		border: 1px solid var(--lacard-border);
-		border-radius: 7px;
-		background: var(--lacard-surface);
 	}
 
 	@media (max-width: 620px) {
