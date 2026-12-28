@@ -4,6 +4,13 @@ All notable changes to LaCard are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions use
 semantic versioning.
 
+## v0.1.15 — 2026-12-28
+
+### Changed
+
+- **Board issue link edit button icon** — the owner-only issue link button next to “Issue link” now uses the warning/alert icon instead of the pencil icon so it better matches the issue-reporting action; label and behavior are unchanged. Refs LC-095.
+- Bumped the web package version to 0.1.15.
+
 ## v0.1.14 — 2026-12-28
 
 ### Changed
