@@ -4,6 +4,17 @@ All notable changes to LaCard are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions use
 semantic versioning.
 
+## v0.1.14 — 2026-12-28
+
+### Changed
+
+- **OpenBridge chat and input guidelines** — chat trigger, close, and send controls now use the OpenBridge two-layer 48 px touch-target pattern with semantic action and focus tokens; mention textareas adopt OpenBridge field tokens, typography, and accessible combobox semantics across chat, comments, and card descriptions. Refs LC-092.
+- Bumped the web package version to 0.1.14.
+
+### Fixed
+
+- **Chat input** — restored the full-width composer layout broken since the mention textarea migration, opens member suggestions above the composer so they are not clipped, sends with Enter while keeping Shift+Enter for newlines, and keeps the chat drawer open when Escape dismisses suggestions. Refs LC-092.
+
 ## v0.1.13 — 2026-12-27
 
 ### Added
