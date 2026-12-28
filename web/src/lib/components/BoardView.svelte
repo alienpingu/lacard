@@ -515,7 +515,7 @@
 						title={store.board?.issue_url ? 'Edit issue link' : 'Set issue link'}
 						onclick={startIssueEdit}
 					>
-						<Icon name="edit" size={14} />
+						<Icon name="alert" size={14} />
 					</button>
 				{/if}
 				{#if issueOpen}
