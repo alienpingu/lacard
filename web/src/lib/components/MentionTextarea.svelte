@@ -11,7 +11,13 @@
 		placeholder = '',
 		ariaLabel = 'Text',
 		onblur,
-		members
+		members,
+		placement = 'bottom',
+		submitOnEnter = false,
+		resize = 'vertical',
+		variant = 'field',
+		minHeight,
+		grow = false
 	}: {
 		value?: string;
 		rows?: number;
@@ -20,10 +26,23 @@
 		ariaLabel?: string;
 		onblur?: () => void;
 		members?: Member[];
+		placement?: 'bottom' | 'top';
+		submitOnEnter?: boolean;
+		resize?: 'vertical' | 'none';
+		variant?: 'field' | 'bare';
+		minHeight?: number | string;
+		grow?: boolean;
 	} = $props();
 
 	const store = getContext<BoardStore>('board');
 	const availableMembers = $derived(members ?? store.members);
+	const uid = Math.random().toString(36).slice(2, 8);
+	const listboxId = `mention-suggestions-${uid}`;
+	const minHeightStyle = $derived(
+		minHeight === undefined
+			? undefined
+			: `min-height:${typeof minHeight === 'number' ? `${minHeight}px` : minHeight}`
+	);
 
 	let textarea: HTMLTextAreaElement | undefined = $state();
 	let query = $state<string | null>(null);
@@ -41,6 +60,7 @@
 			)
 			.slice(0, 6);
 	});
+	const showSuggestions = $derived(suggestions.length > 0);
 
 	function detect(): void {
 		if (!textarea) return;
@@ -70,23 +90,44 @@
 	}
 
 	function keydown(event: KeyboardEvent): void {
-		if (query === null || suggestions.length === 0) return;
-		if (event.key === 'ArrowDown') {
+		if (query !== null && event.key === 'Escape') {
 			event.preventDefault();
-			active = (active + 1) % suggestions.length;
-		} else if (event.key === 'ArrowUp') {
-			event.preventDefault();
-			active = (active - 1 + suggestions.length) % suggestions.length;
-		} else if (event.key === 'Enter' || event.key === 'Tab') {
-			event.preventDefault();
-			insert(suggestions[active]);
-		} else if (event.key === 'Escape') {
+			event.stopPropagation();
 			query = null;
+			return;
+		}
+		if (query !== null && showSuggestions) {
+			if (event.key === 'ArrowDown') {
+				event.preventDefault();
+				active = (active + 1) % suggestions.length;
+			} else if (event.key === 'ArrowUp') {
+				event.preventDefault();
+				active = (active - 1 + suggestions.length) % suggestions.length;
+			} else if (event.key === 'Enter' || event.key === 'Tab') {
+				event.preventDefault();
+				insert(suggestions[active]);
+			}
+			return;
+		}
+		if (
+			submitOnEnter &&
+			event.key === 'Enter' &&
+			!event.shiftKey &&
+			!event.isComposing &&
+			textarea?.form
+		) {
+			event.preventDefault();
+			textarea.form.requestSubmit();
 		}
 	}
 </script>
 
-<div class="mention-field">
+<div
+	class="mention-field"
+	class:grow
+	class:top={placement === 'top'}
+	class:bare={variant === 'bare'}
+>
 	<textarea
 		bind:this={textarea}
 		bind:value
@@ -94,10 +135,24 @@
 		{maxlength}
 		{placeholder}
 		aria-label={ariaLabel}
+		role="combobox"
+		aria-autocomplete="list"
+		aria-expanded={query !== null && showSuggestions}
+		aria-controls={query !== null && showSuggestions ? listboxId : undefined}
+		aria-activedescendant={query !== null && showSuggestions ? `${listboxId}-${active}` : undefined}
+		class:no-resize={resize === 'none'}
+		style={minHeightStyle}
 		oninput={detect}
 		onclick={detect}
 		onkeyup={(event) => {
-			if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Enter') detect();
+			if (
+				event.key !== 'ArrowDown' &&
+				event.key !== 'ArrowUp' &&
+				event.key !== 'Enter' &&
+				event.key !== 'Escape' &&
+				event.key !== 'Tab'
+			)
+				detect();
 		}}
 		onkeydown={keydown}
 		onblur={() => {
@@ -105,11 +160,12 @@
 			onblur?.();
 		}}></textarea>
 
-	{#if query !== null && suggestions.length > 0}
-		<ul class="suggestions" role="listbox" aria-label="Mention a member">
+	{#if query !== null && showSuggestions}
+		<ul id={listboxId} class="suggestions" role="listbox" aria-label="Mention a member">
 			{#each suggestions as member, index (member.user_id)}
 				<li>
 					<button
+						id={`${listboxId}-${index}`}
 						type="button"
 						role="option"
 						aria-selected={index === active}
@@ -129,12 +185,54 @@
 <style>
 	.mention-field {
 		position: relative;
+		display: block;
+		width: 100%;
+		min-width: 0;
+	}
+
+	.mention-field.grow {
+		flex: 1;
+		min-width: 0;
 	}
 
 	textarea {
+		display: block;
 		width: 100%;
 		resize: vertical;
 		font: inherit;
+		padding: 8px 10px;
+		border: 1px solid var(--normal-enabled-border-color, var(--lacard-border));
+		border-radius: 8px;
+		background: var(--normal-enabled-background-color, var(--lacard-surface));
+		color: var(--on-normal-active-color, inherit);
+		font-family: var(--global-typography-font-family, inherit);
+		font-size: var(--global-typography-ui-body-font-size, 0.8rem);
+		line-height: var(--global-typography-ui-body-line-height, 1.45);
+	}
+
+	textarea::placeholder {
+		color: var(--element-inactive-color, currentColor);
+		opacity: 0.6;
+	}
+
+	textarea:focus-visible {
+		border-color: var(--border-focus-color, var(--lacard-focus));
+		box-shadow: 0 0 0 2px
+			color-mix(in srgb, var(--border-focus-color, var(--lacard-focus)) 25%, transparent);
+		outline: none;
+	}
+
+	textarea.no-resize {
+		resize: none;
+	}
+
+	.mention-field.bare textarea {
+		border-color: transparent;
+		background: transparent;
+	}
+
+	.mention-field.bare textarea:focus-visible {
+		border-color: var(--border-focus-color, var(--lacard-focus));
 	}
 
 	.suggestions {
@@ -147,11 +245,16 @@
 		overflow-y: auto;
 		margin: 0;
 		padding: 4px;
-		border: 1px solid var(--lacard-border-strong);
-		border-radius: 9px;
-		background: var(--container-section-color);
+		border: 1px solid var(--border-outline-color, var(--lacard-border-strong));
+		border-radius: 8px;
+		background: var(--container-background-color, var(--container-section-color));
 		box-shadow: 0 16px 44px color-mix(in srgb, var(--lacard-shadow-color) 30%, transparent);
 		list-style: none;
+	}
+
+	.mention-field.top .suggestions {
+		top: auto;
+		bottom: calc(100% + 4px);
 	}
 
 	.suggestions button {
@@ -169,9 +272,13 @@
 		font-size: 0.8rem;
 	}
 
-	.suggestions button:hover,
+	.suggestions button:hover {
+		background: var(--flat-hover-background-color, var(--lacard-hover));
+	}
+
 	.suggestions button.active {
-		background: var(--lacard-hover);
+		background: var(--selected-enabled-background-color, var(--lacard-accent-soft));
+		color: var(--on-selected-active-color, inherit);
 	}
 
 	.suggestions small {

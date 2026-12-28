@@ -155,9 +155,11 @@
 		bind:this={triggerButton}
 		onclick={toggle}
 	>
-		<Icon name="comment" size={15} />
-		Space chat
-		{#if unread > 0}<span class="badge">{unread > 99 ? '99+' : unread}</span>{/if}
+		<span class="chat-trigger-visual">
+			<Icon name="comment" size={15} />
+			Space chat
+			{#if unread > 0}<span class="badge">{unread > 99 ? '99+' : unread}</span>{/if}
+		</span>
 	</button>
 
 	{#if open}
@@ -181,7 +183,7 @@
 					bind:this={closeButton}
 					onclick={toggle}
 				>
-					<Icon name="close" size={15} />
+					<span class="icon-visual"><Icon name="close" size={15} /></span>
 				</button>
 			</header>
 
@@ -231,9 +233,18 @@
 					placeholder="Message the space — type @ to tag a member"
 					ariaLabel="Space chat message"
 					{members}
+					grow
+					placement="top"
+					resize="none"
+					submitOnEnter
 				/>
-				<button type="submit" class="send" disabled={sending || !draft.trim()}>
-					<Icon name="send" size={14} />
+				<button
+					type="submit"
+					class="send"
+					aria-label="Send message"
+					disabled={sending || !draft.trim()}
+				>
+					<span class="send-icon"><Icon name="send" size={14} /></span>
 				</button>
 			</form>
 		</div>
@@ -250,20 +261,32 @@
 	.chat-trigger {
 		display: inline-flex;
 		align-items: center;
-		gap: 6px;
-		min-height: 32px;
-		padding: 5px 11px;
-		border: 1px solid var(--lacard-border);
-		border-radius: 8px;
+		justify-content: center;
+		min-width: var(--ui-components-button-touch-target-size, 48px);
+		min-height: var(--ui-components-button-touch-target-size, 48px);
+		margin: -8px 0;
+		padding: 0;
+		border: 0;
 		background: transparent;
 		color: inherit;
+	}
+
+	.chat-trigger-visual {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: var(--ui-components-button-visual-size, 32px);
+		padding: 5px 11px;
+		border: 1px solid var(--normal-enabled-border-color, var(--lacard-border));
+		border-radius: 8px;
+		background: transparent;
 		font-size: 0.76rem;
 		white-space: nowrap;
 	}
 
-	.chat-trigger.active,
-	.chat-trigger:hover {
-		background: var(--lacard-hover);
+	.chat-trigger.active .chat-trigger-visual,
+	.chat-trigger:hover .chat-trigger-visual {
+		background: var(--flat-hover-background-color, var(--lacard-hover));
 	}
 
 	.badge {
@@ -325,9 +348,27 @@
 	}
 
 	.icon {
+		display: inline-grid;
+		place-items: center;
+		min-width: var(--ui-components-button-touch-target-size, 48px);
+		min-height: var(--ui-components-button-touch-target-size, 48px);
+		margin: -8px -8px -8px 0;
+		padding: 0;
 		border: 0;
 		background: transparent;
 		color: inherit;
+	}
+
+	.icon-visual {
+		display: inline-grid;
+		place-items: center;
+		width: var(--ui-components-icon-button-visual-target-size, 32px);
+		height: var(--ui-components-icon-button-visual-target-size, 32px);
+		border-radius: 8px;
+	}
+
+	.icon:hover .icon-visual {
+		background: var(--flat-hover-background-color, var(--lacard-hover));
 	}
 
 	.messages {
@@ -403,20 +444,49 @@
 		border-top: 1px solid var(--lacard-border);
 	}
 
-	.composer textarea {
-		flex: 1;
-		resize: none;
-		font-size: 0.8rem;
-	}
-
 	.send {
 		display: inline-grid;
 		place-items: center;
-		width: 34px;
-		height: 34px;
+		flex: none;
+		width: var(--ui-components-button-touch-target-size, 48px);
+		height: var(--ui-components-button-touch-target-size, 48px);
+		padding: 0;
 		border: 0;
+		background: transparent;
+		color: inherit;
+	}
+
+	.send-icon {
+		display: inline-grid;
+		place-items: center;
+		width: var(--ui-components-button-visual-size, 32px);
+		height: var(--ui-components-button-visual-size, 32px);
 		border-radius: 8px;
-		background: var(--element-active-color);
-		color: var(--container-backdrop-color);
+		background: var(--raised-enabled-background-color, var(--lacard-accent));
+		color: var(--on-raised-active-color, var(--lacard-on-accent));
+		transition: background 120ms ease;
+	}
+
+	.send:hover:not(:disabled) .send-icon {
+		background: var(--raised-hover-background-color, var(--lacard-accent-hover));
+	}
+
+	.send:disabled {
+		cursor: default;
+	}
+
+	.send:disabled .send-icon {
+		border: 1px solid var(--raised-disabled-border-color, var(--lacard-border));
+		background: var(--raised-disabled-background-color, transparent);
+		color: var(--on-raised-disabled-color, var(--lacard-muted));
+	}
+
+	.send:focus-visible {
+		outline: none;
+	}
+
+	.send:focus-visible .send-icon {
+		outline: 2px solid var(--border-focus-color, var(--lacard-focus));
+		outline-offset: 2px;
 	}
 </style>
